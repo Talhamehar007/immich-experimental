@@ -19,10 +19,6 @@
 </p>
 <h3 align="center">High performance self-hosted photo and video management solution — Experimental Apple Silicon & Advanced Video Edition</h3>
 <br/>
-<a href="https://immich.app">
-<img src="design/immich-screenshots.png" title="Main Screenshot">
-</a>
-<br/>
 
 ## 🚀 About `immich-experimental`
 
@@ -92,6 +88,11 @@ Deeper notes: [`docs/isolated-environment.md`](docs/isolated-environment.md) and
 [`docs/apple-silicon-native.md`](docs/apple-silicon-native.md).
 
 ---
+
+<a href="https://immich.app">
+<img src="design/immich-screenshots.png" title="Main Screenshot">
+</a>
+<br/>
 
 <p align="center">
   <a href="readme_i18n/README_ca_ES.md">Català</a>
