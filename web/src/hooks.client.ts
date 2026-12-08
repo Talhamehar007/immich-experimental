@@ -1,5 +1,5 @@
 import { isHttpError, type ApiHttpError } from '@immich/sdk';
-import type { HandleClientError } from '@sveltejs/kit';
+import type { ClientCaughtError, HandleClientError } from '@sveltejs/kit/hooks';
 
 const DEFAULT_MESSAGE = 'Hmm, not sure about that. Check the logs or open a ticket?';
 
@@ -19,19 +19,24 @@ const parseHTTPError = (httpError: ApiHttpError) => {
   };
 };
 
-const parseError = (error: unknown, status: number, message: string) => {
-  if (isHttpError(error)) {
-    return parseHTTPError(error);
+const parseError = ({ kind, error }: ClientCaughtError) => {
+  if (kind === 'unknown') {
+    if (isHttpError(error)) {
+      return parseHTTPError(error);
+    }
+    console.error(error);
+    return;
   }
 
   return {
-    message: (error as Error)?.message || message || DEFAULT_MESSAGE,
-    code: status,
+    message: error.message || DEFAULT_MESSAGE,
+    code: error.status,
   };
 };
 
-const isChunkLoadError = (error: unknown): boolean => {
-  const message = (error as Error)?.message ?? '';
+const isChunkLoadError = (caught: ClientCaughtError): boolean => {
+  const error = caught.error as { message?: string } | undefined;
+  const message = error?.message ?? '';
   return (
     message.includes('Failed to fetch dynamically imported module') ||
     message.includes('Importing a module script failed') ||
@@ -39,8 +44,8 @@ const isChunkLoadError = (error: unknown): boolean => {
   );
 };
 
-export const handleError: HandleClientError = ({ error, status, message }) => {
-  if (isChunkLoadError(error) && typeof window !== 'undefined') {
+export const handleError: HandleClientError = (caught) => {
+  if (isChunkLoadError(caught) && typeof window !== 'undefined') {
     const lastReload = Number(sessionStorage.getItem('immich_chunk_reload_time') || 0);
     const now = Date.now();
     if (now - lastReload > 5000) {
@@ -53,7 +58,7 @@ export const handleError: HandleClientError = ({ error, status, message }) => {
     }
   }
 
-  const result = parseError(error, status, message);
-  console.error(`[hooks.client.ts]:handleError ${result.message}`, error);
+  const result = parseError(caught);
+  console.error(`[hooks.client.ts]:handleError ${result?.message}`, caught.error);
   return result;
 };

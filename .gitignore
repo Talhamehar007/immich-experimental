@@ -30,3 +30,4 @@ vite.config.js.timestamp-*
 *.tsbuildInfo
 .build_data
 .immich-native-run
+misc/release/notes.md

@@ -1,20 +1,21 @@
 <script lang="ts">
-  import FaceEditor from '$lib/components/asset-viewer/face-editor/FaceEditor.svelte';
-  import VideoRemoteViewer from '$lib/components/asset-viewer/VideoRemoteViewer.svelte';
-  import Thumbhash from '$lib/components/Thumbhash.svelte';
-  import { assetViewerFadeDuration } from '$lib/constants';
-  import { assetViewerManager } from '$lib/managers/asset-viewer-manager.svelte';
-  import { authManager } from '$lib/managers/auth-manager.svelte';
-  import { castManager } from '$lib/managers/cast-manager.svelte';
-  import { featureFlagsManager } from '$lib/managers/feature-flags-manager.svelte';
-  import { mediaCapabilitiesManager } from '$lib/managers/media-capabilities-manager.svelte';
+  import FaceEditor from '#lib/components/asset-viewer/face-editor/FaceEditor.svelte';
+  import VideoRemoteViewer from '#lib/components/asset-viewer/VideoRemoteViewer.svelte';
+  import Thumbhash from '#lib/components/Thumbhash.svelte';
+  import { assetViewerFadeDuration } from '#lib/constants.ts';
+  import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
+  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { castManager } from '#lib/managers/cast-manager.svelte.ts';
+  import { mediaCapabilitiesManager } from '#lib/managers/media-capabilities-manager.svelte.ts';
   import {
     autoPlayVideo,
     loopVideo as loopVideoPreference,
     videoViewerMuted,
     videoViewerVolume,
-  } from '$lib/stores/preferences.store';
-  import { getAssetHlsSessionUrl, getAssetHlsUrl, getAssetMediaUrl, getAssetPlaybackUrl } from '$lib/utils';
+  } from '#lib/stores/preferences.store.ts';
+  import { createPreloadedQuery } from '#lib/queries/client.ts';
+  import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
+  import { getAssetHlsSessionUrl, getAssetHlsUrl, getAssetMediaUrl, getAssetPlaybackUrl } from '#lib/utils.ts';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
   import { LoadingSpinner, shortcuts } from '@immich/ui';
   import 'hls-video-element';
@@ -23,10 +24,13 @@
   import { onDestroy, onMount } from 'svelte';
   import { useSwipe, type SwipeCustomEvent } from 'svelte-gestures';
   import { fade } from 'svelte/transition';
-  import type { QualityOption, VideoFitMode, VideoStats } from './video-player/types';
+  import type { QualityOption, VideoFitMode, VideoStats } from './video-player/types.ts';
   import VideoControlsBar from './video-player/VideoControlsBar.svelte';
   import VideoFeedbackOverlay from './video-player/VideoFeedbackOverlay.svelte';
   import VideoStatsForNerds from './video-player/VideoStatsForNerds.svelte';
+
+  const query = createPreloadedQuery(getPublicConfigQuery);
+  const publicConfig = $derived(query.data);
 
   interface Props {
     asset: AssetResponseDto;
@@ -104,8 +108,8 @@
   let speedHoldTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Stream & Quality management
-  let isLiveTranscoding = $state(featureFlagsManager.value.realtimeTranscoding);
-  let selectedQualityMode: 'auto' | 'original' | 'transcoded' | number = $state('auto');
+  let isLiveTranscoding = $state(publicConfig.ffmpeg.realtime.enabled);
+  let selectedQualityMode = $state<string | number>('auto');
   let availableQualities: QualityOption[] = $state([]);
   let currentResolutionLabel = $state('');
   let videoWidth = $state(0);
@@ -127,7 +131,7 @@
 
   let useHls = $derived(
     isLiveTranscoding &&
-      featureFlagsManager.value.realtimeTranscoding &&
+      publicConfig.ffmpeg.realtime.enabled &&
       !playOriginalVideo &&
       selectedQualityMode !== 'original' &&
       selectedQualityMode !== 'transcoded',
@@ -136,7 +140,7 @@
   // Derived URL based on active quality mode and live transcoding
   let assetFileUrl = $derived.by(() => {
     if (selectedQualityMode === 'original' || playOriginalVideo) {
-      return getAssetMediaUrl({ id: assetId, size: AssetMediaSize.Original, cacheKey });
+      return getAssetMediaUrl({ id: assetId, size: 'original', cacheKey });
     }
     if (selectedQualityMode === 'transcoded') {
       return getAssetPlaybackUrl({ id: assetId, cacheKey });
@@ -820,7 +824,7 @@
 </script>
 
 <svelte:body
-  use:shortcuts={[
+  {@attach shortcuts([
     {
       shortcut: { key: ' ' },
       onShortcut: togglePlay,
@@ -873,7 +877,7 @@
       shortcut: { key: '>' },
       onShortcut: () => handleSelectSpeed(Math.min(3, playbackRate + 0.25)),
     },
-  ]}
+  ])}
 />
 
 {#if showVideo}
@@ -1024,7 +1028,7 @@
             {activeQualityId}
             isLooping={$loopVideoPreference && loopVideo}
             {isLiveTranscoding}
-            canLiveTranscode={featureFlagsManager.value.realtimeTranscoding}
+            canLiveTranscode={publicConfig.ffmpeg.realtime.enabled}
             {showStatsForNerds}
             hasPreviousAsset={Boolean(onPreviousAsset)}
             hasNextAsset={Boolean(onNextAsset)}
@@ -1068,7 +1072,12 @@
 
       <!-- Face Editor Overlay -->
       {#if assetViewerManager.isFaceEditMode && videoPlayer && hasLoadedMetadata}
-        <FaceEditor htmlElement={videoPlayer} {containerWidth} {containerHeight} {assetId} />
+        <FaceEditor
+          htmlElement={isHlsElement(videoPlayer) ? videoPlayer.nativeEl : videoPlayer}
+          {containerWidth}
+          {containerHeight}
+          {assetId}
+        />
       {/if}
     {/if}
   </div>
