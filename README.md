@@ -24,35 +24,72 @@
 </a>
 <br/>
 
-## 🚀 About `immich-experimental` (What's Different from Upstream Immich?)
+## 🚀 About `immich-experimental`
 
-**`immich-experimental`** is an enhanced fork of [Immich](https://github.com/immich-app/immich) (synced with upstream `v3.3.3` / `main`) focused on **full-video AI understanding**, **native Apple Silicon hardware acceleration (M-series Metal / CoreML / VideoToolbox)**, **advanced adaptive video playback**, and **isolated side-by-side deployment**.
+**This is an unofficial, experimental fork of [Immich](https://github.com/immich-app/immich).**
+It is not affiliated with, endorsed by, or supported by the Immich team. Upstream's Discord,
+documentation and issue tracker do not cover this repository — please don't file fork bugs there.
 
-### Key Differences vs. Upstream Immich
+It tracks upstream `main` and adds a set of opinionated capabilities aimed at **Apple Silicon**,
+**full-video AI understanding**, and **advanced playback**.
 
-| Capability | Upstream Immich (`immich-app/immich`) | `immich-experimental` (This Fork) |
+> ⚠️ **Not production software.** This fork runs ahead-of-stable upstream code, adds an
+> unreviewed native build step, and has not been through a full end-to-end test pass against
+> a real library. Run it against a **copy** of your data, never your only copy, and take a
+> database backup before the first start (schema migrations run automatically).
+
+### Fork status
+
+| | |
+| :--- | :--- |
+| **Upstream base** | `immich-app/immich` `main` @ `v4.0.0-rc.0` (`b3039cc2d`, 2026-12-07) |
+| **Divergence** (as of 2026-12-08) | **16 commits ahead, 0 behind** upstream `main` |
+| **Merge policy** | `git merge upstream/main` on a `sync/*` branch, conflicts resolved by hand, server + web typechecks and the touched unit suites must be green |
+| **Platforms exercised** | macOS on Apple Silicon. Linux/Windows/x86 paths are untested in this fork |
+
+### Key differences vs. upstream Immich
+
+| Capability | Upstream Immich | `immich-experimental` (this fork) |
 | :--- | :--- | :--- |
-| **Video Semantic Search (CLIP)** | Encodes only a single static thumbnail frame (`previewPath`) per video, missing actions/scenes later in the video. | **Multi-Frame Temporal CLIP Pooling:** Uniformly samples up to **30 frames** across the entire video duration, encodes each frame with CLIP, and stores an **L2-normalized mean-pooled embedding vector** representing the whole video in `smart_search`. |
-| **Video Facial Recognition** | Detects faces only on a single static video preview image, missing anyone not visible in that exact frame. | **Multi-Frame Video Face Recognition & Clustering:** Samples up to **30 frames** across the video, detects faces in every frame, and **clusters/deduplicates faces across frames** via cosine similarity (`>= 0.45`). Each distinct person appearing anywhere in the video gets a consolidated face entry with their highest-scoring bounding box and an L2-normalized combined face embedding. |
-| **Apple Silicon ML Inference** | Runs inside Linux Docker containers on macOS, restricting ONNX Runtime to CPU emulation without Apple Neural Engine (ANE) or Metal GPU access. | **Native Outside-Docker macOS ML Execution:** Runs `immich_ml` natively on macOS using `CoreMLExecutionProvider` + `MPS`/`Metal` (ANE + Apple GPU) with in-process Uvicorn execution (avoiding macOS Objective-C `fork()` crashes). |
-| **Apple Silicon Video Transcoding & Thumbnails** | Linux `/dev/dri` checks in `VideotoolboxConfig` prevent hardware acceleration on macOS; Homebrew `ffmpeg` 9.x lacks `libwebp` for `.webp` video thumbnails. | **Native VideoToolbox (`h264_videotoolbox` / `hevc_videotoolbox`) & WebP/RAW Fallbacks:** Fixes macOS VideoToolbox device detection, maps software CRF to hardware `-q:v`, transparently generates `.webp` video thumbnails via `cwebp`/`sharp`, and falls back to `exiftool` embedded previews for Canon `.CR2`/RAW files. |
-| **Web Video Player Experience** | Basic HTML5 video tag with standard controls. | **Immich-Themed Custom Video Player Suite:** Adaptive HLS (`hls.js`) + direct playback with quality selector, custom playback speed slider (`0.25x`–`4x`), buffered range scrubber, double-tap/gesture feedback overlays, Picture-in-Picture, **Stats for Nerds** live telemetry HUD, and non-conflicting `Shift+` keyboard shortcuts (`Shift+K/J/L/F/M/I/C/< / >`) styled in Immich's sky-blue/primary palette. |
-| **Side-by-Side Production Isolation** | Default ports (`2283`, `5432`, `6379`, `3003`) collide with an existing local Immich instance. | **Zero-Interference Isolated Stack (`immich-macos.sh`):** Runs on isolated ports (`3283` Server, `3004` Native ML, `5433` VectorChord Postgres, `6380` Valkey/Redis) and an isolated Docker network (`immich_exp_network`) so it can run alongside a live production Immich server with zero interference. |
+| **Video semantic search (CLIP)** | Encodes a single static preview frame per video, missing everything that happens later in the clip. | **Multi-frame temporal CLIP pooling:** samples up to **30 frames** uniformly across the duration, encodes each with CLIP, and stores an **L2-normalised mean-pooled** vector in `smart_search`. |
+| **Video facial recognition** | Detects faces only on the single video preview image. | **Multi-frame face recognition and clustering:** detects faces in up to **30 sampled frames** and merges detections across frames by cosine similarity, keeping the highest-scoring bounding box and a combined embedding per person. |
+| **Apple Silicon ML inference** | Runs in Linux containers, so ONNX Runtime is limited to CPU emulation — no ANE or Metal GPU. | **Native outside-Docker macOS ML:** `CoreMLExecutionProvider` (ANE + Metal GPU) with in-process Uvicorn to avoid the macOS `fork()` / Mach-port crash, plus an explicit `MACHINE_LEARNING_EXECUTION_PROVIDERS` override. |
+| **Apple Silicon transcoding** | VideoToolbox device detection assumes Linux `/dev/dri`; HDR tone-mapping and WebP thumbnails fail on Homebrew ffmpeg. | **Native VideoToolbox** (`h264_videotoolbox` / `hevc_videotoolbox`) with macOS-aware device detection and CRF→`-q:v` mapping; an ffmpeg wrapper (`ffmpeg-videotoolbox.sh`) that encodes `.webp` outputs through `cwebp` when the local ffmpeg lacks `libwebp`, and translates unsupported `tonemapx` filters. |
+| **Web video player** | Standard HTML5 `<video>` controls. | **Custom player suite:** adaptive HLS (`hls.js`) and direct streams, quality selector, speed slider (`0.25x`–`4x`), buffered-range scrubber, gesture/double-tap feedback overlays, Picture-in-Picture, live **Stats for Nerds** HUD, and non-conflicting keyboard shortcuts (`Shift+K/J/L/F/M/I/C/< / >`). |
+| **Deploying next to a live Immich** | Default ports (`2283`, `5432`, `6379`, `3003`) collide with an existing instance. | **Isolated side-by-side stack:** `docker/docker-compose.isolated.yml` plus `scripts/apple-silicon/immich-macos.sh` on ports `3283` (server), `3004` (native ML), `5433` (Postgres), `6380` (Redis) and the `immich_exp_network` bridge, all loopback-bound. |
 
-### Quick Start (macOS Apple Silicon Isolated Stack)
+### Also included
+
+- **Stale-chunk recovery** — a redeploy no longer strands open browser tabs: chunk-load failures trigger one debounced reload, and the server returns a clean `404` for missing `/_app/` assets instead of falling through to SSR.
+- **Upload hardening** — a bounded hash timeout so a wedged worker can't hang an upload, and server error bodies surfaced as readable messages.
+- **RAW support** — falls back to `exiftool` embedded previews when the decoder rejects a file, and to a single ffmpeg-decoded frame when native decoding fails.
+- **Reproducible image decoding** — upstream v4's native `@immich/native-core` pipeline, which replaces the old sharp path.
+
+### Known limitations
+
+- **libvips is required** at build and run time for `@immich/native-core` (`brew install vips`; the build needs `LIBRARY_PATH=/opt/homebrew/opt/vips/lib`).
+- **Upstream is a release candidate.** `v4.0.0-rc.0` is not a stable release; breaking changes can land any day.
+- **No full e2e run.** The current merge is typechecked and unit-tested (server 362 tests, web player 8 tests) but has not been exercised against a real photo library.
+- **Video AI is expensive.** A long video costs up to 30 CLIP encodings and 30 face-detection passes; tune `VIDEO_SAMPLE_FRAMES` or disable video smart search if that's too much for your hardware.
+- **macOS-only guarantees.** The isolated stack, VideoToolbox wrapper and CoreML provider are macOS-specific.
+
+### Quick start (macOS Apple Silicon, isolated stack)
 
 ```bash
-# 1. Verify hardware acceleration (Metal, MPS, CoreML, VideoToolbox) & port isolation
+# 1. Verify hardware acceleration (Metal, MPS, CoreML, VideoToolbox) and port isolation
 ./scripts/apple-silicon/immich-macos.sh doctor
 
-# 2. Start isolated Postgres/Redis containers + native CoreML ML (port 3004) + Server (port 3283)
+# 2. Start isolated Postgres/Redis, native CoreML ML (port 3004) and the server (port 3283)
 ./scripts/apple-silicon/immich-macos.sh start
 
-# 3. Check live runtime & isolation status
+# 3. Inspect runtime state and isolation from production
 ./scripts/apple-silicon/immich-macos.sh status
 ```
 
-Once started, open **`http://127.0.0.1:3283/`** (or **`http://localhost:3283/`**).
+Then open **`http://127.0.0.1:3283/`**.
+
+Deeper notes: [`docs/isolated-environment.md`](docs/isolated-environment.md) and
+[`docs/apple-silicon-native.md`](docs/apple-silicon-native.md).
 
 ---
 
