@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 12
-- **Total Git Commits Created Across All Entries:** 12
+- **Total Separate Work Sessions Logged:** 13
+- **Total Git Commits Created Across All Entries:** 13
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #13 | 2026-12-08T07:06:53Z | Shorten the GitHub About summary and promote the fork explainer to the top of the README | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`83744f338`) | [Jump to Entry #13](#entry-13) |
 | Entry #12 | 2026-12-08T07:05:07Z | Document the fork: README About rewrite and GitHub repository metadata | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`17ff20b7e`) | [Jump to Entry #12](#entry-12) |
 | Entry #11 | 2026-12-08T06:54:10Z | Sync fork with upstream v4.0.0-rc.0 and resolve 25 merge conflicts | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`c06872e02`) | [Jump to Entry #11](#entry-11) |
 | Entry #10 | 2026-10-16 05:40:48 +0100 | 2026-10-16 05:40:48 +0100 — fix(isolated): refine compose environment loading, shm size, and e2e test assertions | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`345d8a36e`) | [Jump to Entry #10](#entry-10) |
@@ -610,5 +611,59 @@ added so the fork is distinguishable from upstream at a glance.
   - `grep -nE '^\s{2}(doctor|start|status)\)' scripts/apple-silicon/immich-macos.sh` — all three quick-start subcommands exist.
   - `gh repo view --json description,repositoryTopics` — description and all ten topics confirmed applied.
 - **Breaking Changes / Side Effects:** None (documentation and repo metadata only). The divergence figure "16 ahead / 0 behind" is a snapshot dated 2026-12-08 and must be refreshed on the next sync.
+
+---
+
+<a id="entry-13"></a>
+## [Entry #13] 2026-12-08T07:06:53Z — Shorten the GitHub About summary and promote the fork explainer to the top of the README
+
+- **Date & Exact Timestamp:** `2026-12-08T07:06:53Z`
+- **Executed By Agent:** `Codex (codex)` | Model: `deepseek-v4.1-flash:cloud`
+- **Category:** `Docs`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`83744f338`)`
+  - Commit `83744f338` (`2026-12-08T07:06:47Z`): `docs(readme): move the fork explainer to the top, below the logo`
+- **Files Touched Summary:** `1 file changed, 5 insertions(+), 4 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+The repository's About panel had absorbed the whole fork pitch: a ~290-character description
+repeating the feature list, the disclaimer and the backup warning. That text is displayed in a
+narrow sidebar card, in search results and on the repo card, where it truncates and reads as
+noise rather than orientation.
+
+The description is now a single sentence — what the fork is and who should not use it — and the
+detail it used to carry lives where it can actually be read: the top of `README.md`.
+
+The README's About block was also demoted by layout. It sat *below* the hero screenshot, so a
+first-time visitor saw a stock Immich screenshot before learning the repository is a fork. The
+block now sits directly under the tagline at the top of the file, with the screenshot moved below
+it. A missing blank line between `<br/>` and the heading was added so the heading renders as a
+heading rather than as text immediately following an inline HTML tag.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **GitHub repository description** (`Talhamehar007/immich-experimental`):
+  - **Detailed Breakdown of Changes:** Replaced the ~290-character paragraph with:
+    `Experimental fork of Immich: Apple Silicon native ML, multi-frame video AI, custom HLS player. Not production-ready.` (116 characters). Topics left unchanged.
+  - **Reason & Technical Impact:** The About card and search snippet now fit without truncation while still stating fork status and the non-production caveat. The removed detail was not lost — it is the README's About section verbatim.
+
+- **`README.md`** (`+2 / -2`):
+  - **Functions / Classes / Symbols Modified:** document layout above `## 🚀 About immich-experimental`
+  - **Detailed Breakdown of Changes:**
+    - Deleted the `<a href="https://immich.app"><img src="design/immich-screenshots.png">…</a><br/>` block from between the tagline and the About heading.
+    - Re-inserted it immediately after the About section's closing `---`, before the `readme_i18n` language index.
+    - Added the blank line between `<br/>` and `## 🚀 About …` that was missing after the first reorder.
+  - **Reason & Technical Impact:** Purely presentational. The screenshot is still high on the page, but the fork explanation — what it is, that it is unsupported, that it is not production software, what it adds, what it does not — is now the first prose a visitor reads.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `sed -n '18,26p' README.md` — About heading now follows the tagline with a blank line between `<br/>` and the heading.
+  - `grep -n "^---$\|immich-screenshots" README.md` — screenshot block confirmed at line 92, after the About section.
+  - `gh repo view --json description` — returns the 116-character summary, confirming the write landed.
+  - Markdown table integrity re-checked after the move: all rows still parse (2-column status table and demo-credentials table are intentionally 2-column).
+- **Breaking Changes / Side Effects:** None (README and repo metadata only). GitHub may serve a cached About card for a short period after the update.
 
 ---
