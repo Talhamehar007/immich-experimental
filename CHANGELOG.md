@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 11
-- **Total Git Commits Created Across All Entries:** 11
+- **Total Separate Work Sessions Logged:** 12
+- **Total Git Commits Created Across All Entries:** 12
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #12 | 2026-12-08T07:05:07Z | Document the fork: README About rewrite and GitHub repository metadata | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`17ff20b7e`) | [Jump to Entry #12](#entry-12) |
 | Entry #11 | 2026-12-08T06:54:10Z | Sync fork with upstream v4.0.0-rc.0 and resolve 25 merge conflicts | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`c06872e02`) | [Jump to Entry #11](#entry-11) |
 | Entry #10 | 2026-10-16 05:40:48 +0100 | 2026-10-16 05:40:48 +0100 — fix(isolated): refine compose environment loading, shm size, and e2e test assertions | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`345d8a36e`) | [Jump to Entry #10](#entry-10) |
 | Entry #9 | 2026-10-16 05:18:48 +0100 | 2026-10-16 05:18:48 +0100 — fix(upload): resolve web upload issues, add heic decode fallback and e2e test suite | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`c3769d265`) | [Jump to Entry #9](#entry-9) |
@@ -550,5 +551,64 @@ typechecks clean, and the touched test suites green.
   - `machine-learning` now needs libvips at link time and runtime.
   - `main` is 603 commits ahead of the previously published fork state; a full e2e run has **not** been done.
   - Twelve follow-up findings were filed as issues #1–#12 on `Talhamehar007/immich-experimental`.
+
+---
+
+<a id="entry-12"></a>
+## [Entry #12] 2026-12-08T07:05:07Z — Document the fork: README About rewrite and GitHub repository metadata
+
+- **Date & Exact Timestamp:** `2026-12-08T07:05:07Z`
+- **Executed By Agent:** `Codex (codex)` | Model: `deepseek-v4.1-flash:cloud`
+- **Category:** `Docs`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`17ff20b7e`)`
+  - Commit `17ff20b7e` (`2026-12-08T07:04:58Z`): `docs(readme): rewrite About section for the v4-based experimental fork`
+- **Files Touched Summary:** `1 file changed, 52 insertions(+), 15 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+After the v3.3.3 → v4.0.0-rc.0 merge the repository's own front page was misleading: it still
+described the fork as "synced with upstream v3.3.3", and it credited `.webp` thumbnail generation
+to "`cwebp`/`sharp`" even though the sharp-based transcode fallback was removed during the merge.
+Worse, nothing on the page said the obvious thing — that this is an **unofficial experimental
+fork**, unsupported by the Immich team, and not something to point at a primary photo library.
+
+This change rewrites the About section to lead with that disclaimer, records the new upstream base
+and the actual divergence, documents the merge policy that future syncs must follow, corrects the
+capability claims that no longer hold, and adds two sections that were missing entirely:
+what else the fork ships (stale-chunk recovery, upload hardening, RAW fallback) and what it
+does not (libvips build requirement, release-candidate upstream, video-AI cost, macOS-only
+guarantees).
+
+The GitHub repository's About panel was updated in the same session so the one-line description
+users see in search results and on the repo card carries the same disclaimer; ten topics were
+added so the fork is distinguishable from upstream at a glance.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`README.md`** (`+82 / -30`):
+  - **Functions / Classes / Symbols Modified:** `## 🚀 About immich-experimental`, `### Fork status`, `### Key differences vs. upstream Immich`, `### Also included`, `### Known limitations`, `### Quick start`
+  - **Detailed Breakdown of Changes:**
+    - Added an explicit "unofficial, experimental fork" paragraph and a warning callout (not production software, run against a copy, take a database backup before the first start).
+    - Added a **Fork status** table: upstream base `b3039cc2d` (`v4.0.0-rc.0`, 2026-12-07), divergence 16 ahead / 0 behind as of 2026-12-08, merge policy, and the platforms actually exercised (macOS arm64 only).
+    - Rewrote the comparison table: retitled to "Key differences", corrected the VideoToolbox row so `.webp` output is attributed to the `cwebp` path in `ffmpeg-videotoolbox.sh` rather than to sharp, and added the native `@immich/native-core` decoding note.
+    - Added **Also included**: stale-chunk recovery, upload hash timeout and readable server errors, RAW/embedded-preview fallback, and the v4 native decode pipeline.
+    - Added **Known limitations**: libvips at build and run time (`LIBRARY_PATH=/opt/homebrew/opt/vips/lib`), upstream is a release candidate, no full e2e run, video AI costs up to 30 CLIP encodings and 30 face-detection passes per video, macOS-only guarantees.
+    - Kept the quick-start block but sourced it from the script's real subcommands (`doctor`, `start`, `status`) and linked `docs/isolated-environment.md` and `docs/apple-silicon-native.md`.
+  - **Reason & Technical Impact:** Documentation only. No runtime behaviour changes; the page now states verifiable facts instead of stale ones.
+
+- **GitHub repository metadata** (`Talhamehar007/immich-experimental`):
+  - **Detailed Breakdown of Changes:** `description` replaced with a fork-first one-liner carrying the same "unsupported upstream / use a copy" disclaimer; topics set to `immich`, `immich-fork`, `self-hosted`, `photo-management`, `apple-silicon`, `coreml`, `videotoolbox`, `hls`, `clip`, `experimental`.
+  - **Reason & Technical Impact:** The About panel is what GitHub shows on the repo card and in search; previously it did not identify the project as a fork and had no topics at all.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `grep -n "3.3.3\|sharp\|synced with upstream" README.md` — only the intentional "replaces the old sharp path" mention remains; no stale version reference.
+  - `grep -n "^## \|^### " README.md` — section order verified: About → Fork status → Key differences → Also included → Known limitations → Quick start → Links → Demo → Features.
+  - `grep -nE '^\s{2}(doctor|start|status)\)' scripts/apple-silicon/immich-macos.sh` — all three quick-start subcommands exist.
+  - `gh repo view --json description,repositoryTopics` — description and all ten topics confirmed applied.
+- **Breaking Changes / Side Effects:** None (documentation and repo metadata only). The divergence figure "16 ahead / 0 behind" is a snapshot dated 2026-12-08 and must be refreshed on the next sync.
 
 ---
