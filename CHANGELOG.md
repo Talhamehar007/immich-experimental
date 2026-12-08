@@ -11,7 +11,7 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
-| Entry #11 | 2026-12-08T06:54:10Z | Sync fork with upstream v4.0.0-rc.0 and resolve 25 merge conflicts | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`a1b6cf3ca`) | [Jump to Entry #11](#entry-11) |
+| Entry #11 | 2026-12-08T06:54:10Z | Sync fork with upstream v4.0.0-rc.0 and resolve 25 merge conflicts | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`c06872e02`) | [Jump to Entry #11](#entry-11) |
 | Entry #10 | 2026-10-16 05:40:48 +0100 | 2026-10-16 05:40:48 +0100 — fix(isolated): refine compose environment loading, shm size, and e2e test assertions | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`345d8a36e`) | [Jump to Entry #10](#entry-10) |
 | Entry #9 | 2026-10-16 05:18:48 +0100 | 2026-10-16 05:18:48 +0100 — fix(upload): resolve web upload issues, add heic decode fallback and e2e test suite | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`c3769d265`) | [Jump to Entry #9](#entry-9) |
 | Entry #8 | 2026-10-16 04:54:35 +0100 | 2026-10-16 04:54:35 +0100 — fix(web): gracefully handle dynamic module chunk errors and return 404 for missing assets | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`b317ec781`) | [Jump to Entry #8](#entry-8) |
@@ -472,8 +472,8 @@ On Apple Silicon macOS, several critical execution bottlenecks were resolved: `V
 - **Category:** `Changed`
 - **Status:** `committed`
 - **Tier:** `full`
-- **Commits Made in This Specific Work:** `1 Commit (`a1b6cf3ca`)`
-  - Commit `a1b6cf3ca` (`2026-12-08T06:53:32Z`): `merge: sync fork with upstream v4.0.0-rc.0`
+- **Commits Made in This Specific Work:** `1 Commit (`c06872e02`)`
+  - Commit `c06872e02` (`2026-12-08T06:53:32Z`): `merge: sync fork with upstream v4.0.0-rc.0`
 - **Files Touched Summary:** `2102 files changed, 104488 insertions(+), 50204 deletions(-)`
 
 ### 1. In-Depth Executive Summary of Work
