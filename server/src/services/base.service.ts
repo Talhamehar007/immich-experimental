@@ -1,21 +1,24 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Insertable } from 'kysely';
 import sanitize from 'sanitize-filename';
-import type { ClassConstructor } from 'src/types.js';
 import { SALT_ROUNDS } from 'src/constants.js';
 import { StorageCore } from 'src/cores/storage.core.js';
 import { UserAdmin } from 'src/database.js';
+import { mapLoginResponse } from 'src/dtos/auth.dto.js';
 import { SystemConfig } from 'src/dtos/config.dto.js';
+import { SystemMetadataKey } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { ActivityRepository } from 'src/repositories/activity.repository.js';
 import { AlbumUserRepository } from 'src/repositories/album-user.repository.js';
 import { AlbumRepository } from 'src/repositories/album.repository.js';
 import { ApiKeyRepository } from 'src/repositories/api-key.repository.js';
 import { AppRepository } from 'src/repositories/app.repository.js';
+import { AppriseRepository } from 'src/repositories/apprise.repository.js';
 import { AssetEditRepository } from 'src/repositories/asset-edit.repository.js';
 import { AssetFileRepository } from 'src/repositories/asset-file.repository.js';
 import { AssetJobRepository } from 'src/repositories/asset-job.repository.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
+import { AuthChallengeRepository } from 'src/repositories/auth-challenge.repository.js';
 import { ClusterGroupRepository } from 'src/repositories/cluster-group.repository.js';
 import { ConfigRepository } from 'src/repositories/config.repository.js';
 import { CronRepository } from 'src/repositories/cron.repository.js';
@@ -39,10 +42,12 @@ import { NotificationRepository } from 'src/repositories/notification.repository
 import { OAuthRepository } from 'src/repositories/oauth.repository.js';
 import { OcrRepository } from 'src/repositories/ocr.repository.js';
 import { PartnerRepository } from 'src/repositories/partner.repository.js';
+import { PasskeyRepository } from 'src/repositories/passkey.repository.js';
 import { PersonUserRepository } from 'src/repositories/person-user.repository.js';
 import { PersonRepository } from 'src/repositories/person.repository.js';
 import { PluginRepository } from 'src/repositories/plugin.repository.js';
 import { ProcessRepository } from 'src/repositories/process.repository.js';
+import { ResourceRepository } from 'src/repositories/resource.repository.js';
 import { SearchRepository } from 'src/repositories/search.repository.js';
 import { ServerInfoRepository } from 'src/repositories/server-info.repository.js';
 import { SessionRepository } from 'src/repositories/session.repository.js';
@@ -60,9 +65,12 @@ import { UserRepository } from 'src/repositories/user.repository.js';
 import { VersionHistoryRepository } from 'src/repositories/version-history.repository.js';
 import { VideoStreamRepository } from 'src/repositories/video-stream.repository.js';
 import { ViewRepository } from 'src/repositories/view-repository.js';
+import { WebAuthnRepository } from 'src/repositories/webauthn.repository.js';
 import { WebsocketRepository } from 'src/repositories/websocket.repository.js';
 import { WorkflowRepository } from 'src/repositories/workflow.repository.js';
 import { UserTable } from 'src/schema/tables/user.table.js';
+import type { LoginDetails } from 'src/services/auth.service.js';
+import type { ClassConstructor } from 'src/types.js';
 import {
   AccessPersonRequest,
   AccessRequest,
@@ -71,7 +79,7 @@ import {
   requireAccess,
   requirePersonAccess,
 } from 'src/utils/access.js';
-import { getConfig, updateConfig } from 'src/utils/config.js';
+import { getConfig, getResolvedConfig, updateConfig } from 'src/utils/config.js';
 
 export const BASE_SERVICE_DEPENDENCIES = [
   LoggingRepository,
@@ -81,10 +89,12 @@ export const BASE_SERVICE_DEPENDENCIES = [
   AlbumUserRepository,
   ApiKeyRepository,
   AppRepository,
+  AppriseRepository,
   AssetRepository,
   AssetEditRepository,
   AssetFileRepository,
   AssetJobRepository,
+  AuthChallengeRepository,
   ClusterGroupRepository,
   ConfigRepository,
   CronRepository,
@@ -107,10 +117,12 @@ export const BASE_SERVICE_DEPENDENCIES = [
   OAuthRepository,
   OcrRepository,
   PartnerRepository,
+  PasskeyRepository,
   PersonRepository,
   PersonUserRepository,
   PluginRepository,
   ProcessRepository,
+  ResourceRepository,
   SearchRepository,
   ServerInfoRepository,
   SessionRepository,
@@ -128,6 +140,7 @@ export const BASE_SERVICE_DEPENDENCIES = [
   VersionHistoryRepository,
   VideoStreamRepository,
   ViewRepository,
+  WebAuthnRepository,
   WebsocketRepository,
   WorkflowRepository,
 ] as const;
@@ -144,10 +157,12 @@ export class BaseService {
     protected albumUserRepository: AlbumUserRepository,
     protected apiKeyRepository: ApiKeyRepository,
     protected appRepository: AppRepository,
+    protected appriseRepository: AppriseRepository,
     protected assetRepository: AssetRepository,
     protected assetEditRepository: AssetEditRepository,
     protected assetFileRepository: AssetFileRepository,
     protected assetJobRepository: AssetJobRepository,
+    protected authChallengeRepository: AuthChallengeRepository,
     protected clusterGroupRepository: ClusterGroupRepository,
     protected configRepository: ConfigRepository,
     protected cronRepository: CronRepository,
@@ -170,10 +185,12 @@ export class BaseService {
     protected oauthRepository: OAuthRepository,
     protected ocrRepository: OcrRepository,
     protected partnerRepository: PartnerRepository,
+    protected passkeyRepository: PasskeyRepository,
     protected personRepository: PersonRepository,
     protected personUserRepository: PersonUserRepository,
     protected pluginRepository: PluginRepository,
     protected processRepository: ProcessRepository,
+    protected resourceRepository: ResourceRepository,
     protected searchRepository: SearchRepository,
     protected serverInfoRepository: ServerInfoRepository,
     protected sessionRepository: SessionRepository,
@@ -191,6 +208,7 @@ export class BaseService {
     protected versionRepository: VersionHistoryRepository,
     protected videoStreamRepository: VideoStreamRepository,
     protected viewRepository: ViewRepository,
+    protected webAuthnRepository: WebAuthnRepository,
     protected websocketRepository: WebsocketRepository,
     protected workflowRepository: WorkflowRepository,
   ) {
@@ -216,10 +234,12 @@ export class BaseService {
       ctx.albumUserRepository,
       ctx.apiKeyRepository,
       ctx.appRepository,
+      ctx.appriseRepository,
       ctx.assetRepository,
       ctx.assetEditRepository,
       ctx.assetFileRepository,
       ctx.assetJobRepository,
+      ctx.authChallengeRepository,
       ctx.clusterGroupRepository,
       ctx.configRepository,
       ctx.cronRepository,
@@ -242,10 +262,12 @@ export class BaseService {
       ctx.oauthRepository,
       ctx.ocrRepository,
       ctx.partnerRepository,
+      ctx.passkeyRepository,
       ctx.personRepository,
       ctx.personUserRepository,
       ctx.pluginRepository,
       ctx.processRepository,
+      ctx.resourceRepository,
       ctx.searchRepository,
       ctx.serverInfoRepository,
       ctx.sessionRepository,
@@ -263,6 +285,7 @@ export class BaseService {
       ctx.versionRepository,
       ctx.videoStreamRepository,
       ctx.viewRepository,
+      ctx.webAuthnRepository,
       ctx.websocketRepository,
       ctx.workflowRepository,
     );
@@ -288,6 +311,10 @@ export class BaseService {
     return getConfig(this.configRepos, options);
   }
 
+  getResolvedConfig(options: { withCache: boolean }) {
+    return getResolvedConfig(this.configRepos, options);
+  }
+
   updateConfig(newConfig: SystemConfig) {
     return updateConfig(this.configRepos, newConfig);
   }
@@ -310,7 +337,12 @@ export class BaseService {
 
   async isSetupAvailable(): Promise<boolean> {
     const { setup } = this.configRepository.getEnv();
-    return setup.allow && !(await this.userRepository.hasAdmin());
+    if (!setup.allow) {
+      return false;
+    }
+
+    const state = await this.systemMetadataRepository.get(SystemMetadataKey.Setup);
+    return !state?.isComplete;
   }
 
   async requireSetupAvailable(): Promise<void> {
@@ -344,8 +376,34 @@ export class BaseService {
     const clusterGroup = await this.clusterGroupRepository.create();
     const user = await this.userRepository.create({ ...payload, clusterGroupId: clusterGroup.id });
 
+    if (dto.isAdmin) {
+      await this.systemMetadataRepository.set(SystemMetadataKey.Setup, { isComplete: true });
+    }
+
     await this.eventRepository.emit('UserCreate', user);
 
     return user;
+  }
+
+  protected async createLoginResponse(
+    user: UserAdmin,
+    loginDetails: LoginDetails,
+    oauthSid?: string,
+    oauthBearerToken?: string,
+  ) {
+    const token = this.cryptoRepository.randomBytesAsText(32);
+    const hashed = this.cryptoRepository.hashSha256(token);
+
+    await this.sessionRepository.create({
+      token: hashed,
+      deviceOS: loginDetails.deviceOS,
+      deviceType: loginDetails.deviceType,
+      appVersion: loginDetails.appVersion,
+      userId: user.id,
+      oauthSid: oauthSid ?? null,
+      oauthBearerToken: oauthBearerToken ?? null,
+    });
+
+    return mapLoginResponse(user, token);
   }
 }

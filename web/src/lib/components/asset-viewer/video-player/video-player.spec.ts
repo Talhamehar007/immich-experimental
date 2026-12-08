@@ -1,73 +1,84 @@
-import { fireEvent, render } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
 import VideoControlsBar from './VideoControlsBar.svelte';
 import VideoFeedbackOverlay from './VideoFeedbackOverlay.svelte';
 import VideoScrubber from './VideoScrubber.svelte';
 import VideoSettingsMenu from './VideoSettingsMenu.svelte';
 import VideoStatsForNerds from './VideoStatsForNerds.svelte';
 
+const text = (container: HTMLElement) => container.textContent ?? '';
+
 describe('YouTube Video Player Components', () => {
   describe('VideoScrubber', () => {
-    it('renders with correct aria attributes and progress', () => {
-      const onSeek = vi.fn();
-      const { getByRole } = render(VideoScrubber, {
+    it('renders with correct aria attributes and progress', async () => {
+      const { container } = await render(VideoScrubber, {
         currentTime: 30,
         duration: 120,
         buffered: null,
-        onSeek,
+        onSeek: vi.fn(),
       });
 
-      const slider = getByRole('slider');
-      expect(slider).toBeInTheDocument();
-      expect(slider.getAttribute('aria-valuemax')).toBe('120');
-      expect(slider.getAttribute('aria-valuenow')).toBe('30');
+      const slider = container.querySelector('[role="slider"]');
+      expect(slider).not.toBeNull();
+      expect(slider!.getAttribute('aria-valuemax')).toBe('120');
+      expect(slider!.getAttribute('aria-valuenow')).toBe('30');
     });
 
     it('triggers seek on pointer click', async () => {
       const onSeek = vi.fn();
-      const { getByRole } = render(VideoScrubber, {
+      const { container } = await render(VideoScrubber, {
         currentTime: 0,
         duration: 100,
         buffered: null,
         onSeek,
       });
 
-      const slider = getByRole('slider');
-      await fireEvent.pointerDown(slider, { clientX: 50, pointerId: 1 });
+      const slider = container.querySelector('[role="slider"]') as HTMLElement;
+      const rect = slider.getBoundingClientRect();
+      slider.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          clientX: rect.left + rect.width / 2,
+          pointerId: 1,
+        }),
+      );
       expect(onSeek).toHaveBeenCalled();
     });
   });
 
   describe('VideoSettingsMenu', () => {
-    it('renders main menu items when open', () => {
-      const qualities = [
-        { id: 'auto', label: 'Auto (1080p)' },
-        { id: '1080p', label: '1080p HD' },
-        { id: '720p', label: '720p' },
-      ];
+    const baseProps = {
+      isOpen: true,
+      currentSpeed: 1,
+      activeQualityId: 'auto',
+      isLooping: false,
+      isLiveTranscoding: true,
+      canLiveTranscode: true,
+      showStatsForNerds: false,
+      onClose: vi.fn(),
+      onSelectSpeed: vi.fn(),
+      onSelectQuality: vi.fn(),
+      onToggleLoop: vi.fn(),
+      onToggleLiveTranscoding: vi.fn(),
+      onToggleStatsForNerds: vi.fn(),
+    };
 
-      const { getByText } = render(VideoSettingsMenu, {
-        isOpen: true,
-        currentSpeed: 1,
-        qualities,
-        activeQualityId: 'auto',
-        isLooping: false,
-        isLiveTranscoding: true,
-        canLiveTranscode: true,
-        showStatsForNerds: false,
-        onClose: vi.fn(),
-        onSelectSpeed: vi.fn(),
-        onSelectQuality: vi.fn(),
-        onToggleLoop: vi.fn(),
-        onToggleLiveTranscoding: vi.fn(),
-        onToggleStatsForNerds: vi.fn(),
+    it('renders main menu items when open', async () => {
+      const { container } = await render(VideoSettingsMenu, {
+        ...baseProps,
+        qualities: [
+          { id: 'auto', label: 'Auto (1080p)' },
+          { id: '1080p', label: '1080p HD' },
+          { id: '720p', label: '720p' },
+        ],
       });
 
-      expect(getByText('Quality')).toBeInTheDocument();
-      expect(getByText('Playback speed')).toBeInTheDocument();
-      expect(getByText('Live Transcoding')).toBeInTheDocument();
-      expect(getByText('Loop video')).toBeInTheDocument();
-      expect(getByText('Stats for nerds')).toBeInTheDocument();
+      expect(text(container)).toContain('Quality');
+      expect(text(container)).toContain('Playback speed');
+      expect(text(container)).toContain('Live Transcoding');
+      expect(text(container)).toContain('Loop video');
+      expect(text(container)).toContain('Stats for nerds');
     });
 
     it('navigates to quality submenu and triggers onSelectQuality', async () => {
@@ -76,36 +87,25 @@ describe('YouTube Video Player Components', () => {
         { id: 'auto', label: 'Auto' },
         { id: '1080p', label: '1080p HD' },
       ];
+      const { container } = await render(VideoSettingsMenu, { ...baseProps, qualities, onSelectQuality });
 
-      const { getByText } = render(VideoSettingsMenu, {
-        isOpen: true,
-        currentSpeed: 1,
-        qualities,
-        activeQualityId: 'auto',
-        isLooping: false,
-        isLiveTranscoding: true,
-        canLiveTranscode: true,
-        showStatsForNerds: false,
-        onClose: vi.fn(),
-        onSelectSpeed: vi.fn(),
-        onSelectQuality,
-        onToggleLoop: vi.fn(),
-        onToggleLiveTranscoding: vi.fn(),
-        onToggleStatsForNerds: vi.fn(),
-      });
+      const buttonWithText = (needle: string) =>
+        [...container.querySelectorAll('button')].find((el) => (el.textContent ?? '').includes(needle)) as
+          | HTMLButtonElement
+          | undefined;
 
-      // Open Quality submenu
-      await fireEvent.click(getByText('Quality'));
-      expect(getByText('1080p HD')).toBeInTheDocument();
+      buttonWithText('Quality')!.click();
+      await tick();
+      expect(text(container)).toContain('1080p HD');
 
-      // Select 1080p
-      await fireEvent.click(getByText('1080p HD'));
+      buttonWithText('1080p HD')!.click();
+      await tick();
       expect(onSelectQuality).toHaveBeenCalledWith(qualities[1]);
     });
   });
 
   describe('VideoStatsForNerds', () => {
-    it('displays video diagnostics accurately', () => {
+    it('displays video diagnostics accurately', async () => {
       const stats = {
         assetId: '12345-67890-test',
         viewport: '1920x1080',
@@ -121,19 +121,18 @@ describe('YouTube Video Player Components', () => {
         playbackRate: '1x',
       };
 
-      const onClose = vi.fn();
-      const { getByText } = render(VideoStatsForNerds, { stats, onClose });
+      const { container } = await render(VideoStatsForNerds, { stats, onClose: vi.fn() });
 
-      expect(getByText('Stats for nerds')).toBeInTheDocument();
-      expect(getByText('12345-67890-test')).toBeInTheDocument();
-      expect(getByText('HLS Live Transcode')).toBeInTheDocument();
-      expect(getByText('12.5s')).toBeInTheDocument();
+      expect(text(container)).toContain('Stats for nerds');
+      expect(text(container)).toContain('12345-67890-test');
+      expect(text(container)).toContain('HLS Live Transcode');
+      expect(text(container)).toContain('12.5s');
     });
   });
 
   describe('VideoFeedbackOverlay', () => {
-    it('renders seek feedback badge when seeking', () => {
-      const { getByText } = render(VideoFeedbackOverlay, {
+    it('renders seek feedback badge when seeking', async () => {
+      const { container } = await render(VideoFeedbackOverlay, {
         showPlayFlash: false,
         isPaused: false,
         seekFeedback: { direction: 'right', seconds: 10 },
@@ -141,11 +140,11 @@ describe('YouTube Video Player Components', () => {
         volumeFeedback: null,
       });
 
-      expect(getByText('+10 seconds')).toBeInTheDocument();
+      expect(text(container)).toContain('+10 seconds');
     });
 
-    it('renders 2x speed pill when speed boost is active', () => {
-      const { getByText } = render(VideoFeedbackOverlay, {
+    it('renders 2x speed pill when speed boost is active', async () => {
+      const { container } = await render(VideoFeedbackOverlay, {
         showPlayFlash: false,
         isPaused: false,
         seekFeedback: null,
@@ -153,7 +152,7 @@ describe('YouTube Video Player Components', () => {
         volumeFeedback: null,
       });
 
-      expect(getByText('Speed')).toBeInTheDocument();
+      expect(text(container)).toContain('Speed');
     });
   });
 
@@ -162,7 +161,7 @@ describe('YouTube Video Player Components', () => {
       const onTogglePlay = vi.fn();
       const onToggleFullscreen = vi.fn();
 
-      const { getByLabelText, getByText } = render(VideoControlsBar, {
+      const { container } = await render(VideoControlsBar, {
         isPaused: true,
         currentTime: 25,
         duration: 100,
@@ -197,14 +196,14 @@ describe('YouTube Video Player Components', () => {
         onToggleStatsForNerds: vi.fn(),
       });
 
-      expect(getByText('0:25 / 1:40')).toBeInTheDocument();
+      expect(text(container)).toContain('0:25 / 1:40');
 
-      const playButton = getByLabelText('Play (k)');
-      await fireEvent.click(playButton);
+      (container.querySelector('[aria-label="Play (k)"]') as HTMLElement).click();
+      await tick();
       expect(onTogglePlay).toHaveBeenCalledTimes(1);
 
-      const fullscreenButton = getByLabelText('Fullscreen (f)');
-      await fireEvent.click(fullscreenButton);
+      (container.querySelector('[aria-label="Fullscreen (f)"]') as HTMLElement).click();
+      await tick();
       expect(onToggleFullscreen).toHaveBeenCalledTimes(1);
     });
   });

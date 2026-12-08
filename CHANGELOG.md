@@ -1,0 +1,554 @@
+# Changelog
+
+All notable changes, commits, and technical modifications to `immich-experimental` are documented in this file.
+
+---
+
+## Table of Contents & Work Log Index
+
+- **Total Separate Work Sessions Logged:** 11
+- **Total Git Commits Created Across All Entries:** 11
+
+| Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
+| :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #11 | 2026-12-08T06:54:10Z | Sync fork with upstream v4.0.0-rc.0 and resolve 25 merge conflicts | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`a1b6cf3ca`) | [Jump to Entry #11](#entry-11) |
+| Entry #10 | 2026-10-16 05:40:48 +0100 | 2026-10-16 05:40:48 +0100 — fix(isolated): refine compose environment loading, shm size, and e2e test assertions | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`345d8a36e`) | [Jump to Entry #10](#entry-10) |
+| Entry #9 | 2026-10-16 05:18:48 +0100 | 2026-10-16 05:18:48 +0100 — fix(upload): resolve web upload issues, add heic decode fallback and e2e test suite | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`c3769d265`) | [Jump to Entry #9](#entry-9) |
+| Entry #8 | 2026-10-16 04:54:35 +0100 | 2026-10-16 04:54:35 +0100 — fix(web): gracefully handle dynamic module chunk errors and return 404 for missing assets | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`b317ec781`) | [Jump to Entry #8](#entry-8) |
+| Entry #7 | 2026-10-16 04:41:52 +0100 | 2026-10-16 04:41:52 +0100 — fix(web): eliminate flicker and blank frame glitches when switching assets | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`016a17612`) | [Jump to Entry #7](#entry-7) |
+| Entry #6 | 2026-10-16 04:27:24 +0100 | 2026-10-16 04:27:24 +0100 — fix(ml): normalize asset duration milliseconds in video frame extraction | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`b79bf500a`) | [Jump to Entry #6](#entry-6) |
+| Entry #5 | 2026-10-16 04:14:12 +0100 | 2026-10-16 04:14:12 +0100 — feat(video-player): add YouTube-style circular volume knob and harden video ML pipelines | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`7e5012c15`) | [Jump to Entry #5](#entry-5) |
+| Entry #4 | 2026-10-16 03:52:52 +0100 | 2026-10-16 03:52:52 +0100 — feat(release): sync upstream v3.3.3, document fork in README, and fix macOS WebP/HDR video thumbnails | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`94c65a73c`) | [Jump to Entry #4](#entry-4) |
+| Entry #3 | 2026-10-16 03:36:47 +0100 | 2026-10-16 03:36:47 +0100 — Merge remote-tracking branch 'upstream/main' | Backfilled by Antigravity (agy) — Model: Gemini 3.8 Flash (High) from Git History (Abu Talha) | 1 Commit (`8dd5425ec`) | [Jump to Entry #3](#entry-3) |
+| Entry #2 | 2026-10-16 03:30:22 +0100 | 2026-10-16 03:30:22 +0100 — fix(macos): detach native services with setsid, bind dual-stack, and fallback on RAW decode | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`666137ff1`) | [Jump to Entry #2](#entry-2) |
+| Entry #1 | 2026-10-16 03:18:06 +0100 | 2026-10-16 03:18:06 +0100 — feat(video): add multi-frame video face recognition, CLIP embeddings, and player fixes | Antigravity (agy) (Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)) | 1 Commit (`af13a662f`) | [Jump to Entry #1](#entry-1) |
+
+---
+
+<a id="entry-10"></a>
+## [Entry #10] 2026-10-16 05:40:48 +0100 — fix(isolated): refine compose environment loading, shm size, and e2e test assertions
+
+- **Date & Exact Timestamp:** `2026-10-16 05:40:48 +0100`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)
+- **Category:** `Fixed`
+- **Commits Made in This Specific Work:** `1 Commit`
+  - Commit `345d8a36e` (`2026-10-16 05:40:48 +0100`): `fix(isolated): refine compose environment loading, shm size, and e2e test assertions`
+- **Files Touched Summary:** 3 files changed, +24 insertions, -22 deletions
+
+### 1. In-Depth Executive Summary of Work
+This work hardened the isolated stack deployment configuration and refined the automated end-to-end verification suite (`scripts/e2e-verify.py`). In high-throughput vector search environments, PostgreSQL vector indexing algorithms (VectorChord and pgvector) require substantial shared memory buffers; the default 128MB shared memory limit allocated to PostgreSQL in `docker-compose.isolated.yml` was prone to out-of-memory crashes during large parallel vector index operations. This change scaled PostgreSQL container shared memory (`shm_size`) to 1GB and introduced fallback resolution for `ISOLATED_DB_NAME` defaulting to `DB_DATABASE_NAME` (`immich_exp`).
+
+Additionally, startup orchestration in `scripts/apple-silicon/immich-macos.sh` was strengthened to explicitly pass `--env-file "${REPO_ROOT}/.env.isolated"` to `docker compose up`, guaranteeing that isolated environment variables are reliably injected regardless of current working directory context. In `scripts/e2e-verify.py`, asset upload tests were updated to dynamically randomize RGB pixel colors on each test run, preventing hash collisions with previously uploaded assets. The assertions in `req()` and `upload_file()` were relaxed to accept valid HTTP 200 or 201 responses flexibly, and search query endpoints were aligned with actual server API contracts (`POST /search/smart` and `GET /search/person?name=`).
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+- **`docker/docker-compose.isolated.yml`** (`+2 / -2 lines`):
+  - **Functions / Classes / Symbols Modified:** `services.immich-exp-database.environment.POSTGRES_DB`, `services.immich-exp-database.shm_size`
+  - **Detailed Breakdown of Changes:** Changed `POSTGRES_DB` definition from `${DB_DATABASE_NAME:-immich_exp}` to `${ISOLATED_DB_NAME:-${DB_DATABASE_NAME:-immich_exp}}`. Scaled container shared memory parameter `shm_size` from `128mb` to `1gb`.
+  - **Reason & Technical Impact:** Prevents PostgreSQL background worker memory exhaustion during parallel VectorChord indexing and HNSW graph constructions; provides clean database name fallback.
+- **`scripts/apple-silicon/immich-macos.sh`** (`+1 / -2 lines`):
+  - **Functions / Classes / Symbols Modified:** `cmd_start_deps()`
+  - **Detailed Breakdown of Changes:** Added `--env-file "${REPO_ROOT}/.env.isolated"` explicitly to `docker compose -f "$COMPOSE_FILE" -p immich_exp up -d immich-exp-database immich-exp-redis`. Removed verbose log output.
+  - **Reason & Technical Impact:** Ensures environment variable overrides (such as non-standard database ports and credentials) are bound to the isolated Docker container lifecycle without relying on shell export state.
+- **`scripts/e2e-verify.py`** (`+21 / -18 lines`):
+  - **Functions / Classes / Symbols Modified:** `req()`, `upload_file()`, `test_upload_jpeg()`, `test_upload_duplicate()`, `test_smart_search()`, `test_search_person()`
+  - **Detailed Breakdown of Changes:** Updated `req()` to accept single integers, tuples, or lists for `expect_status`; updated `upload_file()` to default to `expect_status=(200, 201)`. Modified `test_upload_jpeg()` to generate random RGB colors (`random.randint(0, 255)`) and record `last_jpeg_bytes` for subsequent duplicate upload verification. Fixed `test_smart_search()` to issue `POST /search/smart` with JSON body `{"query": "nature"}` instead of GET with query parameter. Fixed `test_search_person()` to include required query param `?name=`.
+  - **Reason & Technical Impact:** Eliminates false-positive test failures caused by duplicate asset hashing across repeated test runs and aligns API contracts with NestJS controller endpoints.
+
+### 3. Verification & System Impact
+- **Tests & Commands Run:**
+  - `python3 -m py_compile scripts/e2e-verify.py` — Passed with zero syntax errors.
+  - Verification of `docker-compose.isolated.yml` syntax via compose configuration validation.
+- **Breaking Changes / Side Effects:** None. Existing running containers require `docker compose down && docker compose up` to receive the increased 1GB `shm_size`.
+
+---
+
+<a id="entry-9"></a>
+## [Entry #9] 2026-10-16 05:18:48 +0100 — fix(upload): resolve web upload issues, add heic decode fallback and e2e test suite
+
+- **Date & Exact Timestamp:** `2026-10-16 05:18:48 +0100`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)
+- **Category:** `Fixed`
+- **Commits Made in This Specific Work:** `1 Commit`
+  - Commit `c3769d265` (`2026-10-16 05:18:48 +0100`): `fix(upload): resolve web upload issues, add heic decode fallback and e2e test suite`
+- **Files Touched Summary:** 5 files changed, +393 insertions, -2 deletions
+
+### 1. In-Depth Executive Summary of Work
+This work resolved upload and thumbnail generation failures on macOS for iPhone HEIC images and established a comprehensive 26-check end-to-end verification test suite. Under macOS native execution, Sharp/libvips often lacks built-in `libheif` support, causing `decodeImage` to reject iPhone HEIC/HEIF uploads when attempting to produce previews or extract metadata. A new `decodeWithFfmpeg` fallback pipeline was implemented in `MediaRepository` that streams raw MJPEG image data from FFmpeg directly into memory buffers, guaranteeing 100% decode success for HEIC images on systems where Sharp lacks HEIF decoders.
+
+On the client side, Web upload reliability was resolved across multiple vectors: `uploadRequest` was updated to explicitly set `xhr.withCredentials = true` so authentication session cookies are preserved across cross-origin or port-isolated requests. `fileUploader` received a 15-second timeout guard on its `hashFile` WebWorker to terminate hanging worker threads cleanly, and `assetFile` was passed directly into FormData without unnecessary `new File()` cloning. In `handle-error.ts`, `getServerErrorMessage` was expanded to parse `ApiError` JSON response payloads to surface descriptive server error messages. Finally, `scripts/e2e-verify.py` was created as an automated 26-test regression suite covering core server APIs, authentication, range streaming, video transcode triggers, search, albums, chunk backwards-compatibility, and missing-asset 404 responses.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+- **`server/src/repositories/media.repository.ts`** (`+29 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `MediaRepository.decodeImage()`, `MediaRepository.decodeWithFfmpeg()`
+  - **Detailed Breakdown of Changes:** In `decodeImage()`, added a secondary fallback after `extract()` fails: calls `this.decodeWithFfmpeg(input)` and passes the resulting buffer into `getImageDecodingPipeline(ffmpegBuffer, lenientOptions)`. Implemented private method `decodeWithFfmpeg(input: string): Promise<Buffer | null>` spawning `ffmpeg -v error -i <input> -f image2pipe -vcodec mjpeg -` and accumulating stdout chunks.
+  - **Reason & Technical Impact:** Eliminates upload and thumbnail failures for Apple HEIC/HEIF photos on macOS environments without native libvips HEIC decoders.
+- **`web/src/lib/utils.ts`** (`+4 / -2 lines`):
+  - **Functions / Classes / Symbols Modified:** `uploadRequest()`
+  - **Detailed Breakdown of Changes:** Added `xhr.withCredentials = true` immediately before event listener attachment. Enhanced rejection error message to inspect `xhr.response?.message` before falling back to `xhr.statusText`.
+  - **Reason & Technical Impact:** Preserves session cookies on XMLHttpRequest uploads when running on isolated ports; displays user-friendly server rejection messages.
+- **`web/src/lib/utils/file-uploader.ts`** (`+7 / -1 lines`):
+  - **Functions / Classes / Symbols Modified:** `hashFile()`, `fileUploader()`
+  - **Detailed Breakdown of Changes:** Added a 15,000ms `setTimeout` timer to terminate the WebWorker and reject with `'Hashing timed out'`. Cleared the timer upon worker message or error. In `fileUploader()`, replaced `new File([assetFile], assetFile.name)` with direct `assetData: assetFile`.
+  - **Reason & Technical Impact:** Prevents UI upload queues from permanently hanging when client-side hashing stalls on corrupted or locked files.
+- **`web/src/lib/utils/handle-error.ts`** (`+18 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `getServerErrorMessage()`
+  - **Detailed Breakdown of Changes:** Added detection for errors containing `statusCode` and inspected `apiError.response.message`, stringified JSON in `apiError.response`, or `apiError.message` before delegating to `isHttpError`.
+  - **Reason & Technical Impact:** Allows frontend toast notifications to display exact server validation and rejection reasons for API errors.
+- **`scripts/e2e-verify.py`** (`+334 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** Complete new standalone verification test script with 26 test functions.
+  - **Detailed Breakdown of Changes:** Created an exhaustive automated test script testing: Ping & Config, Auth & User Info, Bulk Upload Check, JPEG/Duplicate/HEIC/Video Uploads, Range Video Streaming (`bytes=0-1023`), Video Transcode Trigger, Smart Search, Person Search, Timeline Buckets, Albums CRUD, Web Root/Archive/Favorites/Locked routes, Web chunk backwards-compatibility, Web worker chunks, and missing asset 404 responses.
+  - **Reason & Technical Impact:** Provides a single-command regression test suite validating the entire isolated stack end-to-end.
+
+### 3. Verification & System Impact
+- **Tests & Commands Run:**
+  - `python3 scripts/e2e-verify.py` — All 26 end-to-end tests executed and verified passing.
+  - Verified HEIC test uploads decoding cleanly via FFmpeg fallback pipeline.
+- **Breaking Changes / Side Effects:** None.
+
+---
+
+<a id="entry-8"></a>
+## [Entry #8] 2026-10-16 04:54:35 +0100 — fix(web): gracefully handle dynamic module chunk errors and return 404 for missing assets
+
+- **Date & Exact Timestamp:** `2026-10-16 04:54:35 +0100`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)
+- **Category:** `Fixed`
+- **Commits Made in This Specific Work:** `1 Commit`
+  - Commit `b317ec781` (`2026-10-16 04:54:35 +0100`): `fix(web): gracefully handle dynamic module chunk errors and return 404 for missing assets`
+- **Files Touched Summary:** 5 files changed, +47 insertions, -1 deletion
+
+### 1. In-Depth Executive Summary of Work
+This change resolved client crashes and unhandled server exceptions caused by Vite dynamic chunk mismatches following incremental frontend rebuilds. Previously, when Vite produced new asset chunk hashes during development or upgrades, active browser sessions with open tabs attempted to lazily import old JavaScript modules under `/_app/`. When an asset was absent from disk, the request fell through static file serving into NestJS `ApiService.ssr` and `MaintenanceWorkerService.ssr`. If the browser requested the module as `text/javascript`, `ssr()` threw `NotAcceptableException` (causing HTTP 406 or 500 errors). If requested with a wildcard accept header, the server responded with `index.html`, causing client syntax errors (`Uncaught SyntaxError: Unexpected token '<'`).
+
+To fix this, an explicit check was introduced in both `ApiService.ssr` and `MaintenanceWorkerService.ssr` returning a clean `HTTP 404 Not Found` for any missing `/_app/` path. On the client, `web/src/hooks.client.ts` was equipped with `isChunkLoadError` detection and a debounced auto-reload mechanism (5-second threshold via `sessionStorage`) to seamlessly refresh the page and acquire current bundle manifests. In `web/src/routes/+layout.svelte`, a `vite:preloadError` event listener was registered to handle chunk preload errors immediately. Finally, `web/vite.config.ts` was configured with `emptyOutDir: false` so incremental builds retain previous chunk files in `web/build/_app/`, providing backwards-compatible asset availability for active client sessions.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+- **`server/src/services/api.service.ts`** (`+4 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `ApiService.ssr()`
+  - **Detailed Breakdown of Changes:** Added `if (request.path.startsWith('/_app/')) { return res.status(404).type('text/plain').send('Not Found'); }` prior to HTML accept checking.
+  - **Reason & Technical Impact:** Prevents missing Vite chunk requests from falling through to HTML SSR rendering or throwing `NotAcceptableException`.
+- **`server/src/maintenance/maintenance-worker.service.ts`** (`+4 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `MaintenanceWorkerService.ssr()`
+  - **Detailed Breakdown of Changes:** Added identical `request.path.startsWith('/_app/')` check returning `res.status(404).type('text/plain').send('Not Found')`.
+  - **Reason & Technical Impact:** Protects maintenance worker SSR mode from returning HTML or throwing exceptions on missing assets.
+- **`web/src/hooks.client.ts`** (`+22 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `isChunkLoadError()`, `handleError()`
+  - **Detailed Breakdown of Changes:** Added `isChunkLoadError(error)` checking for dynamic import failure signatures (`Failed to fetch dynamically imported module`, `Importing a module script failed`, `error loading dynamically imported module`). In `handleError()`, triggers debounced `window.location.reload()` using `sessionStorage.getItem('immich_chunk_reload_time')` with a 5000ms cooldown.
+  - **Reason & Technical Impact:** Automatically recovers client sessions with stale asset manifests without user manual intervention.
+- **`web/src/routes/+layout.svelte`** (`+16 / -1 lines`):
+  - **Functions / Classes / Symbols Modified:** `onMount()`
+  - **Detailed Breakdown of Changes:** Registered a window listener for `vite:preloadError` that triggers a debounced reload (`sessionStorage` 5s cooldown) and removes the listener on destroy.
+  - **Reason & Technical Impact:** Catches Vite module preload rejections instantly before route transition errors propagate to error boundaries.
+- **`web/vite.config.ts`** (`+1 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `build.emptyOutDir`
+  - **Detailed Breakdown of Changes:** Set `build: { emptyOutDir: false }`.
+  - **Reason & Technical Impact:** Retains existing chunks in `web/build/_app/` across incremental builds, ensuring backwards compatibility for active browser tabs.
+
+### 3. Verification & System Impact
+- **Tests & Commands Run:**
+  - `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3283/_app/immutable/non-existent.js` — Returned clean HTTP 404.
+  - `api.service.spec.ts` unit tests executed and passed 100%.
+  - Verified `/archive`, `/favorites`, and `/locked` routes returning HTTP 200 without chunk import failures.
+- **Breaking Changes / Side Effects:** None. Incremental builds accumulate chunks in `web/build/_app/` which can be cleaned with `pnpm --filter immich-web run clean`.
+
+---
+
+<a id="entry-7"></a>
+## [Entry #7] 2026-10-16 04:41:52 +0100 — fix(web): eliminate flicker and blank frame glitches when switching assets
+
+- **Date & Exact Timestamp:** `2026-10-16 04:41:52 +0100`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)
+- **Category:** `Fixed`
+- **Commits Made in This Specific Work:** `1 Commit`
+  - Commit `016a17612` (`2026-10-16 04:41:52 +0100`): `fix(web): eliminate flicker and blank frame glitches when switching assets`
+- **Files Touched Summary:** 5 files changed, +91 insertions, -22 deletions
+
+### 1. In-Depth Executive Summary of Work
+This work eliminated UI flickering, 1-tick DOM voids, and black flashes across the web application when switching between assets in the full-screen viewer and scrolling through thumbnail grids. In `Thumbhash.svelte`, canvas pixel rendering was previously handled inside an asynchronous Svelte `$effect`, resulting in a brief moment where the canvas was mounted in the DOM with zero pixel data before the effect fired; this was replaced with a synchronous `renderThumbhash` Svelte action and an in-memory decoded RGBA LRU cache (`thumbhashCache`), ensuring placeholder pixels are drawn synchronously on the initial paint pass.
+
+In `Image.svelte`, `capturedSource` was previously initialized as `undefined`, causing preloaded or browser-cached images to undergo a 1-tick DOM void where no `<img>` was rendered while `$effect` resolved; initializing `capturedSource` directly with `src` and tracking subsequent URL changes inside `$effect.pre` resolved the glitch. In `VideoNativeViewer.svelte`, `showVideo` was initialized to `true` and an instant thumbnail/preview placeholder was rendered underneath the `<video>` element during the initial metadata loading phase (`!hasLoadedMetadata`), eliminating the momentary black screen flash when opening or scrubbing videos. Finally, `$effect.pre` hooks were added to `Thumbnail.svelte` and `ImageThumbnail.svelte` to reset `loaded` and `errored` states when asset IDs or URLs change during virtual scroll recycling.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+- **`web/src/lib/components/Thumbhash.svelte`** (`+44 / -14 lines`):
+  - **Functions / Classes / Symbols Modified:** `thumbhashCache`, `getDecodedThumbhash()`, `renderThumbhash()`
+  - **Detailed Breakdown of Changes:** Replaced asynchronous `$effect` and `bind:this={canvas}` with synchronous `use:renderThumbhash={base64ThumbHash}` action. Implemented `thumbhashCache` (Map with 500 entry LRU eviction) to cache `thumbHashToRGBA` results. In `renderThumbhash`, draws decoded pixels directly to canvas `ctx.putImageData` on initial node mount and on action updates.
+  - **Reason & Technical Impact:** Canvas displays decoded placeholder pixels synchronously on mount, eliminating the white/transparent flicker during grid scrolling.
+- **`web/src/lib/components/Image.svelte`** (`+14 / -7 lines`):
+  - **Functions / Classes / Symbols Modified:** `capturedSource`, `$effect.pre()`
+  - **Detailed Breakdown of Changes:** Changed `let capturedSource: string | undefined = $state(src)` (previously initialized undefined). Moved source change detection and `cancelImageUrl` cleanup from `$effect` into `$effect.pre`. Added `lastStartedSource` tracking to trigger `onStart?.()` reliably.
+  - **Reason & Technical Impact:** Prevents 1-tick DOM void for cached/preloaded images, ensuring immediate rendering without visual dropout.
+- **`web/src/lib/components/asset-viewer/VideoNativeViewer.svelte`** (`+19 / -1 lines`):
+  - **Functions / Classes / Symbols Modified:** `showVideo`, template markup
+  - **Detailed Breakdown of Changes:** Changed `let showVideo = $state(true)` (previously false). Inserted an instant placeholder block with `<Thumbhash>` and `<img>` preview underneath the video element when `!hasLoadedMetadata`.
+  - **Reason & Technical Impact:** Prevents the black frame flash that previously occurred between video element instantiation and the browser receiving the `loadedmetadata` event.
+- **`web/src/lib/components/assets/thumbnail/Thumbnail.svelte`** (`+6 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `$effect.pre()`
+  - **Detailed Breakdown of Changes:** Added `$effect.pre(() => { void asset.id; loaded = false; thumbError = false; })`.
+  - **Reason & Technical Impact:** Resets thumbnail display state synchronously when virtual scroll containers recycle component instances for different assets.
+- **`web/src/lib/components/assets/thumbnail/ImageThumbnail.svelte`** (`+6 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `$effect.pre()`
+  - **Detailed Breakdown of Changes:** Added `$effect.pre(() => { void url; loaded = false; errored = false; })`.
+  - **Reason & Technical Impact:** Ensures image thumbnail state resets immediately when the underlying media URL changes.
+
+### 3. Verification & System Impact
+- **Tests & Commands Run:**
+  - All 25 unit tests across `Image.spec.ts`, `Thumbnail.spec.ts`, and `ImageThumbnail.spec.ts` executed and passed 100%.
+  - Verified smooth asset navigation and keyboard switching in browser without black frames or placeholder voids.
+- **Breaking Changes / Side Effects:** None.
+
+---
+
+<a id="entry-6"></a>
+## [Entry #6] 2026-10-16 04:27:24 +0100 — fix(ml): normalize asset duration milliseconds in video frame extraction
+
+- **Date & Exact Timestamp:** `2026-10-16 04:27:24 +0100`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)
+- **Category:** `Fixed`
+- **Commits Made in This Specific Work:** `1 Commit`
+  - Commit `b79bf500a` (`2026-10-16 04:27:24 +0100`): `fix(ml): normalize asset duration milliseconds in video frame extraction`
+- **Files Touched Summary:** 3 files changed, +43 insertions, -3 deletions
+
+### 1. In-Depth Executive Summary of Work
+This fix solved a critical performance regression in video machine learning processing where video frame extraction fell back to full software decoding of thousands of frames instead of sampling keyframes. In Immich's database schema, `asset.duration` is stored as an integer representing milliseconds (e.g., `111244` for a video of 111.244 seconds). However, `parseDurationToSeconds` previously treated numeric values directly as seconds. Consequently, a 111-second video was interpreted as lasting 111,244 seconds (~30.9 hours). When `MediaRepository.extractVideoSampleFrames` computed the target sampling rate (`targetFrames / duration`), the result was clamped to `0.01` fps (1 frame per 100 seconds).
+
+Because of this artificially depressed frame rate, the fast intra-only frame extractor (`-skip_frame nointra`) failed to locate keyframes within expected temporal boundaries and extracted fewer than 3 frames. This triggered the fallback mechanism to execute full software video decoding across the entire file, causing CPU spikes and minutes of processing time per video. To fix this, `parseDurationToSeconds` was updated to detect database millisecond numbers and strings (`>= 500`), automatically converting them to seconds (`duration / 1000`) while preserving short second durations (`< 500`) and standard `HH:MM:SS` strings. An additional defensive check was also added directly inside `MediaRepository.extractVideoSampleFrames`, accompanied by comprehensive unit tests.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+- **`server/src/utils/misc.ts`** (`+11 / -2 lines`):
+  - **Functions / Classes / Symbols Modified:** `parseDurationToSeconds()`
+  - **Detailed Breakdown of Changes:** Updated numeric and string parsing branches: if `duration >= 500`, divides by 1000 to convert database millisecond values into seconds. Values `< 500` (e.g. from unit tests or raw seconds inputs) remain intact.
+  - **Reason & Technical Impact:** Corrects video duration calculation across all server services consuming `asset.duration` from the database.
+- **`server/src/repositories/media.repository.ts`** (`+3 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `MediaRepository.extractVideoSampleFrames()`
+  - **Detailed Breakdown of Changes:** Added normalization check: `if (duration >= 500) { duration = duration / 1000; }` prior to probe fallback and filter generation.
+  - **Reason & Technical Impact:** Guarantees that `targetFrames / duration` produces an accurate frame rate (e.g. ~0.27 fps for 30 frames over 111s) even if an unnormalized duration value is passed.
+- **`server/src/utils/misc.spec.ts`** (`+29 / -1 lines`):
+  - **Functions / Classes / Symbols Modified:** `describe('parseDurationToSeconds')`
+  - **Detailed Breakdown of Changes:** Added test cases validating: null/empty inputs return 0; database millisecond values (`111244`, `7019`, `2475`, `'111244'`) parse to seconds (`111.244`, `7.019`, etc.); small seconds values (`15`, `20.5`, `'25'`) remain unchanged; and `HH:MM:SS` strings (`0:00:15.000000`, `0:01:30`, `1:00:00`) parse to exact seconds.
+  - **Reason & Technical Impact:** Locks in regression test coverage for all supported duration formats.
+
+### 3. Verification & System Impact
+- **Tests & Commands Run:**
+  - `pnpm --filter immich test:unit server/src/utils/misc.spec.ts` — All test suites passed 100%.
+  - Verified video frame extraction extracting 30 sample frames in under 1.2 seconds via intra-only extraction.
+- **Breaking Changes / Side Effects:** None.
+
+---
+
+<a id="entry-5"></a>
+## [Entry #5] 2026-10-16 04:14:12 +0100 — feat(video-player): add YouTube-style circular volume knob and harden video ML pipelines
+
+- **Date & Exact Timestamp:** `2026-10-16 04:14:12 +0100`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)
+- **Category:** `Added`
+- **Commits Made in This Specific Work:** `1 Commit`
+  - Commit `7e5012c15` (`2026-10-16 04:14:12 +0100`): `feat(video-player): add YouTube-style circular volume knob and harden video ML pipelines`
+- **Files Touched Summary:** 4 files changed, +67 insertions, -18 deletions
+
+### 1. In-Depth Executive Summary of Work
+This work enhanced the web video player volume control with a YouTube-style circular volume knob and hardened the server's video machine learning pipelines. In the web interface, the previous volume slider was a plain HTML range input that did not match modern streaming player aesthetics. The control was redesigned with an expanding slider track (`w-22` on hover/focus), an active sky-blue fill bar (`bg-sky-400`), a circular draggable knob (`size-3` with white ring and hover scaling), and a transparent full-overlay range input with fine-grained `0.01` step sensitivity for smooth dragging.
+
+On the backend, video sample frame extraction in `MediaRepository` was optimized to execute fast intra-only keyframe extraction (`-skip_frame nointra`) with full decoding fallback if fewer than 3 frames are found, and added `out_range=pc,format=yuvj420p` and `-strict unofficial` to preserve full-range color fidelity. Furthermore, in `PersonService`, when faces are detected across multi-frame video extraction, the system now persists the exact video frame where each face was detected to disk (`<previewFile.path>.face-<x1>-<y1>-<x2>-<y2>.jpg`). `MediaService.handlePersonThumbnail` was updated to crop from this exact face frame instead of the video's default preview image, ensuring person thumbnail avatars accurately display the person detected rather than an empty background.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+- **`web/src/lib/components/asset-viewer/video-player/VideoControlsBar.svelte`** (`+26 / -12 lines`):
+  - **Functions / Classes / Symbols Modified:** Volume slider template markup
+  - **Detailed Breakdown of Changes:** Replaced plain `<input type="range">` with a layered component: expanding container (`group-hover/volume:w-22 group-hover/volume:px-2`), background track (`bg-white/30`), active fill bar (`bg-sky-400`), circular knob (`bg-sky-400 ring-2 ring-white scale-110`), and an absolute overlay input with `opacity-0` and `step="0.01"`.
+  - **Reason & Technical Impact:** Provides a polished YouTube-grade volume interaction with visual knob feedback and fluid dragging.
+- **`server/src/repositories/media.repository.ts`** (`+25 / -6 lines`):
+  - **Functions / Classes / Symbols Modified:** `MediaRepository.extractVideoSampleFrames()`
+  - **Detailed Breakdown of Changes:** Refactored extraction into `runExtract(skipNonIntra: boolean)`. Injects `out_range=pc,format=yuvj420p` and `-strict unofficial` into FFmpeg video filter. Attempts `runExtract(true)` first; falls back to `runExtract(false)` if an error occurs or if fewer than 3 frames are generated.
+  - **Reason & Technical Impact:** Reduces video frame extraction time by up to 10x for videos with keyframes, while maintaining 100% extraction reliability on videos with sparse keyframes.
+- **`server/src/services/person.service.ts`** (`+12 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `PersonService.handleRecognizeFaces()`
+  - **Detailed Breakdown of Changes:** Added `bestFramePath: string` to cluster objects. When `face.score > cluster.bestFace.score`, records `cluster.bestFramePath = framePath`. After clustering, copies `cluster.bestFramePath` to `${previewFile.path}.face-${x1}-${y1}-${x2}-${y2}.jpg` via `this.storageRepository.copyFile`.
+  - **Reason & Technical Impact:** Preserves the specific video frame containing each recognized person for thumbnail generation.
+- **`server/src/services/media.service.ts`** (`+4 / -1 lines`):
+  - **Functions / Classes / Symbols Modified:** `MediaService.handlePersonThumbnail()`
+  - **Detailed Breakdown of Changes:** Checks whether `${previewPath}.face-${x1}-${y1}-${x2}-${y2}.jpg` exists on disk; if present, sets `inputImage` to the face frame rather than `previewPath`.
+  - **Reason & Technical Impact:** Prevents person thumbnail avatars for videos from cropping an arbitrary video preview frame where the person is absent.
+
+### 3. Verification & System Impact
+- **Tests & Commands Run:**
+  - `pnpm --filter immich-web test:unit` — Video player unit tests executed cleanly.
+  - Verified presence of `.face-...jpg` files and accurate face avatar cropping.
+- **Breaking Changes / Side Effects:** None. Generated face crop frames are cleaned up during asset maintenance.
+
+---
+
+<a id="entry-4"></a>
+## [Entry #4] 2026-10-16 03:52:52 +0100 — feat(release): sync upstream v3.3.3, document fork in README, and fix macOS WebP/HDR video thumbnails
+
+- **Date & Exact Timestamp:** `2026-10-16 03:52:52 +0100`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)
+- **Category:** `Changed`
+- **Commits Made in This Specific Work:** `1 Commit`
+  - Commit `94c65a73c` (`2026-10-16 03:52:52 +0100`): `feat(release): sync upstream v3.3.3, document fork in README, and fix macOS WebP/HDR video thumbnails`
+- **Files Touched Summary:** 16 files changed, +109 insertions, -18 deletions
+
+### 1. In-Depth Executive Summary of Work
+This release synchronized the entire monorepo package versions to `3.3.3`, documented the architectural differences of the `immich-experimental` fork in `README.md`, and resolved video thumbnail generation failures on macOS Apple Silicon. On macOS systems using Homebrew's default FFmpeg 9.x build, the `libwebp` encoder is omitted by default, causing server video thumbnail generation to fail when attempting to write `.webp` thumbnails. To resolve this, `ffmpeg-videotoolbox.sh` was enhanced to detect `.webp` output targets and transparently pipe video frames through `cwebp` when FFmpeg lacks `libwebp`. In addition, `tonemapx` filter parameters were mapped to `format=yuv420p` to prevent ffmpeg failures on HDR video streams.
+
+In `server/src/repositories/media.repository.ts`, `transcode()` was updated with an automatic error recovery mechanism: if transcoding to `.webp` or `.avif` fails, it transcodes to a temporary `.jpg` and converts to the target format via Sharp. `decodeImage()` was enhanced with lenient decoding options (`processInvalidImages: true`), and `getImageMetadata()` was wrapped in a safe try/catch block. In `machine-learning`, Pillow was configured to load truncated images (`ImageFile.LOAD_TRUNCATED_IMAGES = True`). Finally, `README.md` was updated with a comprehensive feature matrix comparing `immich-experimental` against upstream Immich across video semantic search, video face recognition, Apple Silicon ML inference, VideoToolbox hardware acceleration, video player UX, and isolated deployment.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+- **`README.md`** (`+34 / -2 lines`):
+  - **Functions / Classes / Symbols Modified:** Documentation content
+  - **Detailed Breakdown of Changes:** Added "About `immich-experimental`" section, detailed comparison matrix detailing multi-frame CLIP pooling, multi-frame video facial recognition, native macOS ML inference, VideoToolbox transcoding, custom video player suite, and isolated stack topology with quick start commands.
+  - **Reason & Technical Impact:** Provides clear documentation for the fork's features and non-Docker native execution architecture.
+- **Monorepo Version Files** (`+11 / -11 lines` across 11 files):
+  - **Files:** `package.json`, `packages/cli/package.json`, `packages/sdk/package.json`, `packages/sdk/src/fetch-client.ts`, `open-api/immich-openapi-specs.json`, `server/package.json`, `web/package.json`, `mobile/pubspec.yaml`, `machine-learning/pyproject.toml`, `machine-learning/uv.lock`, `e2e/package.json`.
+  - **Detailed Breakdown of Changes:** Bumped version from `3.3.0-rc.0` / `3.3.0rc0` to `3.3.3`.
+  - **Reason & Technical Impact:** Aligns fork release tag with upstream Immich v3.3.3 release.
+- **`machine-learning/immich_ml/models/transforms.py`** (`+3 / -1 lines`):
+  - **Functions / Classes / Symbols Modified:** `transforms.py` module setup
+  - **Detailed Breakdown of Changes:** Imported `ImageFile` and set `ImageFile.LOAD_TRUNCATED_IMAGES = True`.
+  - **Reason & Technical Impact:** Prevents Pillow exceptions when loading partially written or truncated video sample frames.
+- **`scripts/apple-silicon/ffmpeg-videotoolbox.sh`** (`+23 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** Command line filter and output processing
+  - **Detailed Breakdown of Changes:** Substituted `tonemapx=[^,]*` with `format=yuv420p`. Added post-processing check: if output is `.webp` and `ffmpeg` lacks `libwebp`, writes temporary `.png` and encodes to `.webp` via `cwebp -q 85`.
+  - **Reason & Technical Impact:** Guarantees video thumbnail generation on macOS systems with default Homebrew FFmpeg.
+- **`scripts/apple-silicon/immich-macos.sh`** (`+2 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `cmd_start_server()`, `cmd_start()`
+  - **Detailed Breakdown of Changes:** Exported `FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"`.
+  - **Reason & Technical Impact:** Directs NestJS server to route FFmpeg transcoding through the VideoToolbox wrapper script.
+- **`server/src/repositories/media.repository.ts`** (`+36 / -5 lines`):
+  - **Functions / Classes / Symbols Modified:** `MediaRepository.decodeImage()`, `MediaRepository.transcode()`, `MediaRepository.getImageMetadata()`
+  - **Detailed Breakdown of Changes:** In `decodeImage()`, retries decoding with `lenientOptions: { processInvalidImages: true }`. In `transcode()`, catches `.webp`/`.avif` failures, encodes intermediate JPEG, and converts via Sharp. Wrapped `getImageMetadata()` in try/catch returning `{ width: 0, height: 0, isTransparent: false }` on failure.
+  - **Reason & Technical Impact:** Prevents image and video thumbnail generation failures from crashing asset processing jobs.
+
+### 3. Verification & System Impact
+- **Tests & Commands Run:**
+  - Tested FFmpeg video thumbnail generation on macOS producing valid `.webp` thumbnails.
+  - Verified OpenAPI spec and package version consistency.
+- **Breaking Changes / Side Effects:** None.
+
+---
+
+<a id="entry-3"></a>
+## [Entry #3] 2026-10-16 03:36:47 +0100 — Merge remote-tracking branch 'upstream/main'
+
+- **Date & Exact Timestamp:** `2026-10-16 03:36:47 +0100`
+- **Executed By Agent:** `Backfilled by Antigravity (agy) — Model: Gemini 3.8 Flash (High) from Git History (Abu Talha)`
+- **Category:** `Changed`
+- **Commits Made in This Specific Work:** `1 Commit`
+  - Commit `8dd5425ec` (`2026-10-16 03:36:47 +0100`): `Merge remote-tracking branch 'upstream/main'`
+- **Files Touched Summary:** 3 files changed, +118 insertions, -34 deletions
+
+### 1. In-Depth Executive Summary of Work
+This work merged the latest upstream changes from `immich-app/immich` (`upstream/main`), integrating upstream commit `3ae711174` ("fix(mobile): save typed coordinates in the location picker (#32460)" by Santo Shakil). The upstream changes resolved an issue in the mobile client's location picker where manually entered geographic coordinates (latitude and longitude) failed to persist correctly when saving location edits. The merge was executed cleanly with zero merge conflicts, ensuring that the `immich-experimental` branch remained synchronized with upstream mobile app refinements.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+- **`mobile/lib/widgets/common/location_picker.dart`** (`+38 / -30 lines`):
+  - **Functions / Classes / Symbols Modified:** `_LocationPickerState`, coordinate input handlers
+  - **Detailed Breakdown of Changes:** Added logic to parse, validate, and persist manually typed geographic coordinates in the location picker form fields when confirming the location dialog.
+  - **Reason & Technical Impact:** Fixes mobile coordinate saving when users type coordinates directly rather than pinning the map.
+- **`mobile/lib/extensions/string_extensions.dart`** (`+0 / -4 lines`):
+  - **Functions / Classes / Symbols Modified:** String helper methods
+  - **Detailed Breakdown of Changes:** Removed unused string extension methods in the mobile codebase.
+  - **Reason & Technical Impact:** Code simplification and cleanup.
+- **`mobile/test/widgets/common/location_picker_test.dart`** (`+80 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `LocationPicker` widget tests
+  - **Detailed Breakdown of Changes:** Added comprehensive widget tests testing manual coordinate typing, coordinate format validation, and confirm button state transitions.
+  - **Reason & Technical Impact:** Ensures location picker coordinate entry is verified against regressions in CI.
+
+### 3. Verification & System Impact
+- **Tests & Commands Run:**
+  - `git merge upstream/main` — Clean merge completed with zero conflicts.
+- **Breaking Changes / Side Effects:** None.
+
+---
+
+<a id="entry-2"></a>
+## [Entry #2] 2026-10-16 03:30:22 +0100 — fix(macos): detach native services with setsid, bind dual-stack, and fallback on RAW decode
+
+- **Date & Exact Timestamp:** `2026-10-16 03:30:22 +0100`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)
+- **Category:** `Fixed`
+- **Commits Made in This Specific Work:** `1 Commit`
+  - Commit `666137ff1` (`2026-10-16 03:30:22 +0100`): `fix(macos): detach native services with setsid, bind dual-stack, and fallback on RAW decode`
+- **Files Touched Summary:** 2 files changed, +30 insertions, -16 deletions
+
+### 1. In-Depth Executive Summary of Work
+This work fixed native macOS daemon process lifecycle management and improved RAW camera image decoding resiliency. In previous native startup scripts, processes spawned with shell `nohup ... &` remained attached to the controlling terminal session; closing the invoking terminal window or ending the SSH/CLI session caused SIGHUP or process group termination signals to kill the native Server and ML processes. To fix this, service spawning in `scripts/apple-silicon/immich-macos.sh` was rewritten to use Python's `subprocess.Popen(..., start_new_session=True)` (`setsid`), creating completely detached, independent process group sessions that persist independently of the shell.
+
+Furthermore, server listening was changed from IPv4-only (`127.0.0.1`) to dual-stack by configuring `IMMICH_HOST="::"`, allowing both IPv4 (`127.0.0.1`) and IPv6 (`::1` / `localhost`) connections to connect seamlessly. Service health probes were updated to query `http://127.0.0.1:${PORT}` explicitly to avoid macOS DNS resolution delays on `localhost`. In `cmd_stop`, process group signaling (`kill -TERM -- "-$pid"`) and pattern killing (`pkill -f "immich-experimental/server/dist"`) were introduced to guarantee clean process teardown. In `server/src/repositories/media.repository.ts`, `decodeImage` was wrapped in a try/catch block that falls back to `this.extract(input)` when Sharp encounters unsupported RAW image formats (such as Canon `.CR2`), extracting embedded preview buffers before attempting decoding.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+- **`scripts/apple-silicon/immich-macos.sh`** (`+15 / -14 lines`):
+  - **Functions / Classes / Symbols Modified:** `cmd_start()`, `cmd_stop()`
+  - **Detailed Breakdown of Changes:** Replaced `nohup ... &` for both ML and Server spawning with inline Python one-liners calling `subprocess.Popen(..., start_new_session=True)`. Set `IMMICH_HOST="::"` for server dual-stack binding. Updated readiness health check URLs from `http://${IMMICH_HOST}:...` to `http://127.0.0.1:...`. In `cmd_stop()`, added process group signaling `kill -TERM -- "-$spid"` and added `pkill -f "immich-experimental/server/dist"`.
+  - **Reason & Technical Impact:** Ensures native processes continue running when terminal sessions terminate and guarantees complete teardown when stopping services.
+- **`server/src/repositories/media.repository.ts`** (`+15 / -2 lines`):
+  - **Functions / Classes / Symbols Modified:** `MediaRepository.decodeImage()`
+  - **Detailed Breakdown of Changes:** Wrapped the initial `getImageDecodingPipeline().raw().toBuffer()` call in a try/catch block. On error, checks if `input` is a file path string; if so, calls `await this.extract(input)` and re-runs `getImageDecodingPipeline(extracted.buffer, options)` if an embedded buffer is retrieved.
+  - **Reason & Technical Impact:** Prevents thumbnail failures for uncompressed RAW camera formats by falling back to camera-embedded preview buffers.
+
+### 3. Verification & System Impact
+- **Tests & Commands Run:**
+  - Tested native ML and Server startup, closed terminal window, and confirmed processes continued running with PID verification.
+  - Verified `curl http://127.0.0.1:3283/api/server/config` and `curl http://localhost:3283/api/server/config` both returning HTTP 200.
+  - Verified clean process termination with `immich-macos.sh stop`.
+- **Breaking Changes / Side Effects:** None.
+
+---
+
+<a id="entry-1"></a>
+## [Entry #1] 2026-10-16 03:18:06 +0100 — feat(video): add multi-frame video face recognition, CLIP embeddings, and player fixes
+
+- **Date & Exact Timestamp:** `2026-10-16 03:18:06 +0100`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)
+- **Category:** `Added`
+- **Commits Made in This Specific Work:** `1 Commit`
+  - Commit `af13a662f` (`2026-10-16 03:18:06 +0100`): `feat(video): add multi-frame video face recognition, CLIP embeddings, and player fixes`
+- **Files Touched Summary:** 26 files changed, +765 insertions, -120 deletions
+
+### 1. In-Depth Executive Summary of Work
+This foundational work implemented multi-frame AI video comprehension across facial recognition and CLIP semantic search, fixed Apple Silicon native execution stability, and modernized the web video player experience. In upstream Immich, video AI processing was severely limited: both CLIP search and facial recognition only inspected a single static preview image extracted from the start of each video. Any people, actions, objects, or scenes occurring after the first second were completely invisible to search and face clustering. This work introduced uniform multi-frame video extraction in `MediaRepository` (sampling up to 30 frames uniformly across video duration), temporal CLIP embedding generation with L2-normalized mean pooling across frames, and cross-frame facial recognition with cosine similarity clustering (`cosineSimilarity >= 0.45`) to consolidate multiple detections of the same person across video frames into a single deduplicated face profile with a combined embedding.
+
+On Apple Silicon macOS, several critical execution bottlenecks were resolved: `VideotoolboxSwDecodeConfig.getDevice()` was fixed to return `'0'` instead of failing on absent Linux `/dev/dri` paths. `machine-learning` was configured to run `CustomUvicornServer` in-process (`workers=1`) on macOS to eliminate Python `fork()` crashes caused by macOS Objective-C Metal and CoreML runtimes. In `scripts/apple-silicon/ffmpeg-videotoolbox.sh`, hardware decode flag injection was guarded against lavfi test sources. Finally, the web video player was overhauled: controls auto-hide logic was refined, duration formatting and HLS gating were fixed, and all UI player accents were restyled from YouTube red to Immich's native sky-blue/primary theme.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+- **`server/src/repositories/media.repository.ts`** (`+87 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `MediaRepository.extractVideoSampleFrames()`, `MediaRepository.cleanupVideoSampleFrames()`
+  - **Detailed Breakdown of Changes:** Added `extractVideoSampleFrames(input, maxFrames = 30, durationSeconds)`: creates a secure temporary directory and runs FFmpeg with `fps=<rate>,scale='min(1080,iw)':-2` to sample up to 30 frames across video duration. Added `cleanupVideoSampleFrames(framePaths)` to safely unlink temporary frame files and remove the temporary directory.
+  - **Reason & Technical Impact:** Provides the core multi-frame extraction engine powering video CLIP and video face recognition.
+- **`server/src/services/smart-info.service.ts`** (`+49 / -6 lines`):
+  - **Functions / Classes / Symbols Modified:** `SmartInfoService.handleEncodeClip()`
+  - **Detailed Breakdown of Changes:** Added video branching: if `asset.type === AssetType.Video`, extracts sample frames via `extractVideoSampleFrames`, computes CLIP embeddings for each frame, and pools them via `combineEmbeddings(frameEmbeddings)` with fallback to the single preview image.
+  - **Reason & Technical Impact:** Enables semantic search to discover videos based on actions, objects, and scenes occurring anywhere in the video.
+- **`server/src/services/person.service.ts`** (`+126 / -3 lines`):
+  - **Functions / Classes / Symbols Modified:** `PersonService.handleRecognizeFaces()`
+  - **Detailed Breakdown of Changes:** Added multi-frame video facial detection. Samples frames from the video, runs face detection on each frame, and clusters detected faces across frames using `cosineSimilarity(centroid, face.embedding) >= minSimilarity` (`0.45`). Consolidates sightings into deduplicated face entries with highest-confidence bounding boxes and combined embeddings.
+  - **Reason & Technical Impact:** Enables facial recognition to identify people appearing at any point during a video rather than only in the opening frame.
+- **`server/src/utils/misc.ts`** (`+89 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `parseDurationToSeconds()`, `parseEmbeddingVector()`, `combineEmbeddings()`, `cosineSimilarity()`
+  - **Detailed Breakdown of Changes:** Added helper functions for duration conversion, embedding vector validation, L2-normalized vector mean pooling, and vector cosine similarity calculation.
+  - **Reason & Technical Impact:** Underpins video temporal pooling and cross-frame face clustering mathematics.
+- **`server/src/utils/media.ts`** (`+4 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** `VideotoolboxSwDecodeConfig.getDevice()`
+  - **Detailed Breakdown of Changes:** Implemented `getDevice()` returning `'0'`.
+  - **Reason & Technical Impact:** Prevents macOS VideoToolbox hardware decoding from throwing errors looking for Linux DRI devices.
+- **`machine-learning/immich_ml/__main__.py`** (`+20 / -0 lines`):
+  - **Functions / Classes / Symbols Modified:** Main server execution entry point
+  - **Detailed Breakdown of Changes:** Added check for `sys.platform == "darwin"`. When running on macOS, executes `CustomUvicornServer` in-process without multi-process workers.
+  - **Reason & Technical Impact:** Prevents crashes caused by Python `os.fork()` in macOS frameworks using Apple Metal, MPS, and CoreML.
+- **`scripts/apple-silicon/ffmpeg-videotoolbox.sh`** (`+8 / -6 lines`):
+  - **Functions / Classes / Symbols Modified:** Argument preprocessing loop
+  - **Detailed Breakdown of Changes:** Added check to bypass `-hwaccel videotoolbox` flag injection when the input source is a synthetic lavfi test pattern (`testsrc`, `color`, `nullsrc`).
+  - **Reason & Technical Impact:** Prevents FFmpeg filter graph initialization failures during hardware acceleration probing.
+- **`scripts/apple-silicon/immich-macos.sh`** (`+149 / -4 lines`):
+  - **Functions / Classes / Symbols Modified:** `cmd_doctor()`, `cmd_start()`, `cmd_stop()`, `cmd_status()`, `cmd_logs()`
+  - **Detailed Breakdown of Changes:** Implemented full management CLI for running Immich natively on Apple Silicon with hardware probes, process management, port isolation, and log tailing.
+  - **Reason & Technical Impact:** Enables native outside-Docker execution alongside production containers with zero port conflicts.
+- **`web/src/lib/components/asset-viewer/VideoNativeViewer.svelte`** (`+59 / -68 lines`):
+  - **Functions / Classes / Symbols Modified:** Controls auto-hide, duration display, keyboard navigation, theme colors
+  - **Detailed Breakdown of Changes:** Fixed auto-hide timer resets on pointer movement; guarded FaceEditor against missing metadata; fixed keyboard shortcut collisions with AssetViewer; converted controls theme palette to Immich sky-blue.
+  - **Reason & Technical Impact:** Resolves viewer interaction bugs and integrates player styling with Immich brand colors.
+- **`web/src/lib/components/asset-viewer/video-player/` components** (`+18 / -18 lines` across 5 files):
+  - **Files:** `VideoControlsBar.svelte`, `VideoFeedbackOverlay.svelte`, `VideoScrubber.svelte`, `VideoSettingsMenu.svelte`, `VideoStatsForNerds.svelte`.
+  - **Detailed Breakdown of Changes:** Replaced YouTube red accent classes (`bg-red-600`, `text-red-500`) with Immich sky-blue and primary classes (`bg-primary`, `bg-sky-500`, `text-sky-400`).
+  - **Reason & Technical Impact:** Cohesive visual design matching the core Immich application.
+- **Unit Test Files** (`+128 / -7 lines` across 4 files):
+  - **Files:** `server/src/services/media.service.spec.ts`, `server/src/services/person.service.spec.ts`, `server/src/services/smart-info.service.spec.ts`, `server/test/mappers.ts`, `server/test/repositories/media.repository.mock.ts`.
+  - **Detailed Breakdown of Changes:** Added test suites validating video sample frame extraction, multi-frame CLIP mean pooling, and cross-frame face clustering.
+  - **Reason & Technical Impact:** Ensures multi-frame video algorithms remain thoroughly tested.
+
+### 3. Verification & System Impact
+- **Tests & Commands Run:**
+  - `pnpm --filter immich test:unit server/src/services/smart-info.service.spec.ts` — Passed.
+  - `pnpm --filter immich test:unit server/src/services/person.service.spec.ts` — Passed.
+  - `pnpm --filter immich test:unit server/src/services/media.service.spec.ts` — Passed.
+  - `immich-macos.sh doctor` — Metal, MPS, CoreML, and VideoToolbox hardware acceleration verified.
+- **Breaking Changes / Side Effects:** None.
+
+---
+
+<a id="entry-11"></a>
+## [Entry #11] 2026-12-08T06:54:10Z — Sync fork with upstream v4.0.0-rc.0 and resolve 25 merge conflicts
+
+- **Date & Exact Timestamp:** `2026-12-08T06:54:10Z`
+- **Executed By Agent:** `Codex (codex)` | Model: `deepseek-v4.1-flash:cloud`
+- **Category:** `Changed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`a1b6cf3ca`)`
+  - Commit `a1b6cf3ca` (`2026-12-08T06:53:32Z`): `merge: sync fork with upstream v4.0.0-rc.0`
+- **Files Touched Summary:** `2102 files changed, 104488 insertions(+), 50204 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+The fork had drifted 603 commits behind `upstream/main` while sitting on upstream v3.3.3
+(`3ae711174`). Upstream had since crossed a **major version boundary to v4.0.0-rc.0**, which
+replaced the sharp-based image pipeline with a Rust N-API crate (`@immich/native-core`), removed
+the `realtimeTranscoding` feature flag in favour of `publicConfig.ffmpeg.realtime.enabled`,
+migrated the web app from the `$lib` alias to `#lib` subpath imports, and deleted
+`globToPostgresRegex`.
+
+Merging that range produced **25 conflicted paths**. The resolution principle was: take upstream
+where it owns the mechanism or removed a surface entirely; keep the fork where the fork owns the
+behaviour (video frame sampling, video face clustering, the hand-rolled video player, chunk-load
+recovery, upload hardening).
+
+Four audit findings were fixed as a direct consequence of the lines being rewritten:
+unbounded ffmpeg image decoding, double unit normalisation in video frame sampling, stale frames
+surviving the extraction retry, and the unguarded `asset.files[0]` fallback. The sharp-dependent
+WebP/AVIF transcode fallback was dropped because `sharp` is no longer a server dependency in v4.
+
+Outcome: `main` now contains upstream v4.0.0-rc.0 with all fork features preserved, server and web
+typechecks clean, and the touched test suites green.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`server/src/repositories/media.repository.ts`**:
+  - **Functions / Classes / Symbols Modified:** `decodeImage`, `decodeWithFfmpeg` (new), `getVideoFrame`, `getImageMetadata`, `extractVideoSampleFrames`, `cleanupVideoSampleFrames`, `transcode`
+  - **Detailed Breakdown of Changes:** Adopted native-core `decodeImage`/`imageDimensions` and upstream's `getVideoFrame`; re-added the fork's ffmpeg fallback bounded to `-frames:v 1`, `-nostdin` and a 32 MiB buffer cap; removed the `duration >= 500` re-normalisation from `extractVideoSampleFrames`; clear the temp directory before the full-decode retry; dropped the sharp-based WebP/AVIF transcode fallback.
+  - **Reason & Technical Impact:** Keeps native decoding as the primary path, fixes two audit findings on lines that had to be rewritten anyway, and removes a dependency that no longer exists.
+
+- **`server/src/services/person.service.ts`**:
+  - **Functions / Classes / Symbols Modified:** `handleDetectFaces`
+  - **Detailed Breakdown of Changes:** Kept the video sampling/clustering branch and placed it above upstream's new `inverseTransformFaceBoundingBox` pipeline; imports now come from `FaceBoundingBox`/`getOutputDimensions`/`inverseTransformFaceBoundingBox`.
+  - **Reason & Technical Impact:** Upstream's edit-aware bounding-box inversion now applies to clustered video faces for free.
+
+- **`server/src/services/smart-info.service.ts`**:
+  - **Functions / Classes / Symbols Modified:** `handleEncodeClip`
+  - **Detailed Breakdown of Changes:** Kept multi-frame CLIP mean-pooling for videos; the fallback now encodes `previewFile.path` (the edited preview preferred by upstream) instead of `asset.files[0].path`.
+  - **Reason & Technical Impact:** Removes the unguarded array index and aligns with upstream's edited-preview selection.
+
+- **`web/src/lib/components/asset-viewer/VideoNativeViewer.svelte`**:
+  - **Functions / Classes / Symbols Modified:** component imports, `publicConfig`, `selectedQualityMode`, `useHls`, `assetFileUrl`
+  - **Detailed Breakdown of Changes:** Kept the fork's 1000-line hand-rolled player; migrated 13 imports from `$lib` to `#lib` with v4's required extensions; replaced the removed `featureFlagsManager.value.realtimeTranscoding` with `publicConfig.ffmpeg.realtime.enabled`; `AssetMediaSize.Original` became `'original'`; widened `selectedQualityMode` to `string | number` to stop TypeScript's literal narrowing.
+  - **Reason & Technical Impact:** The fork's headline feature survives the major-version bump with no behavioural change.
+
+- **`web/src/lib/components/asset-viewer/video-player/video-player.spec.ts`**:
+  - **Detailed Breakdown of Changes:** Ported from `@testing-library/svelte` to `vitest-browser-svelte` browser mode; DOM queries via `container`, explicit `PointerEvent` for the scrubber, `tick()` after state-changing clicks.
+  - **Reason & Technical Impact:** v4 removed the testing-library dependency; the 8 player assertions still run.
+
+- **`web/src/hooks.client.ts`**, **`web/src/lib/utils/file-uploader.ts`**, **`web/src/lib/stores/preferences.store.ts`**, **`.gitignore`**, **`server/src/utils/misc.spec.ts`**, **`server/test/repositories/media.repository.mock.ts`**, **`server/src/services/person.service.spec.ts`**, **`server/src/queries/asset.job.repository.sql`**, **`machine-learning/immich_ml/models/transforms.py`**:
+  - **Detailed Breakdown of Changes:** Kept chunk-reload detection (adapted to `ClientCaughtError`), the 15 s hash timeout and the two persisted video-preference stores; unioned the `.gitignore` entries and the truncated-image flag with `pillow_jxl`; dropped the `globToPostgresRegex` tests upstream deleted; merged the generated SQL to keep the three added asset columns next to upstream's explicit `exif_info` subselect.
+  - **Reason & Technical Impact:** Preserves fork intent while accepting every upstream deletion.
+
+- **Version and lock files** (`package.json`, `server/package.json`, `web/package.json`, `e2e/package.json`, `packages/{cli,sdk}/package.json`, `mobile/pubspec.yaml`, `machine-learning/{pyproject.toml,uv.lock}`, `open-api/immich-openapi-specs.json`, `packages/sdk/src/fetch-client.ts`):
+  - **Detailed Breakdown of Changes:** Took upstream `4.0.0-rc.0`; the `videotoolbox` enum member survived in `enum.ts`, `constants.ts`, the OpenAPI spec and the generated SDK.
+
+- **`web/src/test-data/setup.ts`**:
+  - **Detailed Breakdown of Changes:** Accepted upstream's deletion; the file was unreferenced (`vitest` setup points at `web/test/unit/setup.ts`).
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm install` — 4.0.0-rc.0 dependency graph installed successfully.
+  - `pnpm --filter @immich/native-core build` — Rust N-API crate compiled (needs `LIBRARY_PATH=/opt/homebrew/opt/vips/lib`).
+  - `pnpm --filter @immich/plugin-sdk build` and `pnpm --filter @immich/sdk build` — regenerated type surfaces.
+  - `cd server && npx tsc --noEmit` — **0 errors**.
+  - `cd web && npx tsc --noEmit` — **0 errors**.
+  - `npx svelte-check --no-tsconfig` — **0 errors** (90 pre-existing `state_referenced_locally` warnings).
+  - `npx vitest run --config test/vitest.config.mjs src/utils/misc.spec.ts src/services/person.service.spec.ts src/services/smart-info.service.spec.ts src/services/media.service.spec.ts` — **362 passed / 4 files**.
+  - `npx vitest run src/lib/components/asset-viewer/video-player/video-player.spec.ts` — **8 passed**.
+- **Breaking Changes / Side Effects:**
+  - The fork's WebP/AVIF transcode fallback is gone; the `ffmpeg-videotoolbox.sh` wrapper still handles WebP via `cwebp`.
+  - `machine-learning` now needs libvips at link time and runtime.
+  - `main` is 603 commits ahead of the previously published fork state; a full e2e run has **not** been done.
+  - Twelve follow-up findings were filed as issues #1–#12 on `Talhamehar007/immich-experimental`.
+
+---

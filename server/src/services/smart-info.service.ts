@@ -1,11 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { ArgOf } from 'src/repositories/event.repository.js';
-import type { JobOf } from 'src/types.js';
 import { OnEvent, OnJob } from 'src/decorators.js';
 import { SystemConfig } from 'src/dtos/config.dto.js';
-
 import { AssetType, AssetVisibility, DatabaseLock, ImmichWorker, JobName, JobStatus, QueueName } from 'src/enum.js';
+import type { ArgOf } from 'src/repositories/event.repository.js';
 import { BaseService } from 'src/services/base.service.js';
+import type { JobOf } from 'src/types.js';
 import {
   batched,
   combineEmbeddings,
@@ -100,7 +99,8 @@ export class SmartInfoService extends BaseService {
     }
 
     const asset = await this.assetJobRepository.getForClipEncoding(id);
-    if (!asset || asset.files.length !== 1) {
+    const previewFile = asset?.files.find((file) => file.isEdited) ?? asset?.files[0];
+    if (!asset || !previewFile) {
       return JobStatus.Failed;
     }
 
@@ -135,9 +135,7 @@ export class SmartInfoService extends BaseService {
 
           if (frameEmbeddings.length > 0) {
             embedding = combineEmbeddings(frameEmbeddings);
-            this.logger.debug(
-              `Combined ${frameEmbeddings.length} video frame embeddings for asset ${asset.id}`,
-            );
+            this.logger.debug(`Combined ${frameEmbeddings.length} video frame embeddings for asset ${asset.id}`);
           }
         }
       } finally {
@@ -148,7 +146,7 @@ export class SmartInfoService extends BaseService {
     }
 
     if (!embedding) {
-      embedding = await this.machineLearningRepository.encodeImage(asset.files[0].path, machineLearning.clip);
+      embedding = await this.machineLearningRepository.encodeImage(previewFile.path, machineLearning.clip);
     }
 
     if (this.databaseRepository.isBusy(DatabaseLock.CLIPDimSize)) {
