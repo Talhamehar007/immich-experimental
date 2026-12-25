@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T17:05:47Z",
+  "generated_at": "2026-12-25T17:20:09Z",
   "totals": {
-    "entries": 15,
-    "commits": 53
+    "entries": 16,
+    "commits": 54
   },
   "entries": [
     {
@@ -239,6 +239,19 @@
         "3655ae8e5"
       ],
       "files": "53 files changed, 2146 insertions(+), 876 deletions(-)"
+    },
+    {
+      "number": 16,
+      "title": "Fix infinite exec loop in Apple Silicon ffmpeg PATH shim that blocked login",
+      "timestamp": "2026-12-25T17:20:09Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "4476ffbbb"
+      ],
+      "files": "2 files changed, 43 insertions(+), 6 deletions(-)"
     }
   ]
 }

@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 15
-- **Total Git Commits Created Across All Entries:** 53
+- **Total Separate Work Sessions Logged:** 16
+- **Total Git Commits Created Across All Entries:** 54
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #16 | 2026-12-25T17:20:09Z | Fix infinite exec loop in Apple Silicon ffmpeg PATH shim that blocked login | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`4476ffbbb`) | [Jump to Entry #16](#entry-16) |
 | Entry #15 | 2026-12-25T17:05:46Z | Fix all 39 audited fork issues (#1-#39) across ML, Server, Web, Video Player, and Apple Silicon infra | Antigravity (agy) (Gemini Neon (High)) | 39 Commits (`fb9559e71`, `2d0d8c6a0`, `8b39bc7d5`, `5d76eda05`, `ba5c4490f`, `cf3ee22bb`, `93bfdb5bf`, `75b768a6f`, `8205697bc`, `223264ed8`, `f090649e3`, `98a55d1a3`, `ad2026fb2`, `bee7e523e`, `36f72ffcb`, `4748ea296`, `fffbab3b6`, `cdc0b1e58`, `1839314f0`, `29900be84`, `73fc6dd2b`, `483f69da8`, `268e8ab85`, `77710942c`, `1112dba4a`, `8edf6205b`, `6292541e8`, `f6b3c711f`, `145c2ca50`, `598744540`, `63b460400`, `e5a982cb3`, `66ccd6c5f`, `4a14b058f`, `121a149f8`, `fa0925299`, `aae001037`, `5f9a62f11`, `3655ae8e5`) | [Jump to Entry #15](#entry-15) |
 | Entry #14 | 2026-12-25T14:02:25Z | Sync fork with upstream main (85f70ad87) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`f61dc0d53`) | [Jump to Entry #14](#entry-14) |
 | Entry #13 | 2026-12-08T07:06:53Z | Shorten the GitHub About summary and promote the fork explainer to the top of the README | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`83744f338`) | [Jump to Entry #13](#entry-13) |
@@ -811,5 +812,56 @@ Major classes of defects resolved:
   - `.env.isolated` is now untracked and ignored by git (bootstrapped automatically from `.env.isolated.example` on first run of `immich-macos.sh`).
   - `docker/docker-compose.isolated.yml` upgraded from Postgres 14 (`/var/lib/postgresql/data`) to Postgres 19 (`/var/lib/postgresql`) to match Immich v4; existing PG14 `immich_exp_pgdata` volumes must be recreated or migrated before starting the isolated DB.
   - `IMMICH_TRANSCODING_HARDWARE_ACCELERATION` now fails fast at startup if set to an unrecognized value.
+
+---
+
+<a id="entry-16"></a>
+## [Entry #16] 2026-12-25T17:20:09Z — Fix infinite exec loop in Apple Silicon ffmpeg PATH shim that blocked login
+
+- **Date & Exact Timestamp:** `2026-12-25T17:20:09Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`4476ffbbb`)`
+  - Commit `4476ffbbb` (`2026-12-25T17:20:09Z`): `fix(apple-silicon): prevent infinite exec loop in ffmpeg PATH shim`
+- **Files Touched Summary:** `2 files changed, 43 insertions(+), 6 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Logging into the isolated native macOS server (`http://127.0.0.1:3283/auth/login`) hung indefinitely at the login screen even though `POST /api/auth/login` returned `201` and set valid session cookies. Tracing the login sequence in headless Chromium and inspecting server child processes revealed the root cause:
+
+1. After login, `AuthManager.load()` (`web/src/lib/managers/auth-manager.svelte.ts`) awaits `GET /api/server/about` before completing route authentication.
+2. `ServerInfoRepository.getBuildVersions()` (`server/src/repositories/server-info.repository.ts`) executes `ffmpeg -version` when `build-lock.json` is absent in native dev mode.
+3. `scripts/apple-silicon/immich-macos.sh` prepends `scripts/apple-silicon/bin` to `PATH`, where `scripts/apple-silicon/bin/ffmpeg` is a wrapper script (not a symlink) that runs `exec "${SCRIPT_DIR}/../ffmpeg-videotoolbox.sh" "$@"`.
+4. `scripts/apple-silicon/ffmpeg-videotoolbox.sh`'s `find_real_ffmpeg()` walked `PATH` and only skipped candidates whose resolved path equaled `SELF_REAL` (`ffmpeg-videotoolbox.sh`). Because `bin/ffmpeg` resolved to `scripts/apple-silicon/bin/ffmpeg` (distinct from `SELF_REAL`), `find_real_ffmpeg()` selected `bin/ffmpeg` as `REAL_FFMPEG` and re-exec'd it, triggering an infinite `bin/ffmpeg -> ffmpeg-videotoolbox.sh -> bin/ffmpeg` exec loop at 100% CPU.
+
+The fix adds explicit shim-directory and self detection (`is_self_or_shim`) to `find_real_ffmpeg()`, guards all `REAL_FFMPEG` invocations with an `IMMICH_VT_WRAPPER_ACTIVE=1` recursion circuit-breaker so recursive re-entry fails fast instead of spinning, and adds a 5-second timeout regression test for the `PATH` shim in `scripts/apple-silicon/test-apple-silicon.py`.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`scripts/apple-silicon/ffmpeg-videotoolbox.sh`** (`+30 / -6`):
+  - **Functions / Classes / Symbols Modified:** `is_self_or_shim` (added), `find_real_ffmpeg`, WebP fallback invocation, final `exec "$REAL_FFMPEG"` call.
+  - **Detailed Breakdown of Changes:**
+    - Added top-level recursion guard checking `IMMICH_VT_WRAPPER_ACTIVE=1` and exiting with status `1` and an explicit stderr message if re-entered recursively.
+    - Derived `SELF_DIR` and `SHIM_BIN_DIR="${SELF_DIR}/bin"` from `SELF_REAL`, and introduced `is_self_or_shim()` to reject `SELF_REAL`, `${SHIM_BIN_DIR}/ffmpeg`, any executable under `${SHIM_BIN_DIR}/*`, and `IMMICH_FFMPEG_SHIM_SELF`.
+    - Updated `find_real_ffmpeg()` to validate both explicit `IMMICH_REAL_FFMPEG` overrides and `PATH` candidates through `is_self_or_shim()`.
+    - Passed `IMMICH_VT_WRAPPER_ACTIVE=1` on every invocation of `$REAL_FFMPEG` (encoder probe, WebP intermediate PNG render, and final `exec`).
+  - **Reason & Technical Impact:** Breaks the infinite exec loop when `scripts/apple-silicon/bin` precedes the real Homebrew `ffmpeg` on `PATH`, unblocking `GET /api/server/about`, post-login authentication, and all VideoToolbox transcoding commands invoked via `PATH`.
+- **`scripts/apple-silicon/test-apple-silicon.py`** (`+13 / -0`):
+  - **Functions / Classes / Symbols Modified:** `test_ffmpeg_wrapper_script`.
+  - **Detailed Breakdown of Changes:** Prepended `scripts/apple-silicon/bin` to `PATH` in a subprocess call running `ffmpeg -version` with `timeout=5`, asserting `"ffmpeg version"` is present in stdout.
+  - **Reason & Technical Impact:** Catches any future PATH-shim recursion regression immediately during `./scripts/apple-silicon/immich-macos.sh test`.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `bash -n scripts/apple-silicon/ffmpeg-videotoolbox.sh` — exit 0 (syntax valid).
+  - `python3 -m py_compile scripts/apple-silicon/test-apple-silicon.py` — exit 0 (syntax valid).
+  - `PATH="$(pwd)/scripts/apple-silicon/bin:$PATH" ffmpeg -version | head -n 1` — returned `ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers` immediately without recursing.
+  - `./scripts/apple-silicon/immich-macos.sh restart` — cleanly stopped old native server/ML (clearing all hung `ffmpeg-videotoolbox.sh` children) and brought up native ML (`127.0.0.1:3004`) and server (`127.0.0.1:3283`) with zero stuck processes.
+  - Headless Chromium Playwright login test against `http://127.0.0.1:3283/auth/login` (using a temporary test admin deleted in `finally`) — `POST /api/auth/login` (`201`), `GET /api/users/me` (`200`), `GET /api/config` (`200`), `GET /api/users/me/preferences` (`200`), `GET /api/admin/config` (`200`), `GET /api/server/about` (`200`, `v4.0.0-rc.0`, `ffmpeg: 9.1`), and `GET /api/admin/config/fields` (`200`) all succeeded and redirected to `http://127.0.0.1:3283/auth/onboarding` with zero page errors.
+  - `./scripts/apple-silicon/immich-macos.sh test` — all 7 suites passed (Apple Silicon hardware, CoreML ORT inference, VideoToolbox H.264/HEVC transcoding, PATH shim & libx264 wrapper remapping, isolated ML server on port 3042, port/network isolation, and production container safety verification).
+- **Breaking Changes / Side Effects:** None. All production containers (`immich_server`, `immich_machine_learning`, `immich_postgres`, `immich_redis`, `immich_power_tools` on `immich_default`) remained untouched and healthy throughout.
 
 ---
