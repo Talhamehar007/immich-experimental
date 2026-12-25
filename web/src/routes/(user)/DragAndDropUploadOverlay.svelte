@@ -12,23 +12,21 @@
   let albumId = $derived(isAlbumsRoute(page.route?.id) ? page.params.albumId : undefined);
   let isInLockedFolder = $derived(isLockedFolderRoute(page.route.id));
 
-  let dragStartTarget: EventTarget | null = $state(null);
+  let dragDepth = $state(0);
   let isInternalDrag = false;
 
   const onDragEnter = (e: DragEvent) => {
     if (e.dataTransfer && e.dataTransfer.types.includes('Files')) {
-      dragStartTarget = e.target;
+      dragDepth += 1;
     }
   };
 
-  const onDragLeave = (e: DragEvent) => {
-    if (dragStartTarget === e.target) {
-      dragStartTarget = null;
-    }
+  const onDragLeave = () => {
+    dragDepth = Math.max(0, dragDepth - 1);
   };
 
   const onDrop = async (e: DragEvent) => {
-    dragStartTarget = null;
+    dragDepth = 0;
     await handleDataTransfer(e.dataTransfer);
   };
 
@@ -151,9 +149,13 @@
   };
 
   const ondragleave = (e: DragEvent) => {
+    if (isInternalDrag) {
+      return;
+    }
+
     e.preventDefault();
     e.stopPropagation();
-    onDragLeave(e);
+    onDragLeave();
   };
 
   const ondrop = async (e: DragEvent) => {
@@ -176,14 +178,16 @@
 
 <svelte:body {ondragstart} {ondragend} {ondragenter} {ondragleave} {ondrop} />
 
-{#if dragStartTarget}
+{#if dragDepth > 0}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
-    class="fixed inset-0 flex size-full flex-col items-center justify-center bg-gray-100/90 text-immich-dark-gray dark:bg-immich-dark-bg/90 dark:text-immich-gray"
-    transition:fade={{ duration: 250 }}
+    class="fixed inset-0 z-50 flex size-full flex-col items-center justify-center bg-gray-100/90 text-immich-dark-gray dark:bg-immich-dark-bg/90 dark:text-immich-gray"
+    transition:fade={{ duration: 150 }}
     ondragover={onDragOver}
   >
-    <LuminaLogo variant="icon" size="giant" class="m-16 animate-bounce" />
-    <div class="text-2xl">{$t('drop_files_to_upload')}</div>
+    <div class="pointer-events-none flex flex-col items-center">
+      <LuminaLogo variant="icon" size="giant" class="m-16 animate-bounce" />
+      <div class="text-2xl">{$t('drop_files_to_upload')}</div>
+    </div>
   </div>
 {/if}

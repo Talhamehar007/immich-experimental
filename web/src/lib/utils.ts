@@ -50,7 +50,7 @@ interface UploadRequestOptions {
   onUploadProgress?: (event: ProgressEvent<XMLHttpRequestEventTarget>) => void;
 }
 
-class ApiError extends Error {
+export class ApiError extends Error {
   override name = 'ApiError';
 
   constructor(
@@ -90,6 +90,16 @@ export const uploadRequest = async <T>(options: UploadRequestOptions): Promise<{
     xhr.addEventListener('error', (error) => {
       unsubscribe();
       reject(error);
+    });
+
+    xhr.addEventListener('abort', () => {
+      unsubscribe();
+      reject(new DOMException('Upload aborted', 'AbortError'));
+    });
+
+    xhr.addEventListener('timeout', (event) => {
+      unsubscribe();
+      reject(event);
     });
 
     xhr.addEventListener('load', () => {

@@ -17,7 +17,6 @@
     mdiTrashCan,
   } from '@mdi/js';
   import { t } from 'svelte-i18n';
-  import { fade } from 'svelte/transition';
 
   interface Props {
     uploadAsset: UploadAsset;
@@ -35,11 +34,7 @@
   };
 </script>
 
-<div
-  in:fade={{ duration: 250 }}
-  out:fade={{ duration: 100 }}
-  class="flex flex-col gap-1 rounded-xl border border-gray-300 bg-primary/10 p-2 text-xs dark:border-subtle"
->
+<div class="flex flex-col gap-1 rounded-xl border border-gray-300 bg-primary/10 p-2 text-xs dark:border-subtle">
   <div class="flex items-center gap-2">
     <div class="flex items-center justify-center">
       {#if uploadAsset.state === UploadState.PENDING}
@@ -92,14 +87,17 @@
   </div>
 
   {#if uploadAsset.state === UploadState.STARTED}
-    <div class="relative mt-[5px] h-4.5 w-full rounded-md bg-gray-300 text-black dark:bg-gray-700">
-      <div class="h-4.5 rounded-md bg-immich-primary transition-all" style={`width: ${uploadAsset.progress}%`}></div>
-      <p class="absolute top-0.5 size-full text-center text-[10px] text-white">
+    <div class="relative mt-[5px] h-4.5 w-full overflow-hidden rounded-md bg-gray-300 text-black dark:bg-gray-700">
+      <div
+        class="h-4.5 w-full origin-left rounded-md bg-immich-primary transition-transform duration-100 ease-linear"
+        style={`transform: scaleX(${Math.min(1, Math.max(0, (uploadAsset.progress ?? 0) / 100))})`}
+      ></div>
+      <p class="absolute top-0.5 size-full text-center text-[10px] text-white tabular-nums">
         {#if uploadAsset.message === $t('asset_hashing')}
           {uploadAsset.message}
         {:else}
           {uploadAsset.message}
-          {uploadAsset.progress}% - {getByteUnitString(uploadAsset.speed || 0, $locale)}/s - {uploadAsset.eta}s
+          {uploadAsset.progress ?? 0}% - {getByteUnitString(uploadAsset.speed || 0, $locale)}/s - {uploadAsset.eta ?? 0}s
         {/if}
       </p>
     </div>

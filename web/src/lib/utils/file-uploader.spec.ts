@@ -3,7 +3,7 @@ import { uploadManager } from '#lib/managers/upload-manager.svelte.ts';
 import { queryClient } from '#lib/queries/client.ts';
 import { uploadAssetsStore } from '#lib/stores/upload.ts';
 import { UploadState } from '#lib/types.ts';
-import { uploadRequest } from '#lib/utils.ts';
+import { ApiError, uploadRequest } from '#lib/utils.ts';
 import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
 import { setPage } from '#test/unit/mocks/app-state.svelte.ts';
@@ -123,6 +123,46 @@ describe('fileUploader error handling', () => {
     const items = get(uploadAssetsStore);
     expect(items.length).toBe(1);
     expect(items[0].state).toBe(UploadState.STARTED);
+  });
+
+  test('retries transient 503 upload failures and succeeds', async () => {
+    authManager.setUser(mockUserObject);
+    vi.mocked(uploadRequest)
+      .mockRejectedValueOnce(new ApiError('Service Unavailable', 503, null))
+      .mockResolvedValueOnce({ status: 201, data: mockUploadResponse });
+
+    await fileUploadHandler({ files: [newFile()] });
+
+    const [item] = get(uploadAssetsStore);
+    expect(item.state).toBe(UploadState.DONE);
+    expect(uploadRequest).toHaveBeenCalledTimes(2);
+  });
+
+  test('batches addItems into one notification and throttles progress without NaN/Infinity', () => {
+    const notifications: number[] = [];
+    const unsubscribe = uploadAssetsStore.subscribe((items) => notifications.push(items.length));
+    notifications.length = 0;
+
+    const files = Array.from({ length: 5 }, (_, i) => ({
+      id: `batch-${i}`,
+      file: new File(['x'], `f${i}.jpg`, { type: 'image/jpeg' }),
+    }));
+    uploadAssetsStore.addItems(files);
+
+    expect(notifications).toEqual([5]);
+
+    uploadAssetsStore.markStarted('batch-0');
+    uploadAssetsStore.updateProgress('batch-0', 50, 100);
+    uploadAssetsStore.updateProgress('batch-0', 75, 100);
+
+    const [first] = get(uploadAssetsStore);
+    expect(first.progress).toBe(50);
+    expect(Number.isFinite(first.speed)).toBe(true);
+    expect(Number.isFinite(first.eta)).toBe(true);
+
+    uploadAssetsStore.updateProgress('batch-0', 100, 100);
+    expect(get(uploadAssetsStore)[0].progress).toBe(100);
+    unsubscribe();
   });
 });
 

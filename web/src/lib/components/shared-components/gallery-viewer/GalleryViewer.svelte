@@ -25,6 +25,7 @@
   import { type AssetResponseDto } from '@immich/sdk';
   import { modalManager, shortcuts, type ShortcutOptions } from '@immich/ui';
   import { debounce } from 'lodash-es';
+  import { onDestroy } from 'svelte';
   import { t } from 'svelte-i18n';
   import { goto } from '$app/navigation';
 
@@ -67,14 +68,25 @@
   }: Props = $props();
 
   const navigationAssets = $derived(viewerAssets ?? assets);
+  const timelineAssets = $derived(assets.map((asset) => toTimelineAsset(asset)));
 
   const geometry = $derived(
-    getJustifiedLayoutFromAssets(assets, {
-      spacing: 2,
-      heightTolerance: 0.5,
-      rowHeight: Math.floor(viewport.width) < 850 ? 100 : 235,
-      rowWidth: Math.floor(viewport.width),
-    }),
+    viewport.width > 0
+      ? getJustifiedLayoutFromAssets(assets, {
+          spacing: 2,
+          heightTolerance: 0.5,
+          rowHeight: Math.floor(viewport.width) < 850 ? 100 : 235,
+          rowWidth: Math.floor(viewport.width),
+        })
+      : {
+          containerWidth: 0,
+          containerHeight: 0,
+          getTop: () => 0,
+          getLeft: () => 0,
+          getWidth: () => 0,
+          getHeight: () => 0,
+          getPosition: () => ({ top: 0, left: 0, width: 0, height: 0 }),
+        },
   );
 
   const getStyle = (index: number) => {
@@ -89,10 +101,15 @@
 
   let lastAssetMouseEvent: TimelineAsset | null = $state(null);
   let scrollTop = $state(0);
+  let scrollRafId: number | undefined;
+
+  const effectiveViewportHeight = $derived(
+    viewport.height > 0 ? viewport.height : typeof window !== 'undefined' ? window.innerHeight : 800,
+  );
 
   let slidingWindow = $derived.by(() => {
     const top = (scrollTop || 0) - slidingWindowOffset - INTERSECTION_EXPAND_TOP;
-    const bottom = top + viewport.height + slidingWindowOffset + INTERSECTION_EXPAND_BOTTOM;
+    const bottom = top + effectiveViewportHeight + slidingWindowOffset + INTERSECTION_EXPAND_BOTTOM;
     return {
       top,
       bottom,
@@ -105,13 +122,32 @@
     onAssetChange?.(asset);
   };
 
-  const updateSlidingWindow = () => (scrollTop = document.scrollingElement?.scrollTop ?? 0);
+  const updateSlidingWindow = () => {
+    if (scrollRafId !== undefined) {
+      return;
+    }
+    scrollRafId = requestAnimationFrame(() => {
+      scrollRafId = undefined;
+      scrollTop = document.scrollingElement?.scrollTop ?? 0;
+    });
+  };
 
-  const debouncedOnEndReached = debounce(() => onEndReached?.(), 750, { maxWait: 100, leading: true });
+  const debouncedOnEndReached = debounce(() => onEndReached?.(), 150, { maxWait: 500, leading: true });
+
+  onDestroy(() => {
+    debouncedOnEndReached.cancel();
+    if (scrollRafId !== undefined) {
+      cancelAnimationFrame(scrollRafId);
+      scrollRafId = undefined;
+    }
+  });
 
   let lastEndReachedHeight = 0;
   $effect(() => {
-    if (geometry.containerHeight - slidingWindow.bottom > viewport.height) {
+    if (viewport.width <= 0) {
+      return;
+    }
+    if (geometry.containerHeight - slidingWindow.bottom > effectiveViewportHeight) {
       return;
     }
 
@@ -339,7 +375,7 @@
 <svelte:window {@attach shortcuts(shortcutList)} />
 <svelte:document onselectstart={onSelectStart} onscroll={() => updateSlidingWindow()} />
 
-{#if assets.length > 0}
+{#if assets.length > 0 && viewport.width > 0}
   <div
     style:position="relative"
     style:height={geometry.containerHeight + 'px'}
@@ -348,7 +384,7 @@
     {#each assets as asset, index (asset.id + '-' + index)}
       {#if isInOrNearViewport(index)}
         <div class="absolute" style:overflow="clip" style={getStyle(index)}>
-          {const currentAsset = $derived(toTimelineAsset(asset))}
+          {const currentAsset = timelineAssets[index]}
           <Thumbnail
             onClick={() => {
               if (assetInteraction.selectionActive) {

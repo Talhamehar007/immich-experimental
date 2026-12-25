@@ -1,6 +1,7 @@
 <script lang="ts">
   import { locale } from '#lib/stores/preferences.store.ts';
   import { uploadAssetsStore } from '#lib/stores/upload.ts';
+  import { UploadState } from '#lib/types.ts';
   import { uploadExecutionQueue } from '#lib/utils/file-uploader.ts';
   import { acquireWakeLock, releaseWakeLock } from '#lib/utils/wakelock.svelte.ts';
   import { Icon, IconButton, toastManager } from '@immich/ui';
@@ -10,6 +11,8 @@
   import { fade, scale } from 'svelte/transition';
   import UploadAssetPreview from './UploadAssetPreview.svelte';
 
+  const MAX_VISIBLE_UPLOADS = 30;
+
   let showDetail = $state(false);
   let showOptions = $state(false);
   let concurrency = $state(uploadExecutionQueue.concurrency);
@@ -17,6 +20,31 @@
   let { stats, isDismissible, isUploading, remainingUploads } = uploadAssetsStore;
 
   let hasRemaining = $derived($remainingUploads > 0);
+
+  let visibleUploads = $derived.by(() => {
+    const items = $uploadAssetsStore;
+    if (items.length <= MAX_VISIBLE_UPLOADS) {
+      return items;
+    }
+    const prioritized = items.filter(
+      (item) =>
+        item.state === UploadState.STARTED ||
+        item.state === UploadState.ERROR ||
+        item.state === UploadState.DUPLICATED,
+    );
+    if (prioritized.length >= MAX_VISIBLE_UPLOADS) {
+      return prioritized.slice(0, MAX_VISIBLE_UPLOADS);
+    }
+    const rest = items.filter(
+      (item) =>
+        item.state !== UploadState.STARTED &&
+        item.state !== UploadState.ERROR &&
+        item.state !== UploadState.DUPLICATED,
+    );
+    return [...prioritized, ...rest.slice(0, MAX_VISIBLE_UPLOADS - prioritized.length)];
+  });
+
+  let hiddenUploadCount = $derived(Math.max(0, $uploadAssetsStore.length - visibleUploads.length));
 
   $effect(() => {
     if ($isUploading) {
@@ -38,6 +66,9 @@
     in:fade={{ duration: 250 }}
     out:fade={{ duration: 250 }}
     onoutroend={() => {
+      if ($isUploading) {
+        return;
+      }
       if ($stats.errors > 0) {
         toastManager.danger($t('upload_errors', { values: { count: $stats.errors } }));
       } else if ($stats.success > 0) {
@@ -131,9 +162,14 @@
           </div>
         {/if}
         <div class="flex max-h-[400px] immich-scrollbar flex-col gap-2 overflow-y-auto rounded-lg">
-          {#each $uploadAssetsStore as uploadAsset (uploadAsset.id)}
+          {#each visibleUploads as uploadAsset (uploadAsset.id)}
             <UploadAssetPreview {uploadAsset} />
           {/each}
+          {#if hiddenUploadCount > 0}
+            <p class="py-1 text-center text-xs text-neutral-500 tabular-nums dark:text-neutral-400">
+              +{hiddenUploadCount.toLocaleString($locale)} more queued
+            </p>
+          {/if}
         </div>
       </div>
     {:else}

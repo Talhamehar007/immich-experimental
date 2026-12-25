@@ -5,7 +5,7 @@ import { checkBulkUploadMutation } from '#lib/queries/asset.query.ts';
 import { executeMutation } from '#lib/queries/client.ts';
 import { uploadAssetsStore } from '#lib/stores/upload.ts';
 import { UploadState } from '#lib/types.ts';
-import { uploadRequest } from '#lib/utils.ts';
+import { ApiError, uploadRequest } from '#lib/utils.ts';
 import { ExecutorQueue } from '#lib/utils/executor-queue.ts';
 import { asQueryString } from '#lib/utils/shared-links.ts';
 import {
@@ -90,15 +90,11 @@ export const fileUploadHandler = async ({
   isLockedAssets = false,
 }: FileUploadHandlerParams): Promise<string[]> => {
   const extensions = uploadManager.getExtensions();
-  const promises = [];
+  const accepted: Array<{ id: string; file: File; albumId?: string }> = [];
   for (const file of files) {
     const name = file.name.toLowerCase();
     if (extensions.some((extension) => name.endsWith(extension))) {
-      const deviceAssetId = getDeviceAssetId(file);
-      uploadAssetsStore.addItem({ id: deviceAssetId, file, albumId });
-      promises.push(
-        uploadExecutionQueue.addTask(() => fileUploader({ deviceAssetId, assetFile: file, albumId, isLockedAssets })),
-      );
+      accepted.push({ id: getDeviceAssetId(file), file, albumId });
     } else {
       toastManager.warning(get(t)('unsupported_file_type', { values: { file: file.name, type: file.type } }), {
         timeout: 10_000,
@@ -106,59 +102,139 @@ export const fileUploadHandler = async ({
     }
   }
 
+  uploadAssetsStore.addItems(accepted);
+
+  const promises = accepted.map(({ id: deviceAssetId, file }) =>
+    uploadExecutionQueue.addTask(() => fileUploader({ deviceAssetId, assetFile: file, albumId, isLockedAssets })),
+  );
+
   const results = await Promise.all(promises);
   return results.filter((result): result is string => !!result);
 };
 
 function getDeviceAssetId(asset: File) {
-  return 'web-' + asset.name + '-' + asset.lastModified;
+  const pathPrefix = asset.webkitRelativePath ? `${asset.webkitRelativePath}-` : '';
+  return `web-${pathPrefix}${asset.name}-${asset.size}-${asset.lastModified}`;
 }
 
 const HASH_STALL_TIMEOUT_MS = 30_000;
+const WORKER_IDLE_TIMEOUT_MS = 30_000;
+const MAX_IDLE_HASH_WORKERS = 4;
+const MAX_UPLOAD_RETRIES = 2;
+const UPLOAD_RETRY_DELAYS_MS = [600, 1800];
+const RETRYABLE_HTTP_STATUSES = new Set([408, 429, 502, 503, 504]);
+
+const idleHashWorkers: Array<{ worker: Worker; timer: ReturnType<typeof setTimeout> }> = [];
+
+function acquireHashWorker(): Worker {
+  const entry = idleHashWorkers.pop();
+  if (entry) {
+    clearTimeout(entry.timer);
+    return entry.worker;
+  }
+  return new Worker(new URL('../workers/hash-file.ts', import.meta.url), { type: 'module' });
+}
+
+function releaseHashWorker(worker: Worker) {
+  if (idleHashWorkers.length >= MAX_IDLE_HASH_WORKERS) {
+    worker.terminate();
+    return;
+  }
+  const timer = setTimeout(() => {
+    const index = idleHashWorkers.findIndex((entry) => entry.worker === worker);
+    if (index !== -1) {
+      idleHashWorkers.splice(index, 1);
+    }
+    worker.terminate();
+  }, WORKER_IDLE_TIMEOUT_MS);
+  idleHashWorkers.push({ worker, timer });
+}
 
 function hashFile(file: File): Promise<string> {
   return new Promise<string>((resolve, reject) => {
-    const worker = new Worker(new URL('../workers/hash-file.ts', import.meta.url), { type: 'module' });
+    const worker = acquireHashWorker();
     let timer: ReturnType<typeof setTimeout>;
+
+    const cleanup = (terminate: boolean) => {
+      clearTimeout(timer);
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+      if (terminate) {
+        worker.terminate();
+      } else {
+        releaseHashWorker(worker);
+      }
+    };
 
     const resetStallTimer = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        worker.terminate();
+        cleanup(true);
         reject(new Error('Hashing stalled'));
       }, HASH_STALL_TIMEOUT_MS);
     };
 
-    resetStallTimer();
+    const onMessage = ({ data }: MessageEvent<{ result?: string; error?: string; progress?: number }>) => {
+      if (typeof data.progress === 'number') {
+        resetStallTimer();
+        return;
+      }
 
-    worker.addEventListener(
-      'message',
-      ({ data }: MessageEvent<{ result?: string; error?: string; progress?: number }>) => {
-        if (typeof data.progress === 'number') {
-          resetStallTimer();
-          return;
-        }
+      if (data.error) {
+        cleanup(true);
+        reject(new Error(data.error));
+      } else {
+        cleanup(false);
+        resolve(data.result!);
+      }
+    };
 
-        clearTimeout(timer);
-        worker.terminate();
-
-        if (data.error) {
-          reject(new Error(data.error));
-        } else {
-          resolve(data.result!);
-        }
-      },
-    );
-
-    worker.addEventListener('error', (event) => {
-      clearTimeout(timer);
-      worker.terminate();
-
+    const onError = (event: ErrorEvent) => {
+      cleanup(true);
       reject(new Error(event.message));
-    });
+    };
 
+    resetStallTimer();
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
     worker.postMessage(file);
   });
+}
+
+function isRetryableUploadError(error: unknown): boolean {
+  if (error instanceof ApiError) {
+    return RETRYABLE_HTTP_STATUSES.has(error.statusCode);
+  }
+  return typeof ProgressEvent !== 'undefined' && error instanceof ProgressEvent;
+}
+
+async function uploadWithRetry(
+  url: string,
+  formData: FormData,
+  deviceAssetId: string,
+  unableToUploadMessage: string,
+): Promise<AssetMediaResponseDto> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await uploadRequest<AssetMediaResponseDto>({
+        url,
+        data: formData,
+        onUploadProgress: (event) => uploadAssetsStore.updateProgress(deviceAssetId, event.loaded, event.total),
+      });
+
+      if (![200, 201].includes(response.status)) {
+        throw new Error(unableToUploadMessage);
+      }
+
+      return response.data;
+    } catch (error) {
+      if (attempt >= MAX_UPLOAD_RETRIES || !isRetryableUploadError(error)) {
+        throw error;
+      }
+      const delay = UPLOAD_RETRY_DELAYS_MS[attempt] ?? 1800;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
 }
 
 type FileUploaderParams = {
@@ -223,19 +299,10 @@ async function fileUploader({
 
     if (!responseData) {
       const queryParams = asQueryString(authManager.params);
+      const uploadUrl = getBaseUrl() + '/assets' + (queryParams ? `?${queryParams}` : '');
 
       uploadAssetsStore.updateItem(deviceAssetId, { message: $t('asset_uploading') });
-      const response = await uploadRequest<AssetMediaResponseDto>({
-        url: getBaseUrl() + '/assets' + (queryParams ? `?${queryParams}` : ''),
-        data: formData,
-        onUploadProgress: (event) => uploadAssetsStore.updateProgress(deviceAssetId, event.loaded, event.total),
-      });
-
-      if (![200, 201].includes(response.status)) {
-        throw new Error($t('errors.unable_to_upload_file'));
-      }
-
-      responseData = response.data;
+      responseData = await uploadWithRetry(uploadUrl, formData, deviceAssetId, $t('errors.unable_to_upload_file'));
     }
 
     if (responseData.status === AssetMediaStatus.Duplicate) {
