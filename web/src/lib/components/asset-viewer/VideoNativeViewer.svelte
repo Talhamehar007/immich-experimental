@@ -110,9 +110,9 @@
   let volumeFeedback: { volume: number; muted: boolean } | null = $state(null);
   let volumeFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
 
-  // Single vs double click disambiguation
   let clickTimer: ReturnType<typeof setTimeout> | undefined;
   let speedHoldTimer: ReturnType<typeof setTimeout> | undefined;
+  let suppressNextClick = false;
 
   let isLiveTranscoding = $state(!playOriginalVideo && publicConfig.ffmpeg.realtime.enabled);
   let selectedQualityMode = $state<string | number>(
@@ -437,6 +437,8 @@
     if (speedHoldTimer) {
       clearTimeout(speedHoldTimer);
     }
+    window.removeEventListener('pointerup', handleVideoPointerUp);
+    window.removeEventListener('pointercancel', handleVideoPointerUp);
     if (seekFeedbackTimer) {
       clearTimeout(seekFeedbackTimer);
     }
@@ -752,30 +754,38 @@
     resetHideControlsTimer();
   };
 
-  // Video Container Interactions (Single click vs double click vs hold to 2x speed)
   const handleVideoPointerDown = (event: PointerEvent) => {
-    // Only primary button
     if (event.button !== 0) {
       return;
     }
 
-    // Hold for 2x speed (long press YouTube gesture)
+    if (speedHoldTimer) {
+      clearTimeout(speedHoldTimer);
+      speedHoldTimer = undefined;
+    }
+
     speedHoldTimer = setTimeout(() => {
+      speedHoldTimer = undefined;
       if (videoPlayer && !videoPlayer.paused) {
         previousRateBeforeBoost = videoPlayer.playbackRate;
         videoPlayer.playbackRate = 2;
         isSpeedBoostActive = true;
+        window.addEventListener('pointerup', handleVideoPointerUp, { once: true });
+        window.addEventListener('pointercancel', handleVideoPointerUp, { once: true });
       }
     }, 400);
   };
 
   const handleVideoPointerUp = () => {
+    window.removeEventListener('pointerup', handleVideoPointerUp);
+    window.removeEventListener('pointercancel', handleVideoPointerUp);
     if (speedHoldTimer) {
       clearTimeout(speedHoldTimer);
       speedHoldTimer = undefined;
     }
     if (isSpeedBoostActive) {
       isSpeedBoostActive = false;
+      suppressNextClick = true;
       if (videoPlayer) {
         videoPlayer.playbackRate = previousRateBeforeBoost;
       }
@@ -783,7 +793,8 @@
   };
 
   const handleVideoAreaClick = (event: MouseEvent) => {
-    if (isSpeedBoostActive) {
+    if (isSpeedBoostActive || suppressNextClick) {
+      suppressNextClick = false;
       return;
     }
 
@@ -963,6 +974,7 @@
         onpointerdown={handleVideoPointerDown}
         onpointerup={handleVideoPointerUp}
         onpointercancel={handleVideoPointerUp}
+        onpointerleave={handleVideoPointerUp}
       >
         <!-- Instant placeholder underneath video while loading/switching to prevent black flash -->
         {#if !hasLoadedMetadata}
