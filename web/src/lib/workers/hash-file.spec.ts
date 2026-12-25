@@ -1,13 +1,15 @@
-import { hashFile, hashFileJs, hashFileWasm } from './hash-file';
+import { hashFile, hashFileJs, hashFileWasm, resetReusableSha1Hasher } from './hash-file';
 
-const wasm = vi.hoisted(() => ({ fail: false }));
+const wasm = vi.hoisted(() => ({ fail: false, createCount: 0 }));
 
 vi.mock('hash-wasm', async (importOriginal) => {
   const actual = await importOriginal<typeof import('hash-wasm')>();
   return {
     ...actual,
-    createSHA1: (...args: Parameters<typeof actual.createSHA1>) =>
-      wasm.fail ? Promise.reject(new Error('boom')) : actual.createSHA1(...args),
+    createSHA1: (...args: Parameters<typeof actual.createSHA1>) => {
+      wasm.createCount += 1;
+      return wasm.fail ? Promise.reject(new Error('boom')) : actual.createSHA1(...args);
+    },
   };
 });
 
@@ -17,6 +19,8 @@ const knownSha1Hex = 'b5827d64afd7754a765416e79f9329ca6cebd07b';
 describe('hashFile', () => {
   afterEach(() => {
     wasm.fail = false;
+    wasm.createCount = 0;
+    resetReusableSha1Hasher();
   });
 
   it('hashFileJs produces the correct SHA-1 hex digest', async () => {
@@ -47,5 +51,16 @@ describe('hashFile', () => {
   it('uses the WASM path when available and matches the JS output', async () => {
     const file = new File([content], 'a.txt');
     await expect(hashFile(file)).resolves.toBe(knownSha1Hex);
+  });
+
+  it('reuses a single WASM SHA-1 instance across multiple files', async () => {
+    const first = new File([content], 'a.txt');
+    const second = new File(['different content'], 'b.txt');
+    const third = new File([content], 'c.txt');
+
+    expect(await hashFile(first)).toBe(knownSha1Hex);
+    expect(await hashFile(second)).toBe(await hashFileJs(second));
+    expect(await hashFile(third)).toBe(knownSha1Hex);
+    expect(wasm.createCount).toBe(1);
   });
 });

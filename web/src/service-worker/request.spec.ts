@@ -77,4 +77,21 @@ describe('service-worker thumbnail request manager', () => {
     expect(await second.text()).toBe('cached-ok');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('evicts oldest settled responses once the bounded cache limit is exceeded', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((req) => Promise.resolve(new Response(String(req), { status: 200 })));
+
+    const firstUrl = new URL('http://127.0.0.1:3283/api/assets/00000000-0000-4000-8000-000000000000/thumbnail');
+    await handleFetch(firstUrl);
+
+    for (let i = 1; i <= 105; i++) {
+      const suffix = String(i).padStart(12, '0');
+      await handleFetch(new URL(`http://127.0.0.1:3283/api/assets/00000000-0000-4000-8000-${suffix}/thumbnail`));
+    }
+
+    await handleFetch(firstUrl);
+    expect(fetchSpy).toHaveBeenCalledTimes(107);
+  });
 });

@@ -119,7 +119,7 @@ function getDeviceAssetId(asset: File) {
 
 const HASH_STALL_TIMEOUT_MS = 30_000;
 const WORKER_IDLE_TIMEOUT_MS = 30_000;
-const MAX_IDLE_HASH_WORKERS = 4;
+const MAX_IDLE_HASH_WORKERS = 2;
 const MAX_UPLOAD_RETRIES = 2;
 const UPLOAD_RETRY_DELAYS_MS = [600, 1800];
 const RETRYABLE_HTTP_STATUSES = new Set([408, 429, 502, 503, 504]);
@@ -260,20 +260,6 @@ async function fileUploader({
   uploadAssetsStore.markStarted(deviceAssetId);
 
   try {
-    const formData = new FormData();
-    for (const [key, value] of Object.entries({
-      fileCreatedAt,
-      fileModifiedAt: new Date(assetFile.lastModified).toISOString(),
-      isFavorite: 'false',
-      assetData: assetFile,
-    })) {
-      formData.append(key, value);
-    }
-
-    if (isLockedAssets) {
-      formData.append('visibility', AssetVisibility.Locked);
-    }
-
     let responseData: { id: string; status: AssetMediaStatus; isTrashed?: boolean } | undefined;
     if (!authManager.isSharedLink) {
       uploadAssetsStore.updateItem(deviceAssetId, { message: $t('asset_hashing') });
@@ -298,6 +284,20 @@ async function fileUploader({
     }
 
     if (!responseData) {
+      const formData = new FormData();
+      for (const [key, value] of Object.entries({
+        fileCreatedAt,
+        fileModifiedAt: new Date(assetFile.lastModified).toISOString(),
+        isFavorite: 'false',
+        assetData: assetFile,
+      })) {
+        formData.append(key, value);
+      }
+
+      if (isLockedAssets) {
+        formData.append('visibility', AssetVisibility.Locked);
+      }
+
       const queryParams = asQueryString(authManager.params);
       const uploadUrl = getBaseUrl() + '/assets' + (queryParams ? `?${queryParams}` : '');
 

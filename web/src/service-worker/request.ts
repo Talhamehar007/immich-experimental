@@ -11,7 +11,26 @@ const pendingRequests = new Map<string, PendingRequest>();
 const getRequestKey = (request: URL | Request): string => (request instanceof URL ? request.href : request.url);
 
 const CANCELATION_MESSAGE = 'Request canceled by application';
-const CLEANUP_TIMEOUT_MS = 5 * 60 * 1000;
+const CLEANUP_TIMEOUT_MS = 30_000;
+const MAX_CACHED_REQUESTS = 100;
+
+const evictOldestSettled = () => {
+  if (pendingRequests.size <= MAX_CACHED_REQUESTS) {
+    return;
+  }
+  for (const [key, entry] of pendingRequests) {
+    if (pendingRequests.size <= MAX_CACHED_REQUESTS) {
+      break;
+    }
+    if (!entry.settled) {
+      continue;
+    }
+    if (entry.cleanupTimeout) {
+      clearTimeout(entry.cleanupTimeout);
+    }
+    pendingRequests.delete(key);
+  }
+};
 
 export const clearPendingRequests = () => {
   for (const pending of pendingRequests.values()) {
@@ -52,6 +71,7 @@ export const handleFetch = async (request: URL | Request): Promise<Response> => 
             pendingRequests.delete(requestKey);
           }
         }, CLEANUP_TIMEOUT_MS);
+        evictOldestSettled();
       }
       return response;
     })
