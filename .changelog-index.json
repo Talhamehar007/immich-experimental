@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T17:20:09Z",
+  "generated_at": "2026-12-25T17:28:13Z",
   "totals": {
-    "entries": 16,
-    "commits": 54
+    "entries": 17,
+    "commits": 55
   },
   "entries": [
     {
@@ -252,6 +252,19 @@
         "4476ffbbb"
       ],
       "files": "2 files changed, 43 insertions(+), 6 deletions(-)"
+    },
+    {
+      "number": 17,
+      "title": "Fix fluent-ffmpeg Output stream closed race on 4K video thumbnail generation",
+      "timestamp": "2026-12-25T17:28:13Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "e059f8e3a"
+      ],
+      "files": "3 files changed, 50 insertions(+), 3 deletions(-)"
     }
   ]
 }

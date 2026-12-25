@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 16
-- **Total Git Commits Created Across All Entries:** 54
+- **Total Separate Work Sessions Logged:** 17
+- **Total Git Commits Created Across All Entries:** 55
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #17 | 2026-12-25T17:28:13Z | Fix fluent-ffmpeg Output stream closed race on 4K video thumbnail generation | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`e059f8e3a`) | [Jump to Entry #17](#entry-17) |
 | Entry #16 | 2026-12-25T17:20:09Z | Fix infinite exec loop in Apple Silicon ffmpeg PATH shim that blocked login | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`4476ffbbb`) | [Jump to Entry #16](#entry-16) |
 | Entry #15 | 2026-12-25T17:05:46Z | Fix all 39 audited fork issues (#1-#39) across ML, Server, Web, Video Player, and Apple Silicon infra | Antigravity (agy) (Gemini Neon (High)) | 39 Commits (`fb9559e71`, `2d0d8c6a0`, `8b39bc7d5`, `5d76eda05`, `ba5c4490f`, `cf3ee22bb`, `93bfdb5bf`, `75b768a6f`, `8205697bc`, `223264ed8`, `f090649e3`, `98a55d1a3`, `ad2026fb2`, `bee7e523e`, `36f72ffcb`, `4748ea296`, `fffbab3b6`, `cdc0b1e58`, `1839314f0`, `29900be84`, `73fc6dd2b`, `483f69da8`, `268e8ab85`, `77710942c`, `1112dba4a`, `8edf6205b`, `6292541e8`, `f6b3c711f`, `145c2ca50`, `598744540`, `63b460400`, `e5a982cb3`, `66ccd6c5f`, `4a14b058f`, `121a149f8`, `fa0925299`, `aae001037`, `5f9a62f11`, `3655ae8e5`) | [Jump to Entry #15](#entry-15) |
 | Entry #14 | 2026-12-25T14:02:25Z | Sync fork with upstream main (85f70ad87) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`f61dc0d53`) | [Jump to Entry #14](#entry-14) |
@@ -863,5 +864,55 @@ The fix adds explicit shim-directory and self detection (`is_self_or_shim`) to `
   - Headless Chromium Playwright login test against `http://127.0.0.1:3283/auth/login` (using a temporary test admin deleted in `finally`) — `POST /api/auth/login` (`201`), `GET /api/users/me` (`200`), `GET /api/config` (`200`), `GET /api/users/me/preferences` (`200`), `GET /api/admin/config` (`200`), `GET /api/server/about` (`200`, `v4.0.0-rc.0`, `ffmpeg: 9.1`), and `GET /api/admin/config/fields` (`200`) all succeeded and redirected to `http://127.0.0.1:3283/auth/onboarding` with zero page errors.
   - `./scripts/apple-silicon/immich-macos.sh test` — all 7 suites passed (Apple Silicon hardware, CoreML ORT inference, VideoToolbox H.264/HEVC transcoding, PATH shim & libx264 wrapper remapping, isolated ML server on port 3042, port/network isolation, and production container safety verification).
 - **Breaking Changes / Side Effects:** None. All production containers (`immich_server`, `immich_machine_learning`, `immich_postgres`, `immich_redis`, `immich_power_tools` on `immich_default`) remained untouched and healthy throughout.
+
+---
+
+<a id="entry-17"></a>
+## [Entry #17] 2026-12-25T17:28:13Z — Fix fluent-ffmpeg Output stream closed race on 4K video thumbnail generation
+
+- **Date & Exact Timestamp:** `2026-12-25T17:28:13Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`e059f8e3a`)`
+  - Commit `e059f8e3a` (`2026-12-25T17:28:13Z`): `fix(server): prevent fluent-ffmpeg Output stream closed errors on video thumbnails`
+- **Files Touched Summary:** `3 files changed, 50 insertions(+), 3 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Three 4K HEVC DJI video uploads failed `AssetGenerateThumbnails` with `Error: Output stream closed` originating from `fluent-ffmpeg/lib/processor.js:489`. Investigation showed two compounding causes:
+
+1. **Node 14+ `Writable` `autoDestroy` race with `fluent-ffmpeg@2.1.3`:** `MediaRepository.getVideoFrame()` created a `new Writable(...)` sink with default `autoDestroy: true`. As soon as `ffmpeg` finished writing the uncompressed 16-bit 4K PNG frame (~49.9 MB) to `pipe:1` and closed stdout, the `Writable` immediately ended and emitted `'close'`. `fluent-ffmpeg@2.1.3` (written when `autoDestroy` defaulted to `false`) treats any output `'close'` event as a premature consumer disconnect and starts a hardcoded 20ms timer (`setTimeout(() => emitEnd(new Error('Output stream closed')), 20)`). Even on an idle Apple M4 CPU, `ffmpeg` took 12–14ms to exit after closing stdout; under concurrent upload load with `niceness: 10`, teardown exceeded 20ms and `fluent-ffmpeg` aborted an otherwise successful extraction.
+2. **Unnecessary VideoToolbox hardware decode on single-frame PNG thumbnails:** `scripts/apple-silicon/ffmpeg-videotoolbox.sh` auto-injected `-hwaccel videotoolbox` on `-frames:v 1 -f image2pipe` invocations, adding GPU decode session startup, GPU-to-CPU frame download, and GPU teardown latency (~674ms vs ~312ms software decode for a single 4K keyframe).
+
+Setting `autoDestroy: false` on the `Writable` in `MediaRepository.getVideoFrame()` (with explicit `output.destroy()` in `finally`) eliminates the premature `'close'` race permanently, and skipping `-hwaccel videotoolbox` auto-injection for single-frame / `image2pipe` calls halves 4K thumbnail latency while keeping hardware acceleration active for video transcoding.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`server/src/repositories/media.repository.ts`** (`+7 / -2`):
+  - **Functions / Classes / Symbols Modified:** `MediaRepository.getVideoFrame`.
+  - **Detailed Breakdown of Changes:** Passed `autoDestroy: false` to `new Writable(...)` and wrapped `await this.transcode(input, output, options)` in `try / finally { output.destroy(); }`.
+  - **Reason & Technical Impact:** Prevents Node from emitting `'close'` on normal stdout EOF before `ffmpeg` finishes exiting, eliminating false `Error: Output stream closed` thumbnail failures under CPU load while guaranteeing stream cleanup on both success and failure.
+- **`server/src/repositories/media.repository.spec.ts`** (`+31 / -0`):
+  - **Functions / Classes / Symbols Modified:** `describe('getVideoFrame')` unit test suite (added).
+  - **Detailed Breakdown of Changes:** Added a test mocking `sut.transcode` that writes to `output`, calls `output.end()`, waits 30ms (> `fluent-ffmpeg`'s 20ms window), and asserts `'close'` was not emitted before `transcode` resolved, returned bytes match, and `output.destroyed` is `true` after `getVideoFrame` returns.
+  - **Reason & Technical Impact:** Locks in the `autoDestroy: false` + `finally` cleanup contract against future regressions.
+- **`scripts/apple-silicon/ffmpeg-videotoolbox.sh`** (`+12 / -1`):
+  - **Functions / Classes / Symbols Modified:** First-pass argument scanner and `-hwaccel videotoolbox` injection guard.
+  - **Detailed Breakdown of Changes:** Tracked post-input `-frames:v 1` / `-vframes 1` (`IS_SINGLE_FRAME`) and `-f image2pipe` (`IS_IMAGE_PIPE`), and gated `-hwaccel videotoolbox` auto-injection on both being `false`.
+  - **Reason & Technical Impact:** Cuts single-frame 4K video thumbnail extraction time by >50% and avoids VideoToolbox GPU session teardown overhead on thumbnails without affecting video transcoding.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `bash -n scripts/apple-silicon/ffmpeg-videotoolbox.sh` — exit 0.
+  - `IMMICH_REAL_FFMPEG=/bin/echo scripts/apple-silicon/ffmpeg-videotoolbox.sh -i in.mp4 -frames:v 1 -f image2pipe -` — output `-i in.mp4 -frames:v 1 -f image2pipe -` (no `-hwaccel videotoolbox`).
+  - `IMMICH_REAL_FFMPEG=/bin/echo scripts/apple-silicon/ffmpeg-videotoolbox.sh -i in.mp4 -c:v libx264 out.mp4` — output `-hwaccel videotoolbox -i in.mp4 -c:v h264_videotoolbox -allow_sw 1 out.mp4`.
+  - `cd server && ./node_modules/.bin/tsc --noEmit` — 0 errors.
+  - `cd server && ./node_modules/.bin/vitest --config test/vitest.config.mjs run src/repositories/media.repository.spec.ts src/services/media.service.spec.ts` — 2/2 files, 242/242 tests passed.
+  - `pnpm --filter immich run build` && `./scripts/apple-silicon/immich-macos.sh restart` — rebuilt server cleanly and restarted isolated native stack.
+  - Re-queued `AssetGenerateThumbnails` on the 3 previously failed 4K HEVC DJI assets in the isolated `immich_exp` database/Redis stack — all 3 generated `preview` and `thumbnail` files within 4s with zero errors in server logs.
+- **Breaking Changes / Side Effects:** None. Production containers remained untouched and healthy.
 
 ---
