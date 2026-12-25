@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 19
-- **Total Git Commits Created Across All Entries:** 57
+- **Total Separate Work Sessions Logged:** 20
+- **Total Git Commits Created Across All Entries:** 58
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #20 | 2026-12-25T17:51:32Z | Fix timeline thumbnails getting stuck on blurry thumbhash from SW cache poisoning, stale cancels, and missed cache hits | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`307fb5651`) | [Jump to Entry #20](#entry-20) |
 | Entry #19 | 2026-12-25T17:46:45Z | Optimize video cold-start playback with Rust virtual faststart, zero-copy VideoToolbox scale_vt, and TTFB-immune HLS ABR | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`f3fe884c1`) | [Jump to Entry #19](#entry-19) |
 | Entry #18 | 2026-12-25T17:31:40Z | Show dynamic 4K/2K/8K/HD quality badge on video player settings gear | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`08e0ad3fd`) | [Jump to Entry #18](#entry-18) |
 | Entry #17 | 2026-12-25T17:28:13Z | Fix fluent-ffmpeg Output stream closed race on 4K video thumbnail generation | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`e059f8e3a`) | [Jump to Entry #17](#entry-17) |
@@ -1015,6 +1016,55 @@ Implemented a 4-layer optimization inspired by `qt-faststart`, Jellyfin, and IIN
     - `GET /api/assets/:id/original` (`Sec-Fetch-Dest: video`, `Range: bytes=0-1023`) → `206` with `atoms=[ftyp@0, moov@28]`; `/video/playback` → `206` in `11.1ms` with `moov@28`; `ffprobe` parsed the live virtual faststart HTTP stream cleanly in `79.0ms`.
     - `GET /api/assets/:id/original` (no `Sec-Fetch-Dest: video`) → `206` with unmodified `atoms=[ftyp@0, free@28]`.
     - HLS live transcode cold start → single zero-copy `scale_vt` + `-prio_speed 1 -bf 0` FFmpeg spawn (0 kill-restarts), `init.mp4` (`200`, `1342B`) + `seg_0.m4s` (`200`, `1.40 MB`) delivered in `1252ms`.
+- **Breaking Changes / Side Effects:** None. Production containers untouched.
+
+---
+
+<a id="entry-20"></a>
+## [Entry #20] 2026-12-25T17:51:32Z — Fix timeline thumbnails getting stuck on blurry thumbhash from SW cache poisoning, stale cancels, and missed cache hits
+
+- **Date & Exact Timestamp:** `2026-12-25T17:51:32Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`307fb5651`)`
+  - Commit `307fb5651` (`2026-12-25T17:51:32Z`): `fix(web): prevent thumbnails from getting stuck on thumbhash after races or transient errors`
+- **Files Touched Summary:** `7 files changed, 229 insertions(+), 38 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Timeline thumbnails intermittently stayed stuck on blurry `Thumbhash` placeholders even when all `preview` and `thumbnail` files existed on disk and in PostgreSQL. Root-cause analysis uncovered three compounding bugs across the Service Worker and Svelte thumbnail pipeline:
+
+1. **Service Worker 5-minute negative caching & stale `cancel` race (`web/src/service-worker/request.ts`, `messaging.ts`):** `pendingRequests` stored every fetch promise for `CLEANUP_TIMEOUT_MS` (5 minutes), including `404`/`500`/`204` responses and rejected network errors — poisoning retries for 5 minutes after any transient server restart, upload-in-progress 404, or abort. Additionally, asynchronous `cancel` `postMessage`s arriving after a quick scroll-back aborted the newly mounted `<img>` fetch and returned synthetic `204 No Content`, causing `<img>` `onerror` -> `thumbError = true` -> permanent `Thumbhash` overlay.
+2. **Spurious cancels & missed synchronous browser-cache hits (`web/src/lib/components/Image.svelte`, `web/src/lib/utils/sw-messaging.ts`):** `Image.svelte` sent `cancelImageUrl()` on unmount even when `loaded === true`, and did not check `img.complete && img.naturalWidth > 0`, so synchronously cached or recycled `<img>` nodes could miss `onload` and remain covered by `Thumbhash`.
+3. **No transient retry (`web/src/lib/components/assets/thumbnail/ImageThumbnail.svelte`):** A single transient `onerror` immediately marked `errored = true` and `thumbError = true` permanently with no retry.
+
+Fixed all three layers and regenerated the one remaining pre-fix missing video thumbnail in the isolated DB (`missing_thumbnails = 0`).
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/service-worker/request.ts`, `web/src/service-worker/messaging.ts`, `web/src/service-worker/request.spec.ts`** (`+122 / -22`):
+  - **Functions / Classes / Symbols Modified:** `handleFetch`, `handleCancel`, `clearPendingRequests`, `installMessageListener`.
+  - **Detailed Breakdown of Changes:** Tracked `startedAt` and `settled` on each `PendingRequest`; deleted non-OK (`!response.ok`), `204`, and rejected entries from `pendingRequests` immediately instead of caching them for 5 minutes; guarded `handleCancel(url, canceledAt)` to ignore already-settled responses and stale cancellations (`canceledAt < pendingRequest.startedAt`). Added 4 Chromium unit tests in `request.spec.ts`.
+  - **Reason & Technical Impact:** Eliminates 5-minute error poisoning and fast-scroll `cancel` races that turned valid thumbnail requests into `204` errors.
+- **`web/src/lib/utils/sw-messaging.ts`, `web/src/lib/components/Image.svelte`, `web/src/lib/components/Image.spec.ts`** (`+59 / -15`):
+  - **Functions / Classes / Symbols Modified:** `releaseImageUrl` (added), `cancelImageUrl`, `Image.svelte` `$effect` / `onDestroy` / `completeLoad`.
+  - **Detailed Breakdown of Changes:** Added `canceledAt: Date.now()` to `cancel` messages; added `releaseImageUrl()` to decrement refcounts without sending SW `cancel` when an image already finished loading; made `completeLoad()` idempotent and added an `$effect` checking `ref.complete && ref.naturalWidth > 0 && !loaded` so already-decoded browser-cache images complete immediately. Updated `Image.spec.ts` (9 tests).
+  - **Reason & Technical Impact:** Prevents completed tiles from firing unnecessary SW cancels on scroll and prevents cached tiles from staying hidden under `Thumbhash`.
+- **`web/src/lib/components/assets/thumbnail/ImageThumbnail.svelte`** (`+40 / -2`):
+  - **Functions / Classes / Symbols Modified:** `setErrored`, `setLoaded`, `effectiveUrl`, `retryCount` + cleanup timer.
+  - **Detailed Breakdown of Changes:** Added bounded automatic retries (`MAX_RETRIES = 2` with `400ms` / `1200ms` backoff and `&r=<attempt>` cache-buster on retry), cleared timers on URL change/unmount, and only surfaced `errored = true` / `onComplete(true)` after retries are exhausted.
+  - **Reason & Technical Impact:** Recovers seamlessly from transient upload/restart/abort hiccups instead of freezing tiles on blurry `Thumbhash`.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich-web run check:typescript` — 0 errors.
+  - `pnpm --filter immich-web run check:svelte` — `svelte-check found 0 errors and 0 warnings`.
+  - `pnpm --filter immich-web exec vitest run src/lib/components/Image.spec.ts src/service-worker/request.spec.ts` — 2/2 files, 13/13 tests passed in headless Chromium.
+  - `pnpm --filter immich-web run build` && `./scripts/apple-silicon/immich-macos.sh restart` — rebuilt SPA + `service-worker.js` cleanly and restarted isolated stack (`http://127.0.0.1:3283`).
+  - Re-queued remaining missing video thumbnail in isolated `immich_exp_redis` → `missing_thumbnails = 0` across all assets in `immich_exp` DB.
 - **Breaking Changes / Side Effects:** None. Production containers untouched.
 
 ---

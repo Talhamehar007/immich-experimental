@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T17:46:45Z",
+  "generated_at": "2026-12-25T17:51:32Z",
   "totals": {
-    "entries": 19,
-    "commits": 57
+    "entries": 20,
+    "commits": 58
   },
   "entries": [
     {
@@ -291,6 +291,19 @@
         "f3fe884c1"
       ],
       "files": "11 files changed, 926 insertions(+), 12 deletions(-)"
+    },
+    {
+      "number": 20,
+      "title": "Fix timeline thumbnails getting stuck on blurry thumbhash from SW cache poisoning, stale cancels, and missed cache hits",
+      "timestamp": "2026-12-25T17:51:32Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "307fb5651"
+      ],
+      "files": "7 files changed, 229 insertions(+), 38 deletions(-)"
     }
   ]
 }
