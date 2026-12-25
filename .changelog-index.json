@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T18:16:06Z",
+  "generated_at": "2026-12-25T18:25:02Z",
   "totals": {
-    "entries": 22,
-    "commits": 61
+    "entries": 23,
+    "commits": 62
   },
   "entries": [
     {
@@ -331,6 +331,19 @@
         "991f9f7fa"
       ],
       "files": "6 files changed, 387 insertions(+), 161 deletions(-)"
+    },
+    {
+      "number": 23,
+      "title": "Fix Failing Background Jobs: ML Startup Race, HLS Timeout Race & Boot-Disk ENOSPC",
+      "timestamp": "2026-12-25T18:25:02Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "ed8c3b13c"
+      ],
+      "files": "7 files changed, 98 insertions(+), 11 deletions(-)"
     }
   ]
 }

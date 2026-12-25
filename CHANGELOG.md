@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 22
-- **Total Git Commits Created Across All Entries:** 61
+- **Total Separate Work Sessions Logged:** 23
+- **Total Git Commits Created Across All Entries:** 62
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #23 | 2026-12-25T18:25:02Z | Fix Failing Background Jobs: ML Startup Race, HLS Timeout Race & Boot-Disk ENOSPC | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`ed8c3b13c`) | [Jump to Entry #23](#entry-23) |
 | Entry #22 | 2026-12-25T18:16:06Z | Default Video Playback to Source Quality & Redesigned Player Settings Menu UI/UX | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`991f9f7fa`) | [Jump to Entry #22](#entry-22) |
 | Entry #21 | 2026-12-25T18:02:39Z | Fix scroll-induced blurred thumbnails and rebrand app to Lumina v0.1.0 with opt-in Backups and clean status | Antigravity (agy) (Gemini Neon (High)) | 2 Commits (`51eafe335`, `cd6d67790`) | [Jump to Entry #21](#entry-21) |
 | Entry #20 | 2026-12-25T17:51:32Z | Fix timeline thumbnails getting stuck on blurry thumbhash from SW cache poisoning, stale cancels, and missed cache hits | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`307fb5651`) | [Jump to Entry #20](#entry-20) |
@@ -1187,5 +1188,59 @@ This change defaults video playback to **Original (Source)** with automatic code
   - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — production SPA + service worker built cleanly and isolated stack restarted (`{"res":"pong"}`).
   - Visual verification in headless Chromium with full Tailwind v4 stylesheet across main popover, Quality submenu, and Playback speed submenu — confirmed `Direct Play · Source` header, amber `4K` gear pill with zero click focus ring, 1-tap speed strip, `Original (4K)` top row with `Direct Play · 3840×2160` + `SOURCE` badge, and speed fine-tune slider/stepper.
 - **Breaking Changes / Side Effects:** None. Users who previously toggled `always-load-original-video` in `localStorage` keep their saved preference; untouched browsers default to source quality with automatic HLS fallback on decode error. Production containers untouched.
+
+---
+
+<a id="entry-23"></a>
+## [Entry #23] 2026-12-25T18:25:02Z — Fix Failing Background Jobs: ML Startup Race, HLS Timeout Race & Boot-Disk ENOSPC
+
+- **Date & Exact Timestamp:** `2026-12-25T18:25:02Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`ed8c3b13c`)`
+  - Commit `ed8c3b13c` (`2026-12-25T18:25:02Z`): `fix(server): resolve ML startup race, HLS segment timeout race, and boot-disk ENOSPC`
+- **Files Touched Summary:** `7 files changed, 98 insertions(+), 11 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Inspecting the isolated native server log, ML service log, Redis BullMQ queues, and PostgreSQL `asset_job_status` table exposed four distinct causes of failing jobs and request timeouts:
+
+1. **Boot-disk `ENOSPC` (`No space left on device`)** — both `MediaRepository.extractVideoSampleFrames` (`os.tmpdir()` creating `immich-video-frames-*`) and CoreML ONNX model compilation (`ONNXRuntimeError: Failed to create a working directory`) wrote to the macOS boot volume's default temp directory (only ~965 MiB free), causing `AssetDetectFaces`, `SmartSearch`, and `Ocr` jobs to fail with FFmpeg exit code 228 / HTTP 500.
+2. **Microservices bootstrap race (`Error: Machine learning repository not been setup`)** — `QueueService.onBootstrap` ran at `BootstrapEventPriority.JobService` (`-190`) and started BullMQ workers **before** `SystemConfigService.onBootstrap` (`+100`) emitted `ConfigInit` to call `MachineLearningRepository.setup()`. Any queued `Ocr` / `SmartSearch` / `FaceDetection` job pulled during that startup window immediately crashed.
+3. **Live HLS 15-second `Error: Request timed out` race** — when `HlsService.getMediaPlaylist` prewarmed FFmpeg and `seg_0.m4s` finished in the gap between `checkFileExists` and `pendingSegments.wait`, `TranscodingService.onSegmentRequest` saw `session.process` running and returned without re-emitting `HlsSegmentResult`, leaving `HlsService` hanging until the 15s `PendingEvents` timeout.
+4. **Native startup warning noise** — `ServerInfoRepository.getBuildVersions()` logged a warning on every request when Docker's `build-lock.json` was absent on native macOS runs.
+
+All four issues were fixed at their root causes, verified with 209/209 server unit tests, deployed to the isolated stack, and the 17 previously failed OCR assets were re-queued via `OcrQueueAll` with zero errors in both server and ML logs.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`server/src/services/queue.service.ts`, `queue.service.spec.ts`** (`+17 / -4`):
+  - **Functions / Classes / Symbols Modified:** `QueueService.onBootstrap`, `QueueService.onConfigInit`.
+  - **Detailed Breakdown of Changes:** Kept `jobRepository.setup(this.services)` (and `watchWorkers()` on API worker) in `onBootstrap()` so bootstrap services can still enqueue jobs, but moved `jobRepository.startWorkers()` into `onConfigInit()` at `priority: 100` right before `updateConcurrency(config)`. Added regression test confirming workers are not started prematurely on `onBootstrap()` and start on `onConfigInit()`.
+  - **Reason & Technical Impact:** Guarantees `SystemConfigService` (`priority: -100`), `MachineLearningRepository.setup()`, and `SmartInfoService` vector dimension checks complete before any BullMQ worker pulls a job from Redis.
+- **`server/src/services/hls.service.ts`, `server/src/services/transcoding.service.ts`, `transcoding.service.spec.ts`** (`+44 / -1`):
+  - **Functions / Classes / Symbols Modified:** `HlsService.getSegment`, `TranscodingService.onSegmentRequest`, `TranscodingService.startTranscode`.
+  - **Detailed Breakdown of Changes:** Registered `pendingSegments.wait(...)` before emitting `HlsSegmentRequest` in `HlsService.getSegment`; assigned `session.process = process` synchronously before attaching the directory watcher in `startTranscode`; updated `onSegmentRequest` to resume any paused backpressure and immediately emit `HlsSegmentResult` when the requested segment is already within `[startSegment, lastCompletedSegment]` or already exists on disk for an exited same-variant session. Added unit test verifying immediate replay of `HlsSegmentResult` without respawning FFmpeg.
+  - **Reason & Technical Impact:** Eliminates the 15-second `Error: Request timed out` race during prewarmed HLS playback and rapid seeking while preserving backpressure `SIGCONT` behavior.
+- **`scripts/apple-silicon/immich-macos.sh`** (`+29 / -4`):
+  - **Functions / Classes / Symbols Modified:** `IMMICH_TMP_DIR`, `ensure_build_data_links`, `cmd_start_ml`, `cmd_start_server`, `cmd_start`, `cmd_stop`.
+  - **Detailed Breakdown of Changes:** Pointed `TMPDIR`, `TEMP`, and `TMP` for both native ML and native server processes to `${IMMICH_MEDIA_LOCATION}/tmp` (on the data volume with abundant free space instead of the constrained boot volume), added stale `immich-video-frames-*` cleanup on stop, and added `ensure_build_data_links` to link `immich-plugin-core` automatically when `dist/plugin.wasm` is present.
+  - **Reason & Technical Impact:** Prevents `ENOSPC` failures in FFmpeg multi-frame sampling and CoreML ONNX model compilation.
+- **`server/src/repositories/server-info.repository.ts`** (`+8 / -2`):
+  - **Functions / Classes / Symbols Modified:** `ServerInfoRepository.getBuildVersions`.
+  - **Detailed Breakdown of Changes:** Logged `ENOENT` on `build-lock.json` at `debug` level (since native non-Docker builds legitimately fall back to runtime binary versions) while keeping `warn` for other read/parse failures.
+  - **Reason & Technical Impact:** Removes repetitive startup warning noise in native macOS server logs without hiding real read errors.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `cd server && ./node_modules/.bin/vitest --config test/vitest.config.mjs run src/services/queue.service.spec.ts src/services/hls.service.spec.ts src/services/transcoding.service.spec.ts src/services/system-config.service.spec.ts` — **4/4 files, 209/209 passed**.
+  - `pnpm --filter immich run build` — compiled server cleanly (`nest build`).
+  - `bash -n scripts/apple-silicon/immich-macos.sh` — syntax valid.
+  - Restarted isolated stack (`./scripts/apple-silicon/immich-macos.sh stop && ... start`), cleaned stale boot-volume `immich-video-frames-*` temp directories, and re-queued missed OCR assets via `OcrQueueAll` (`force: false`).
+  - Verified live isolated logs and queues: **0 server errors**, **0 ML errors**, `failed=0` across all BullMQ queues, `immich-video-frames-*` extracting inside isolated data `tmp/`, and `asset_job_status` advancing cleanly (`faces: 94→104`, `smart_search/dups: 97→120`, `ocr: 125→128+`).
+- **Breaking Changes / Side Effects:** None. Production containers, volumes, and ports remain untouched.
 
 ---
