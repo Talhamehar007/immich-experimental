@@ -154,6 +154,7 @@
 </script>
 
 <div
+  dir="ltr"
   class="relative flex w-full flex-col justify-end bg-linear-to-t from-black/90 via-black/50 to-transparent px-3 pt-8 pb-2 text-white transition-opacity duration-200 select-none"
 >
   <!-- YouTube Scrubber Bar -->
@@ -241,6 +242,22 @@
               aria-label="Volume"
               value={isMuted ? 0 : volume}
               class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              onkeydown={(e) => {
+                if (
+                  [
+                    'ArrowLeft',
+                    'ArrowRight',
+                    'ArrowUp',
+                    'ArrowDown',
+                    'Home',
+                    'End',
+                    'PageUp',
+                    'PageDown',
+                  ].includes(e.key)
+                ) {
+                  e.stopPropagation();
+                }
+              }}
               oninput={(e) => onVolumeChange(Number((e.currentTarget as HTMLInputElement).value))}
             />
           </div>
