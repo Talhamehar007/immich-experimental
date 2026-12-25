@@ -2,6 +2,7 @@
   import type { ComboBoxOption } from '#lib/components/shared-components/Combobox.svelte';
   import SettingsLanguageSelector from '#lib/components/shared-components/settings/SettingsLanguageSelector.svelte';
   import { fallbackLocale, locales } from '#lib/constants.ts';
+  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import {
     alwaysLoadOriginalFile,
     alwaysLoadOriginalVideo,
@@ -9,6 +10,7 @@
     localeSetting,
     loopVideo,
     playVideoThumbnailOnHover,
+    showBackupsInSidebar,
     showDeleteModal,
   } from '#lib/stores/preferences.store.ts';
   import { createDateFormatter, findLocale } from '#lib/utils.ts';
@@ -118,6 +120,12 @@
       >
         <Switch bind:checked={$showDeleteModal} />
       </Field>
+
+      {#if authManager.user.isAdmin}
+        <Field label={$t('show_backups_in_sidebar')} description={$t('show_backups_in_sidebar_description')}>
+          <Switch bind:checked={$showBackupsInSidebar} />
+        </Field>
+      {/if}
     </div>
   </div>
 </section>

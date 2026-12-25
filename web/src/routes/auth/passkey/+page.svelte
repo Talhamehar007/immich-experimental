@@ -1,9 +1,10 @@
 <script lang="ts">
+  import LuminaLogo from '#lib/components/LuminaLogo.svelte';
   import AuthPageLayout from '#lib/components/layouts/AuthPageLayout.svelte';
   import { createAuthCodeMutation, logoutMutation } from '#lib/queries/auth.query.ts';
   import { MutationCancelledError, createMutation } from '#lib/queries/client.ts';
   import { isPasskeyCancelled, loginWithPasskeyMutation } from '#lib/queries/passkey.query.ts';
-  import { Button, Logo, Text } from '@immich/ui';
+  import { Button, Text } from '@immich/ui';
   import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
 
@@ -36,7 +37,7 @@
 
 <AuthPageLayout withHeader={false}>
   <div class="flex flex-col items-center gap-4">
-    <Logo variant="icon" size="giant" class={callback ? '' : 'animate-spin [animation-duration:8s]'} />
+    <LuminaLogo variant="icon" size="giant" class={callback ? '' : 'animate-spin [animation-duration:8s]'} />
     <!-- Chrome Custom Tabs only open an app after a tap -->
     {#if callback}
       <Button href={callback} size="large" shape="round">{$t('continue')}</Button>
