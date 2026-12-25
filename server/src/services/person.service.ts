@@ -490,6 +490,7 @@ export class PersonService extends BaseService {
     }
 
     let detectionResult: { imageHeight: number; imageWidth: number; faces: Face[] } | undefined;
+    let detectedFromOriginalVideo = false;
 
     if (asset.type === AssetType.Video && asset.originalPath) {
       const durationSeconds = parseDurationToSeconds(asset.duration);
@@ -583,12 +584,18 @@ export class PersonService extends BaseService {
           }
 
           if (processedFrames > 0) {
-            await this.cleanupFaceFrameSidecars(previewFile.path);
+            const sidecarBasePath = previewFile.isEdited
+              ? previewFile.path.replace(/_edited(\.[^.]+)$/, '$1')
+              : previewFile.path;
+            await this.cleanupFaceFrameSidecars(sidecarBasePath);
+            if (sidecarBasePath !== previewFile.path) {
+              await this.cleanupFaceFrameSidecars(previewFile.path);
+            }
             const writtenFaceSidecars = new Set<string>();
             const clustersByScore = [...clusters].sort((a, b) => (b.bestFace.score ?? 0) - (a.bestFace.score ?? 0));
             for (const cluster of clustersByScore) {
               const { x1, y1, x2, y2 } = cluster.bestFace.boundingBox;
-              const faceFrameTarget = `${previewFile.path}.face-${x1}-${y1}-${x2}-${y2}.jpg`;
+              const faceFrameTarget = `${sidecarBasePath}.face-${x1}-${y1}-${x2}-${y2}.jpg`;
               if (writtenFaceSidecars.has(faceFrameTarget)) {
                 continue;
               }
@@ -616,6 +623,7 @@ export class PersonService extends BaseService {
                 }) ?? cluster.bestFace.embedding,
             }));
             detectionResult = { imageHeight, imageWidth, faces };
+            detectedFromOriginalVideo = true;
             this.logger.debug(
               `${faces.length} unique face(s) clustered across ${processedFrames} sampled frames for video ${asset.id}`,
             );
@@ -634,7 +642,7 @@ export class PersonService extends BaseService {
 
     const { imageHeight, imageWidth, faces } = detectionResult;
 
-    const edits = previewFile.isEdited ? asset.edits : [];
+    const edits = !detectedFromOriginalVideo && previewFile.isEdited ? asset.edits : [];
     const originalDimensions = getDimensions(asset.exifInfo);
     const editedDimensions = getOutputDimensions(edits, originalDimensions);
 

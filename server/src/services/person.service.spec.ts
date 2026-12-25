@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { BulkIdErrorReason } from 'src/dtos/asset-ids.response.dto.js';
+import { AssetEditAction } from 'src/dtos/editing.dto.js';
 import { PeopleUsersUpsertType, PersonUserRole, mapFaces, mapPerson } from 'src/dtos/person.dto.js';
 import {
   AssetFileType,
@@ -1907,6 +1908,57 @@ describe(PersonService.name, () => {
       await expect(sut.handleDetectFaces({ id: asset.id })).resolves.toBe(JobStatus.Success);
 
       expect(mocks.person.refreshFaces).not.toHaveBeenCalled();
+    });
+
+    it('should skip inverse edit transforms and use unedited preview path for edited videos', async () => {
+      const assetId = newUuid();
+      const faceId = newUuid();
+      const asset = AssetFactory.from({
+        id: assetId,
+        type: AssetType.Video,
+        originalPath: '/videos/edited.mp4',
+        duration: 10_000,
+      })
+        .file({ type: AssetFileType.Preview, isEdited: true, path: '/thumbs/a_preview_edited.jpeg' })
+        .exif({ exifImageWidth: 1920, exifImageHeight: 1080 })
+        .build();
+      const sampledFrames = ['/tmp/immich-video-frames-ed/f1.jpg'];
+
+      const detectedData = getForDetectedFaces(asset);
+      detectedData.edits = [{ action: AssetEditAction.Rotate, parameters: { angle: 90 } }];
+      mocks.assetJob.getForDetectFacesJob.mockResolvedValue(detectedData);
+      mocks.media.withVideoSampleFrames.mockImplementation(async (_input, _maxFrames, _duration, fn) =>
+        fn(sampledFrames),
+      );
+      mocks.crypto.randomUUID.mockReturnValueOnce(faceId);
+      mocks.person.refreshFaces.mockResolvedValue();
+      mocks.machineLearning.detectFaces.mockResolvedValueOnce({
+        imageHeight: 1080,
+        imageWidth: 1920,
+        faces: [{ boundingBox: { x1: 100, y1: 50, x2: 200, y2: 150 }, embedding: '[1, 0, 0, 0]', score: 0.9 }],
+      });
+
+      await expect(sut.handleDetectFaces({ id: asset.id })).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.storage.copyFile).toHaveBeenCalledWith(
+        '/tmp/immich-video-frames-ed/f1.jpg',
+        '/thumbs/a_preview.jpeg.face-100-50-200-150.jpg',
+      );
+      expect(mocks.person.refreshFaces).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            id: faceId,
+            boundingBoxX1: 100,
+            boundingBoxY1: 50,
+            boundingBoxX2: 200,
+            boundingBoxY2: 150,
+            imageWidth: 1920,
+            imageHeight: 1080,
+          }),
+        ],
+        [],
+        [{ faceId, embedding: '[1, 0, 0, 0]' }],
+      );
     });
   });
 
