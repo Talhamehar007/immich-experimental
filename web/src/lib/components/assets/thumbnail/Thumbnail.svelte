@@ -22,7 +22,7 @@
     mdiMotionPlayOutline,
     mdiRotate360,
   } from '@mdi/js';
-  import { onMount } from 'svelte';
+  import { onDestroy } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
   import { fade } from 'svelte/transition';
   import ImageThumbnail from './ImageThumbnail.svelte';
@@ -77,7 +77,6 @@
   let mouseOver = $state(false);
   let loaded = $state(false);
   let thumbError = $state(false);
-  let skipFade = $state(false);
   let previousAssetKey: string | undefined;
 
   $effect.pre(() => {
@@ -85,7 +84,6 @@
     if (previousAssetKey !== undefined && assetKey !== previousAssetKey) {
       loaded = false;
       thumbError = false;
-      skipFade = false;
     }
     previousAssetKey = assetKey;
   });
@@ -136,11 +134,35 @@
   };
 
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let globalListenersAttached = false;
 
   const preventContextMenu = (evt: Event) => evt.preventDefault();
   const disposeables: (() => void)[] = [];
 
+  const detachGlobalLongPressListeners = () => {
+    if (!globalListenersAttached) {
+      return;
+    }
+    globalListenersAttached = false;
+    document.removeEventListener('scroll', clearLongPressTimer, true);
+    document.removeEventListener('wheel', clearLongPressTimer, true);
+    document.removeEventListener('contextmenu', clearLongPressTimer, true);
+    document.removeEventListener('pointermove', moveHandler, true);
+  };
+
+  const attachGlobalLongPressListeners = () => {
+    if (globalListenersAttached) {
+      return;
+    }
+    globalListenersAttached = true;
+    document.addEventListener('scroll', clearLongPressTimer, { capture: true, passive: true });
+    document.addEventListener('wheel', clearLongPressTimer, { capture: true, passive: true });
+    document.addEventListener('contextmenu', clearLongPressTimer, { capture: true, passive: true });
+    document.addEventListener('pointermove', moveHandler, { capture: true, passive: true });
+  };
+
   const clearLongPressTimer = () => {
+    detachGlobalLongPressListeners();
     if (!timer) {
       return;
     }
@@ -162,8 +184,9 @@
         startX = evt.clientX;
         startY = evt.clientY;
         didPress = false;
-        // 350ms for longpress. For reference: iOS uses 500ms for default long press, or 200ms for fast long press.
+        attachGlobalLongPressListeners();
         timer = setTimeout(() => {
+          detachGlobalLongPressListeners();
           onLongPress();
           element.addEventListener('contextmenu', preventContextMenu, { once: true });
           disposeables.push(() => element.removeEventListener('contextmenu', preventContextMenu));
@@ -181,6 +204,7 @@
       element.addEventListener('pointerdown', start, { capture: true });
       element.addEventListener('pointerup', clearLongPressTimer, { capture: true, passive: true });
       return () => {
+        clearLongPressTimer();
         element.removeEventListener('click', click);
         element.removeEventListener('pointerdown', start, true);
         element.removeEventListener('pointerup', clearLongPressTimer, true);
@@ -192,18 +216,7 @@
       clearLongPressTimer();
     }
   }
-  onMount(() => {
-    document.addEventListener('scroll', clearLongPressTimer, { capture: true, passive: true });
-    document.addEventListener('wheel', clearLongPressTimer, { capture: true, passive: true });
-    document.addEventListener('contextmenu', clearLongPressTimer, { capture: true, passive: true });
-    document.addEventListener('pointermove', moveHandler, { capture: true, passive: true });
-    return () => {
-      document.removeEventListener('scroll', clearLongPressTimer, true);
-      document.removeEventListener('wheel', clearLongPressTimer, true);
-      document.removeEventListener('contextmenu', clearLongPressTimer, true);
-      document.removeEventListener('pointermove', moveHandler, true);
-    };
-  });
+  onDestroy(clearLongPressTimer);
   const backgroundColorClass = $derived.by(() => {
     if (loaded && !selected) {
       return 'bg-transparent';
@@ -258,8 +271,6 @@
         heightStyle="{height}px"
         curve={selected}
         onComplete={(errored) => {
-          const rect = element?.getBoundingClientRect();
-          skipFade = !rect || rect.bottom < 0 || rect.top > window.innerHeight;
           loaded = true;
           thumbError = errored;
         }}
@@ -307,10 +318,7 @@
         <Thumbhash
           base64ThumbHash={asset.thumbhash}
           data-testid="thumbhash"
-          class={[
-            'absolute top-0 object-cover group-focus-visible:rounded-lg',
-            { 'rounded-xl': selected, hidden: skipFade },
-          ]}
+          class={['absolute top-0 object-cover group-focus-visible:rounded-lg', { 'rounded-xl': selected }]}
           style="width: {width}px; height: {height}px"
           draggable="false"
           fadeOut
