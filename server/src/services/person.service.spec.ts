@@ -1848,6 +1848,66 @@ describe(PersonService.name, () => {
         ],
       );
     });
+
+    it('should not overwrite or delete overlapping faces across video timestamps on re-run', async () => {
+      const assetId = newUuid();
+      const existingFace1 = AssetFaceFactory.from({
+        id: newUuid(),
+        assetId,
+        boundingBoxX1: 100,
+        boundingBoxY1: 100,
+        boundingBoxX2: 200,
+        boundingBoxY2: 200,
+        imageWidth: 1920,
+        imageHeight: 1080,
+        sourceType: SourceType.MachineLearning,
+      }).build();
+      const existingFace2 = AssetFaceFactory.from({
+        id: newUuid(),
+        assetId,
+        boundingBoxX1: 102,
+        boundingBoxY1: 102,
+        boundingBoxX2: 202,
+        boundingBoxY2: 202,
+        imageWidth: 1920,
+        imageHeight: 1080,
+        sourceType: SourceType.MachineLearning,
+      }).build();
+      const asset = AssetFactory.from({
+        id: assetId,
+        type: AssetType.Video,
+        originalPath: '/videos/cuts.mp4',
+        duration: 10_000,
+      })
+        .file({ type: AssetFileType.Preview })
+        .exif()
+        .face(existingFace1)
+        .face(existingFace2)
+        .build();
+      const sampledFrames = ['/tmp/immich-video-frames-cut/f1.jpg', '/tmp/immich-video-frames-cut/f2.jpg'];
+
+      mocks.assetJob.getForDetectFacesJob.mockResolvedValue(getForDetectedFaces(asset));
+      mocks.media.withVideoSampleFrames.mockImplementation(async (_input, _maxFrames, _duration, fn) =>
+        fn(sampledFrames),
+      );
+      mocks.person.refreshFaces.mockResolvedValue();
+
+      mocks.machineLearning.detectFaces
+        .mockResolvedValueOnce({
+          imageHeight: 1080,
+          imageWidth: 1920,
+          faces: [{ boundingBox: { x1: 100, y1: 100, x2: 200, y2: 200 }, embedding: '[1, 0, 0, 0]', score: 0.9 }],
+        })
+        .mockResolvedValueOnce({
+          imageHeight: 1080,
+          imageWidth: 1920,
+          faces: [{ boundingBox: { x1: 100, y1: 100, x2: 200, y2: 200 }, embedding: '[0, 1, 0, 0]', score: 0.85 }],
+        });
+
+      await expect(sut.handleDetectFaces({ id: asset.id })).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.person.refreshFaces).not.toHaveBeenCalled();
+    });
   });
 
   describe('handleRecognizeFaces', () => {
