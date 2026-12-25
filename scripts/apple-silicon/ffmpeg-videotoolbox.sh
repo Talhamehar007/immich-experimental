@@ -4,6 +4,11 @@
 
 set -euo pipefail
 
+if [ "${IMMICH_VT_WRAPPER_ACTIVE:-0}" = "1" ]; then
+  echo "Error: recursive invocation of ffmpeg-videotoolbox.sh detected" >&2
+  exit 1
+fi
+
 resolve_real_path() {
   local target="$1"
   local dir
@@ -17,11 +22,30 @@ resolve_real_path() {
 }
 
 SELF_REAL="$(resolve_real_path "${BASH_SOURCE[0]}")"
+SELF_DIR="$(dirname "$SELF_REAL")"
+SHIM_BIN_DIR="${SELF_DIR}/bin"
+
+is_self_or_shim() {
+  local candidate_real="$1"
+  [ "$candidate_real" = "$SELF_REAL" ] && return 0
+  [ "$candidate_real" = "${SHIM_BIN_DIR}/ffmpeg" ] && return 0
+  if [ -n "${IMMICH_FFMPEG_SHIM_SELF:-}" ] && [ "$candidate_real" = "$IMMICH_FFMPEG_SHIM_SELF" ]; then
+    return 0
+  fi
+  case "$candidate_real" in
+    "${SHIM_BIN_DIR}"/*) return 0 ;;
+  esac
+  return 1
+}
 
 find_real_ffmpeg() {
   if [ -n "${IMMICH_REAL_FFMPEG:-}" ]; then
-    printf '%s\n' "$IMMICH_REAL_FFMPEG"
-    return 0
+    local explicit_real
+    explicit_real="$(resolve_real_path "$IMMICH_REAL_FFMPEG")"
+    if ! is_self_or_shim "$explicit_real"; then
+      printf '%s\n' "$IMMICH_REAL_FFMPEG"
+      return 0
+    fi
   fi
   local IFS=':'
   local dir candidate candidate_real
@@ -30,7 +54,7 @@ find_real_ffmpeg() {
     candidate="${dir%/}/ffmpeg"
     if [ -x "$candidate" ] && [ ! -d "$candidate" ]; then
       candidate_real="$(resolve_real_path "$candidate")"
-      if [ "$candidate_real" != "$SELF_REAL" ]; then
+      if ! is_self_or_shim "$candidate_real"; then
         printf '%s\n' "$candidate"
         return 0
       fi
@@ -219,7 +243,7 @@ if [ ${#NEW_ARGS[@]} -gt 0 ]; then
   out_arg_lower="$(printf '%s' "$out_arg" | tr '[:upper:]' '[:lower:]')"
   if [[ "$out_arg_lower" == *.webp ]]; then
     CWEBP_BIN="${IMMICH_CWEBP:-$(command -v cwebp || echo "/opt/homebrew/bin/cwebp")}"
-    if [ -x "$CWEBP_BIN" ] && ! "$REAL_FFMPEG" -hide_banner -encoders 2>/dev/null | grep -q "libwebp"; then
+    if [ -x "$CWEBP_BIN" ] && ! IMMICH_VT_WRAPPER_ACTIVE=1 "$REAL_FFMPEG" -hide_banner -encoders 2>/dev/null | grep -q "libwebp"; then
       tmp_png="${out_arg}.tmp.$$.png"
       WEBP_PNG_ARGS=()
       j=0
@@ -249,7 +273,7 @@ if [ ${#NEW_ARGS[@]} -gt 0 ]; then
       done
       WEBP_PNG_ARGS+=("$tmp_png")
       trap 'rm -f "$tmp_png"' EXIT
-      "$REAL_FFMPEG" "${WEBP_PNG_ARGS[@]}"
+      IMMICH_VT_WRAPPER_ACTIVE=1 "$REAL_FFMPEG" "${WEBP_PNG_ARGS[@]}"
       "$CWEBP_BIN" -quiet -q 85 "$tmp_png" -o "$out_arg"
       rm -f "$tmp_png"
       exit 0
@@ -257,4 +281,4 @@ if [ ${#NEW_ARGS[@]} -gt 0 ]; then
   fi
 fi
 
-exec "$REAL_FFMPEG" ${NEW_ARGS[@]+"${NEW_ARGS[@]}"}
+IMMICH_VT_WRAPPER_ACTIVE=1 exec "$REAL_FFMPEG" ${NEW_ARGS[@]+"${NEW_ARGS[@]}"}
