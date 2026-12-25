@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 20
-- **Total Git Commits Created Across All Entries:** 58
+- **Total Separate Work Sessions Logged:** 21
+- **Total Git Commits Created Across All Entries:** 60
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #21 | 2026-12-25T18:02:39Z | Fix scroll-induced blurred thumbnails and rebrand app to Lumina v0.1.0 with opt-in Backups and clean status | Antigravity (agy) (Gemini Neon (High)) | 2 Commits (`51eafe335`, `cd6d67790`) | [Jump to Entry #21](#entry-21) |
 | Entry #20 | 2026-12-25T17:51:32Z | Fix timeline thumbnails getting stuck on blurry thumbhash from SW cache poisoning, stale cancels, and missed cache hits | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`307fb5651`) | [Jump to Entry #20](#entry-20) |
 | Entry #19 | 2026-12-25T17:46:45Z | Optimize video cold-start playback with Rust virtual faststart, zero-copy VideoToolbox scale_vt, and TTFB-immune HLS ABR | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`f3fe884c1`) | [Jump to Entry #19](#entry-19) |
 | Entry #18 | 2026-12-25T17:31:40Z | Show dynamic 4K/2K/8K/HD quality badge on video player settings gear | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`08e0ad3fd`) | [Jump to Entry #18](#entry-18) |
@@ -1066,5 +1067,58 @@ Fixed all three layers and regenerated the one remaining pre-fix missing video t
   - `pnpm --filter immich-web run build` && `./scripts/apple-silicon/immich-macos.sh restart` — rebuilt SPA + `service-worker.js` cleanly and restarted isolated stack (`http://127.0.0.1:3283`).
   - Re-queued remaining missing video thumbnail in isolated `immich_exp_redis` → `missing_thumbnails = 0` across all assets in `immich_exp` DB.
 - **Breaking Changes / Side Effects:** None. Production containers untouched.
+
+---
+
+<a id="entry-21"></a>
+## [Entry #21] 2026-12-25T18:02:39Z — Fix scroll-induced blurred thumbnails and rebrand app to Lumina v0.1.0 with opt-in Backups and clean status
+
+- **Date & Exact Timestamp:** `2026-12-25T18:02:39Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Changed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `2 Commits (`51eafe335`, `cd6d67790`)`
+  - Commit `51eafe335` (`2026-12-25T18:02:39Z`): `fix(web): prevent Thumbnail from remounting thumbhash over already-loaded images on scroll`
+  - Commit `cd6d67790` (`2026-12-25T18:02:39Z`): `feat(web): rebrand to Lumina v0.1.0, hide Backups by default, and remove upstream update nag`
+- **Files Touched Summary:** `2 files changed, 16 insertions(+), 10 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Addressed four user-facing issues in one coordinated pass:
+
+1. **Root-caused & fixed remaining scroll-induced blurred thumbnails (`51eafe335`):** Live Playwright DOM inspection of `/photos` after rapid scrolling caught tiles whose underlying `<img>` had `complete: true, naturalWidth: 640` (200 OK) yet remained permanently covered by `<Thumbhash>` at `opacity: 1`. Because `Thumbnail.svelte` declares `asset = $bindable()` and ran `$effect.pre(() => { void asset.id; void asset.thumbhash; loaded = false; ... })`, Svelte 5 re-ran `$effect.pre` whenever `TimelineManager` replaced the `asset` object reference on scroll even when `asset.id` and `asset.thumbhash` were unchanged. That wiped `Thumbnail.loaded = false` while `ImageThumbnail`/`Image` saw an identical `url` and never re-fired `onload`, permanently covering loaded images with blurry `Thumbhash`. Guarding resets with `previousAssetKey` (`Thumbnail.svelte`) and `previousUrl` (`ImageThumbnail.svelte`) dropped stuck blurred tiles from 2 → **0** on the exact same rapid-scroll test.
+2. **Full Lumina rebranding & custom geometric aperture logo (`cd6d67790`):** Designed a mathematically exact 6-blade geometric optical aperture / shutter prism SVG in a cyan-indigo-amber spectrum (`LuminaLogo.svelte` with per-instance `$props.id()` gradient IDs), regenerated all static icon assets (`icon.svg`, multi-size `favicon.ico`, `apple-icon-180.png`, `manifest-icon-192/512.maskable.png`), updated `app.html` splash `#stencil`, `manifest.json`, page `<title>` tags, `i18n/en.json` welcome/logo keys, `ServerAboutModal.svelte`, and replaced all 10 `@immich/ui` `<Logo>` usages across the SPA.
+3. **Independent Lumina versioning (`v0.1.0`) & clean Server Status (`cd6d67790`):** Added `LUMINA_VERSION = 'v0.1.0'` in `web/src/lib/constants.ts`, displayed `v0.1.0` in `ServerStatus.svelte` and `ServerAboutModal.svelte` (preserving underlying `Core Engine` version compatibility for mobile clients/backups), removed the upstream `v4.0.1 New update!` nag card from `ServerStatus.svelte`, and set `IMMICH_CONFIG_NEW_VERSION_CHECK_ENABLED=false` in `.env.isolated.example` (and local `.env.isolated`, clearing stale `version-check-state`).
+4. **Opt-in Backups in main sidebar (`cd6d67790`):** Added persisted `showBackupsInSidebar` store defaulting to `false` in `preferences.store.ts`, gated `ImmichBackupsSidebarItem` in `BottomInfo.svelte` on `$showBackupsInSidebar`, and added an admin **"Show Backups in sidebar"** switch in `User Settings → App Settings` (`AppSettings.svelte` + `i18n/en.json`).
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/lib/components/assets/thumbnail/Thumbnail.svelte`, `ImageThumbnail.svelte`** (`51eafe335`, `+16 / -10`):
+  - **Functions / Classes / Symbols Modified:** `$effect.pre` state reset guards (`previousAssetKey`, `previousUrl`).
+  - **Detailed Breakdown of Changes:** Replaced unconditional `$effect.pre` resets with value-equality comparisons (`previousAssetKey !== undefined && assetKey !== previousAssetKey` and `previousUrl !== undefined && url !== previousUrl`).
+  - **Reason & Technical Impact:** Prevents Svelte 5 object-reference prop updates during virtual timeline scrolling from wiping `loaded = true` and remounting `<Thumbhash>` over already-loaded thumbnails.
+- **`web/src/lib/components/LuminaLogo.svelte`, `web/static/icon.svg`, `favicon.ico`, `apple-icon-180.png`, `manifest-icon-192.maskable.png`, `manifest-icon-512.maskable.png`, `manifest.json`, `web/src/app.html`** (`cd6d67790`):
+  - **Functions / Classes / Symbols Modified:** `LuminaLogo.svelte` (new), `#stencil` SVG, PWA manifest & icon suite.
+  - **Detailed Breakdown of Changes:** Built drop-in `<LuminaLogo variant="icon|inline" size="tiny|small|medium|large|giant" />` with unique `$props.id()` SVG gradient IDs and light/dark adaptive `"Lumina"` wordmark; generated all raster favicons and maskable PWA icons from `icon.svg`.
+  - **Reason & Technical Impact:** Delivers cohesive Lumina visual identity across navbar, auth pages, loading splash, browser tabs, and mobile/PWA home screens.
+- **`NavigationBar.svelte`, `AuthPageLayout.svelte`, `AlbumViewer.svelte`, `IndividualSharedViewer.svelte`, `SharedLinkPage.svelte`, `PurchaseInfo.svelte`, `OnboardingHello.svelte`, `passkey/+page.svelte`, `ErrorLayout.svelte`, `DragAndDropUploadOverlay.svelte`, `+layout.svelte`, `ServerAboutModal.svelte`** (`cd6d67790`):
+  - **Detailed Breakdown of Changes:** Replaced all 10 `@immich/ui` `<Logo>` imports/renders with `<LuminaLogo>`, switched `<title>` suffixes to `- Lumina`, and displayed `Lumina v0.1.0` + `Core Engine` in `ServerAboutModal.svelte`.
+  - **Reason & Technical Impact:** Completes consistent Lumina branding across every route and modal.
+- **`web/src/lib/constants.ts`, `ServerStatus.svelte`, `BottomInfo.svelte`, `preferences.store.ts`, `AppSettings.svelte`, `i18n/en.json`, `.env.isolated.example`** (`cd6d67790`):
+  - **Functions / Classes / Symbols Modified:** `LUMINA_VERSION`, `showBackupsInSidebar`, `ServerStatus.svelte`, `BottomInfo.svelte`, `AppSettings.svelte`.
+  - **Detailed Breakdown of Changes:** Added `LUMINA_VERSION = 'v0.1.0'`, removed upstream `New update!` banner from `ServerStatus.svelte`, defaulted `showBackupsInSidebar` to `false` with an admin switch in `AppSettings.svelte`, added sorted `show_backups_in_sidebar*` i18n keys, and disabled upstream version checks in `.env.isolated.example`.
+  - **Reason & Technical Impact:** Eliminates bogus upstream update nags, starts independent Lumina `v0.1.0` versioning, and keeps Backups hidden from the main sidebar until opted in.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `python3` JSON sort check on `i18n/en.json` — valid and strictly sorted (1816 keys).
+  - `cd server && ./node_modules/.bin/vitest --config test/vitest.config.mjs run src/services/system-config.service.spec.ts src/services/version.service.spec.ts` — 2/2 files, **80/80 passed**.
+  - `pnpm --filter immich-web run check:typescript` & `check:svelte` — **0 errors, 0 warnings**.
+  - `pnpm --filter immich-web exec vitest run "src/routes/(user)/user-settings/page.spec.ts"` — **42/42 passed** in Chromium.
+  - `pnpm --filter immich-web run build` && `./scripts/apple-silicon/immich-macos.sh restart` — built SPA + service worker and restarted isolated stack (`http://127.0.0.1:3283`).
+  - Live Playwright rapid-scroll verification on `http://127.0.0.1:3283/photos`: `title: "Photos - Lumina"`, `totalTiles: 15`, **`stuckThumbhashCount: 0`**, `hasLuminaBrand: true`, `hasV010: true`, `hasNewUpdate: false`, `hasBackupsLink: false`.
+- **Breaking Changes / Side Effects:** None. Production containers untouched; underlying Immich server protocol version preserved for mobile/SDK compatibility.
 
 ---
