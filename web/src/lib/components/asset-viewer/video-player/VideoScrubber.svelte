@@ -16,22 +16,24 @@
   let hoverTime = $state(0);
   let dragTime = $state(0);
 
+  const safeDuration = $derived(Number.isFinite(duration) && duration > 0 ? duration : 0);
   const displayTime = $derived(isDragging ? dragTime : currentTime);
-  const progressPercent = $derived(duration > 0 ? Math.min(100, Math.max(0, (displayTime / duration) * 100)) : 0);
+  const progressPercent = $derived(
+    safeDuration > 0 ? Math.min(100, Math.max(0, (displayTime / safeDuration) * 100)) : 0,
+  );
 
   const bufferedPercent = $derived.by(() => {
-    if (!buffered || buffered.length === 0 || duration <= 0) {
+    if (!buffered || buffered.length === 0 || safeDuration <= 0) {
       return 0;
     }
-    // Find the buffered range covering current time, or highest buffered end
     let maxBuffered = 0;
     for (let i = 0; i < buffered.length; i++) {
       const end = buffered.end(i);
-      if (end > maxBuffered) {
+      if (Number.isFinite(end) && end > maxBuffered) {
         maxBuffered = end;
       }
     }
-    return Math.min(100, Math.max(0, (maxBuffered / duration) * 100));
+    return Math.min(100, Math.max(0, (maxBuffered / safeDuration) * 100));
   });
 
   const formatTime = (seconds: number) => {
@@ -49,38 +51,90 @@
     return `${m}:${sStr}`;
   };
 
-  const getTimeFromPointer = (event: PointerEvent): number => {
-    if (!trackElement || duration <= 0) {
-      return 0;
+  const getPositionFromPointer = (event: PointerEvent): { offsetX: number; time: number } | null => {
+    if (!trackElement || safeDuration <= 0) {
+      return null;
     }
     const rect = trackElement.getBoundingClientRect();
+    if (rect.width <= 0) {
+      return null;
+    }
     const offsetX = Math.max(0, Math.min(event.clientX - rect.left, rect.width));
     const percent = offsetX / rect.width;
-    return percent * duration;
+    return { offsetX, time: percent * safeDuration };
   };
 
   const handlePointerDown = (event: PointerEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
     event.preventDefault();
+    const pos = getPositionFromPointer(event);
+    if (!pos) {
+      return;
+    }
     isDragging = true;
     onScrubStateChange(true);
     trackElement?.setPointerCapture(event.pointerId);
-    dragTime = getTimeFromPointer(event);
+    hoverX = pos.offsetX;
+    hoverTime = pos.time;
+    dragTime = pos.time;
     onSeek(dragTime);
   };
 
   const handlePointerMove = (event: PointerEvent) => {
-    if (!trackElement || duration <= 0) {
+    const pos = getPositionFromPointer(event);
+    if (!pos) {
       return;
     }
-    const rect = trackElement.getBoundingClientRect();
-    const offsetX = Math.max(0, Math.min(event.clientX - rect.left, rect.width));
-    hoverX = offsetX;
-    hoverTime = (offsetX / rect.width) * duration;
+    hoverX = pos.offsetX;
+    hoverTime = pos.time;
 
     if (isDragging) {
       dragTime = hoverTime;
       onSeek(dragTime);
     }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (safeDuration <= 0) {
+      return;
+    }
+    let nextTime: number | undefined;
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowDown': {
+        nextTime = Math.max(0, currentTime - 5);
+        break;
+      }
+      case 'ArrowRight':
+      case 'ArrowUp': {
+        nextTime = Math.min(safeDuration, currentTime + 5);
+        break;
+      }
+      case 'PageDown': {
+        nextTime = Math.max(0, currentTime - 10);
+        break;
+      }
+      case 'PageUp': {
+        nextTime = Math.min(safeDuration, currentTime + 10);
+        break;
+      }
+      case 'Home': {
+        nextTime = 0;
+        break;
+      }
+      case 'End': {
+        nextTime = safeDuration;
+        break;
+      }
+      default: {
+        return;
+      }
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    onSeek(nextTime);
   };
 
   const handlePointerUp = (event: PointerEvent) => {
@@ -116,10 +170,11 @@
   tabindex="0"
   aria-label="Video scrubber"
   aria-valuemin="0"
-  aria-valuemax={duration}
+  aria-valuemax={safeDuration}
   aria-valuenow={displayTime}
   aria-valuetext={formatTime(displayTime)}
   class="group relative flex h-5 w-full cursor-pointer touch-none items-center select-none"
+  onkeydown={handleKeyDown}
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
   onpointerup={handlePointerUp}
