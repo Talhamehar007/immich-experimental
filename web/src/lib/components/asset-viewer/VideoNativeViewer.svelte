@@ -1014,6 +1014,7 @@
             disablePictureInPicture={!extendedControls}
             playsinline
             {...useSwipe(onSwipe)}
+            style:--media-object-fit={fitMode}
             class="size-full {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
             onloadedmetadata={() => (hasLoadedMetadata = true)}
             oncanplay={(e: Event) => handleCanPlay(e.currentTarget as HTMLVideoElement)}
