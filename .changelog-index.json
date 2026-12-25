@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T18:49:29Z",
+  "generated_at": "2026-12-25T18:56:39Z",
   "totals": {
-    "entries": 28,
-    "commits": 67
+    "entries": 29,
+    "commits": 68
   },
   "entries": [
     {
@@ -409,6 +409,19 @@
         "d18dcaf68"
       ],
       "files": "2 files changed, 7 insertions(+), 5 deletions(-)"
+    },
+    {
+      "number": 29,
+      "title": "Fix Drag-and-Drop Lag, Stuck Overlay, and Chromium Error Code 5 WASM OOM Crash (Lumina v0.2.1)",
+      "timestamp": "2026-12-25T18:56:39Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "932d39470"
+      ],
+      "files": "12 files changed, 403 insertions(+), 156 deletions(-)"
     }
   ]
 }

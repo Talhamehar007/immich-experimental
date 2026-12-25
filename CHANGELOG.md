@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 28
-- **Total Git Commits Created Across All Entries:** 67
+- **Total Separate Work Sessions Logged:** 29
+- **Total Git Commits Created Across All Entries:** 68
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #29 | 2026-12-25T18:56:39Z | Fix Drag-and-Drop Lag, Stuck Overlay, and Chromium Error Code 5 WASM OOM Crash (Lumina v0.2.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`932d39470`) | [Jump to Entry #29](#entry-29) |
 | Entry #28 | 2026-12-25T18:49:29Z | Release Lumina v0.2.0 (Version Bump & Git Tag) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`d18dcaf68`) | [Jump to Entry #28](#entry-28) |
 | Entry #27 | 2026-12-25T18:46:40Z | Web Performance & Upload Reliability: Fix Search Freeze, Thumbnail Lag & Upload UI Flicker | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`c752ad361`) | [Jump to Entry #27](#entry-27) |
 | Entry #26 | 2026-12-25T18:37:32Z | Fix Failed FacialRecognition & Stalled SmartSearch Jobs + CoreML Cache Path | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`22dfbdfdf`) | [Jump to Entry #26](#entry-26) |
@@ -1468,5 +1469,91 @@ Following substantial feature, UI/UX, stability, and performance releases since 
   - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`3.79s`) and restarted isolated stack (`{"res":"pong"}`).
   - `git tag -a v0.2.0` and `git push origin main --tags` — tagged and pushed `v0.2.0` cleanly.
 - **Breaking Changes / Side Effects:** None. Production containers untouched.
+
+---
+
+<a id="entry-29"></a>
+## [Entry #29] 2026-12-25T18:56:39Z — Fix Drag-and-Drop Lag, Stuck Overlay, and Chromium Error Code 5 WASM OOM Crash (Lumina v0.2.1)
+
+- **Date & Exact Timestamp:** `2026-12-25T18:56:39Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`932d39470`)`
+  - Commit `932d39470` (`2026-12-25T18:56:39Z`): `fix(web): eliminate drag-and-drop lag, stuck overlay, and WASM OOM crash (v0.2.1)`
+- **Files Touched Summary:** `12 files changed, 403 insertions(+), 156 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Drag-and-drop uploads on Chromium/Brave intermittently failed to trigger, froze the UI behind a stuck overlay, stuttered during upload batches, and crashed the renderer tab with `Aw, Snap! Error code: 5` (V8/WASM OOM / `SIGTRAP`). Root-cause analysis identified five compounding issues across the drag overlay, SHA-1 hash Worker, timeline animation logic, upload form lifecycle, and Service Worker cache:
+
+1. **WASM linear-memory leak in pooled SHA-1 hash Workers (`web/src/lib/workers/hash-file.ts`):** After Worker pooling was introduced in `v0.2.0`, `hashFileWasm` still called `await createSHA1()` on every file, instantiating a brand-new `WebAssembly.Instance` + linear `WebAssembly.Memory` (and ARM64 V8 trap-handler virtual address reservation) per file inside long-lived Workers until Chromium killed the renderer with `Error code: 5`. Reusing a single Worker-scoped `IHasher` via `.init()` per file and lowering `HASH_CHUNK_SIZE` from 5 MB to 2 MB eliminates per-file WASM instantiation and cuts transient chunk RAM by 60%.
+2. **Missing window `ondragover`, stuck `dragDepth` overlay, and brittle folder traversal (`web/src/routes/(user)/DragAndDropUploadOverlay.svelte`, `web/src/lib/utils/drag-drop-files.ts`):** `ondragover` was previously attached only inside the conditional overlay `div`, so fast drops before mount missed `preventDefault()`, while viewport-edge cancels left `dragDepth > 0` permanently stuck over the app. Moving all drag/cancel listeners (`dragenter`, `dragover`, `dragleave`, `drop`, `dragend`, `blur`, `Escape`) onto `<svelte:window>`, making the overlay `pointer-events-none` (without `animate-bounce`), capturing `DataTransfer` entries and `fallbackFiles` synchronously before any `await`, and extracting a yielding O(N) `try/catch`-isolated folder traversal helper eliminates missed drops, stuck overlays, and single-entry batch aborts.
+3. **Forced timeline FLIP & scale animation storms during active uploads (`AssetLayout.svelte`, `Month.svelte`):** Both components computed `suspendTransitions && !$isUploading ? 0 : 150`, actively overriding `suspendTransitions` while `$isUploading` was true and forcing synchronous `getBoundingClientRect()` `animate:flip`, `out:scale|global`, and `transition-all` layout storms on every visible tile whenever live upload WebSocket events arrived or the user scrolled. Flipping the predicate to `suspendTransitions || $isUploading` eliminates timeline thrashing during uploads.
+4. **Premature `FormData` allocation and idle Worker overhead (`file-uploader.ts`):** Deferred `FormData` construction until after SHA-1 duplicate checks confirm an upload is required, and reduced `MAX_IDLE_HASH_WORKERS` from 4 to 2 to match default upload concurrency.
+5. **Unbounded 5-minute Service Worker `Response` cache (`service-worker/request.ts`):** Cloned `Response` bodies previously remained pinned in `pendingRequests` for 5 minutes with no cap. Bounding settled entries to `MAX_CACHED_REQUESTS = 100` (oldest-first eviction) with a `30_000` ms TTL prevents Service Worker RAM accumulation during scrolling and uploads.
+
+Bumped Lumina to **`v0.2.1`** across `web/src/lib/constants.ts`, `README.md`, and annotated git tag `v0.2.1`.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/lib/workers/hash-file.ts`** (`+17 / -5`):
+  - **Functions / Classes / Symbols Modified:** `HASH_CHUNK_SIZE`, `reusableSha1Hasher`, `resetReusableSha1Hasher`, `hashFileWasm`, `hashFile`.
+  - **Detailed Breakdown of Changes:** Lowered `HASH_CHUNK_SIZE` from `5 * 1024 * 1024` to `2 * 1024 * 1024`. Added optional `existingHasher?: IHasher` parameter to `hashFileWasm`, module-level `reusableSha1Hasher` cached once in `hashFile` (reset on error before JS fallback), and `resetReusableSha1Hasher()` for test isolation.
+  - **Reason & Technical Impact:** Eliminates repeated `WebAssembly.Instance` / `WebAssembly.Memory` allocation inside pooled hash Workers (root cause of Chromium `Error code: 5` OOM crashes on Apple Silicon) and cuts peak per-worker chunk buffer allocation by 60%.
+- **`web/src/lib/workers/hash-file.spec.ts`** (`+19 / -4`):
+  - **Functions / Classes / Symbols Modified:** `hashFile` test suite.
+  - **Detailed Breakdown of Changes:** Added `createCount` spy tracking on `createSHA1`, called `resetReusableSha1Hasher()` in `afterEach`, and added a test verifying `hashFile` reuses a single WASM SHA-1 instance across three sequential files (`wasm.createCount === 1`).
+  - **Reason & Technical Impact:** Guards against regressions that re-introduce per-file WASM instantiation.
+- **`web/src/lib/utils/drag-drop-files.ts`** (`+132 / -0`):
+  - **Functions / Classes / Symbols Modified:** `collectFilesFromEntries`, `captureDataTransferSnapshot`, `resolveSnapshotFiles`, `hasDraggedFiles`, `DragTransferSnapshot`.
+  - **Detailed Breakdown of Changes:** Created dedicated drag-and-drop transfer extraction module. `captureDataTransferSnapshot` synchronously extracts `FileSystemEntry` handles, direct files, and `Array.from(dataTransfer.files)` before the browser clears `DataTransfer`. `collectFilesFromEntries` replaces O(N²) `.concat(...)` with an explicit stack (`.push(...)`), wraps per-file/directory reads in non-throwing `try/catch`, and yields every 50 entries via `setTimeout(..., 0)`.
+  - **Reason & Technical Impact:** Keeps the main thread responsive on large folder drops, prevents unreadable files/symlinks from aborting batches, and guarantees fallback files survive async traversal.
+- **`web/src/lib/utils/drag-drop-files.spec.ts`** (`+86 / -0`):
+  - **Functions / Classes / Symbols Modified:** `drag-drop-files` unit test suite.
+  - **Detailed Breakdown of Changes:** Added 3 Chromium Vitest unit tests covering `hasDraggedFiles`, nested directory traversal skipping failing entries without aborting readable siblings, and synchronous `fallbackFiles` recovery when `webkitGetAsEntry()` yields nothing.
+  - **Reason & Technical Impact:** Verifies drag-and-drop file extraction resilience in a real browser environment.
+- **`web/src/routes/(user)/DragAndDropUploadOverlay.svelte`** (`+85 / -122`):
+  - **Functions / Classes / Symbols Modified:** `resetDragState`, `ondragstart`, `ondragend`, `ondragenter`, `ondragover`, `ondragleave`, `ondrop`, `onblur`, `onkeydown`, `<svelte:window>` bindings, overlay markup.
+  - **Detailed Breakdown of Changes:** Moved all drag/drop and cancel listeners onto `<svelte:window>` so `ondragover` always calls `e.preventDefault()` and sets `dropEffect = 'copy'` for file drags even before the overlay mounts. Added viewport-bounds and `relatedTarget === null` reset checks on `dragleave`, plus `onblur`, `ondragend`, and `Escape` resets. Made the overlay `pointer-events-none` (duration `100ms`), removed `animate-bounce` on `<LuminaLogo>`, and delegated extraction to `captureDataTransferSnapshot` / `resolveSnapshotFiles`.
+  - **Reason & Technical Impact:** Eliminates missed drops, browser file-navigation hijacks, and permanently stuck drag overlays.
+- **`web/src/lib/components/timeline/AssetLayout.svelte`** (`+1 / -1`):
+  - **Functions / Classes / Symbols Modified:** `transitionDuration`.
+  - **Detailed Breakdown of Changes:** Changed `manager.suspendTransitions && !$isUploading ? 0 : 150` to `manager.suspendTransitions || $isUploading ? 0 : 150`.
+  - **Reason & Technical Impact:** Suppresses expensive per-tile `animate:flip` (`getBoundingClientRect()` storms) and `out:scale|global` animations during active uploads.
+- **`web/src/lib/components/timeline/Month.svelte`** (`+4 / -3`):
+  - **Functions / Classes / Symbols Modified:** `suppressTransitions`, `transitionDuration`, day `<section>` transition classes/styles.
+  - **Detailed Breakdown of Changes:** Introduced `suppressTransitions = $derived(timelineMonth.timelineManager.suspendTransitions || $isUploading)` and wired it to both `transitionDuration` and the `<section>` `transition-all` / `transition-delay` attributes.
+  - **Reason & Technical Impact:** Prevents layout-animating entire day sections while live upload events insert assets into the timeline.
+- **`web/src/lib/utils/file-uploader.ts`** (`+15 / -15`):
+  - **Functions / Classes / Symbols Modified:** `MAX_IDLE_HASH_WORKERS`, `fileUploader`.
+  - **Detailed Breakdown of Changes:** Lowered `MAX_IDLE_HASH_WORKERS` from `4` to `2` and moved `FormData` construction inside `if (!responseData)` after SHA-1 hashing and `checkBulkUploadMutation` duplicate verification.
+  - **Reason & Technical Impact:** Avoids allocating `FormData` for duplicate files or holding extra idle Worker threads in RAM.
+- **`web/src/service-worker/request.ts`** (`+21 / -1`):
+  - **Functions / Classes / Symbols Modified:** `CLEANUP_TIMEOUT_MS`, `MAX_CACHED_REQUESTS`, `evictOldestSettled`, `handleFetch`.
+  - **Detailed Breakdown of Changes:** Reduced `CLEANUP_TIMEOUT_MS` from `5 * 60 * 1000` (5 min) to `30_000` (30s) and added `evictOldestSettled()` enforcing a cap of `100` cached entries in `pendingRequests` (clearing timers on eviction while sparing in-flight requests).
+  - **Reason & Technical Impact:** Caps Service Worker memory growth from cloned `Response` bodies during large upload and scrolling sessions.
+- **`web/src/service-worker/request.spec.ts`** (`+17 / -0`):
+  - **Functions / Classes / Symbols Modified:** Service Worker request test suite.
+  - **Detailed Breakdown of Changes:** Added a test issuing 106 settled requests and verifying the oldest entry is evicted past the 100-entry cap.
+  - **Reason & Technical Impact:** Ensures bounded Service Worker cache eviction remains enforced.
+- **`web/src/lib/constants.ts`** (`+1 / -1`):
+  - **Functions / Classes / Symbols Modified:** `LUMINA_VERSION`.
+  - **Detailed Breakdown of Changes:** Bumped `LUMINA_VERSION` from `'v0.2.0'` to `'v0.2.1'`.
+  - **Reason & Technical Impact:** Updates displayed Lumina version across the web UI.
+- **`README.md`** (`+5 / -4`):
+  - **Functions / Classes / Symbols Modified:** Version badge, title, Fork & Version Status table, and `v0.2.1` hardening bullet.
+  - **Detailed Breakdown of Changes:** Updated version markers to `v0.2.1` and documented the drag-and-drop and crash-hardening fixes.
+  - **Reason & Technical Impact:** Keeps repository documentation aligned with the `v0.2.1` release tag.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich-web run check:typescript` — **0 errors**.
+  - `pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings** (`--fail-on-warnings`).
+  - `pnpm --filter immich-web exec vitest run src/lib/workers/hash-file.spec.ts src/lib/utils/drag-drop-files.spec.ts src/lib/utils/file-uploader.spec.ts src/service-worker/request.spec.ts` — **4 test files / 25 tests passed** (`drag-drop-files.spec.ts`: 3, `request.spec.ts`: 5, `hash-file.spec.ts`: 6, `file-uploader.spec.ts`: 11).
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — production client + service worker built cleanly (`9.32s` + `12ms`), isolated stack restarted (`ML` on `127.0.0.1:3004`, `Server` on `127.0.0.1:3283`, `{"res":"pong"}`), and `v0.2.1` verified in compiled bundle.
+- **Breaking Changes / Side Effects:** None. Production Immich containers and data untouched.
 
 ---
