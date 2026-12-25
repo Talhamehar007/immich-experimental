@@ -117,8 +117,9 @@ export class HlsService extends BaseService {
       return response;
     }
 
+    const waitPromise = this.pendingSegments.wait(this.getSegmentKey({ sessionId, variantIndex, segmentIndex }));
     this.websocketRepository.serverSend('HlsSegmentRequest', { sessionId, assetId, variantIndex, segmentIndex });
-    await this.pendingSegments.wait(this.getSegmentKey({ sessionId, variantIndex, segmentIndex }));
+    await waitPromise;
 
     return response;
   }

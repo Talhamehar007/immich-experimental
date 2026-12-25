@@ -42,9 +42,10 @@ export class QueueService extends BaseService {
   private services: (new (...args: any[]) => unknown)[] = [];
   private nightlyJobsLock = false;
 
-  @OnEvent({ name: 'ConfigInit' })
+  @OnEvent({ name: 'ConfigInit', priority: 100 })
   async onConfigInit({ newConfig: config }: ArgOf<'ConfigInit'>) {
     if (this.worker === ImmichWorker.Microservices) {
+      this.jobRepository.startWorkers();
       this.updateConcurrency(config);
       return;
     }
@@ -83,9 +84,7 @@ export class QueueService extends BaseService {
   @OnEvent({ name: 'AppBootstrap', priority: BootstrapEventPriority.JobService })
   onBootstrap() {
     this.jobRepository.setup(this.services);
-    if (this.worker === ImmichWorker.Microservices) {
-      this.jobRepository.startWorkers();
-    } else if (this.worker === ImmichWorker.Api) {
+    if (this.worker === ImmichWorker.Api) {
       this.jobRepository.watchWorkers();
     }
   }

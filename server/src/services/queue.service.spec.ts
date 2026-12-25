@@ -23,6 +23,20 @@ describe(QueueService.name, () => {
     expect(sut).toBeDefined();
   });
 
+  describe('onBootstrap and onConfigInit', () => {
+    it('defers starting BullMQ workers on Microservices until ConfigInit runs', async () => {
+      sut.onBootstrap();
+
+      expect(mocks.job.setup).toHaveBeenCalledTimes(1);
+      expect(mocks.job.startWorkers).not.toHaveBeenCalled();
+
+      await sut.onConfigInit({ newConfig: defaults });
+
+      expect(mocks.job.startWorkers).toHaveBeenCalledTimes(1);
+      expect(mocks.job.setConcurrency).toHaveBeenCalledTimes(19);
+    });
+  });
+
   describe('onConfigUpdate', () => {
     it('should update concurrency', () => {
       sut.onConfigUpdate({ newConfig: defaults, oldConfig: {} as SystemConfig });

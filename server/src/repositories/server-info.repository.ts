@@ -101,8 +101,14 @@ export class ServerInfoRepository {
 
       const lockfile: BuildLockfile | undefined = await readFile(resourcePaths.lockFile)
         .then((buffer) => JSON.parse(buffer.toString()))
-
-        .catch(() => this.logger.warn(`Failed to read ${resourcePaths.lockFile}`));
+        .catch((error: NodeJS.ErrnoException) => {
+          if (error?.code === 'ENOENT') {
+            this.logger.debug(`Build lockfile not found at ${resourcePaths.lockFile}, using binary version fallback`);
+          } else {
+            this.logger.warn(`Failed to read ${resourcePaths.lockFile}`);
+          }
+          return undefined;
+        });
 
       const [nodejsVersion, ffmpegVersion, magickVersion, exiftoolVersion] = await Promise.all([
         this.retrieveVersionFallback('node --version', undefined, nodeVersion),
