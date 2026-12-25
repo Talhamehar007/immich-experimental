@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 24
-- **Total Git Commits Created Across All Entries:** 63
+- **Total Separate Work Sessions Logged:** 25
+- **Total Git Commits Created Across All Entries:** 64
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #25 | 2026-12-25T18:32:32Z | Update README.md for Lumina v0.1.0 and Recent Platform Enhancements | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`840450f98`) | [Jump to Entry #25](#entry-25) |
 | Entry #24 | 2026-12-25T18:30:30Z | Fix Admin JSON Config Import Failing on Env-Locked Fields | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`e572d6dd6`) | [Jump to Entry #24](#entry-24) |
 | Entry #23 | 2026-12-25T18:25:02Z | Fix Failing Background Jobs: ML Startup Race, HLS Timeout Race & Boot-Disk ENOSPC | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`ed8c3b13c`) | [Jump to Entry #23](#entry-23) |
 | Entry #22 | 2026-12-25T18:16:06Z | Default Video Playback to Source Quality & Redesigned Player Settings Menu UI/UX | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`991f9f7fa`) | [Jump to Entry #22](#entry-22) |
@@ -1283,5 +1284,39 @@ This change updates `handleUploadConfig` in `web/src/lib/services/system-config.
   - `pnpm --filter immich-web exec vitest run src/lib/services/system-config.service.spec.ts` — **1/1 passed** in headless Chromium.
   - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built SPA + service worker cleanly and restarted isolated stack (`{"res":"pong"}`).
 - **Breaking Changes / Side Effects:** None. Server-side lock enforcement in `SystemConfigService.updateAdminConfig` remains unchanged; production containers untouched.
+
+---
+
+<a id="entry-25"></a>
+## [Entry #25] 2026-12-25T18:32:32Z — Update README.md for Lumina v0.1.0 and Recent Platform Enhancements
+
+- **Date & Exact Timestamp:** `2026-12-25T18:32:32Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Changed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`840450f98`)`
+  - Commit `840450f98` (`2026-12-25T18:32:32Z`): `docs(readme): update README for Lumina v0.1.0, Rust faststart, video UX, and reliability fixes`
+- **Files Touched Summary:** `1 file changed, 67 insertions(+), 165 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+`README.md` still displayed upstream Immich branding (`design/immich-logo-stacked-light.svg`), an outdated fork divergence summary from `2026-12-08`, and omitted all recent Lumina `v0.1.0` capabilities and reliability fixes.
+
+This update refreshes `README.md` to showcase **Lumina (`v0.1.0`)** with the custom geometric optical aperture icon (`web/static/icon.svg`), accurate upstream sync status (`85f70ad87`, `0 behind`), a complete feature comparison covering Rust virtual MP4 faststart, zero-copy VideoToolbox `scale_vt`, default Source quality with redesigned glassmorphic player HUD, thumbnail reliability fixes, opt-in Backups sidebar, env-lock-aware Admin JSON config import, startup worker ordering, HLS segment timeout fixes, and data-volume `TMPDIR` isolation.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`README.md`** (`+67 / -165`):
+  - **Functions / Classes / Symbols Modified:** Repository documentation (`README.md`).
+  - **Detailed Breakdown of Changes:** Replaced the header badges and logo with Lumina `v0.1.0` badges and `web/static/icon.svg`, updated the Fork & Version Status table, expanded Key Enhancements Over Upstream Immich and Additional Hardening & Reliability Fixes, streamlined prerequisites and Apple Silicon isolated quick-start commands, and replaced outdated upstream promo tables with concise links to `CHANGELOG.md` and local architecture docs.
+  - **Reason & Technical Impact:** Ensures repository documentation accurately reflects the current Lumina `v0.1.0` codebase, branding, and Apple Silicon setup before pushing to `origin/main`.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `git rev-list --left-right --count upstream/main...HEAD` — verified `0 behind` upstream `main` (`85f70ad87`).
+  - `python3 ~/.agents/skills/detailed-changelog/scripts/changelog.py lint` — verified Entry #25 passes schema and privacy checks cleanly.
+- **Breaking Changes / Side Effects:** Documentation-only change. None.
 
 ---

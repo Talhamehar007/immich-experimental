@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T18:30:30Z",
+  "generated_at": "2026-12-25T18:32:33Z",
   "totals": {
-    "entries": 24,
-    "commits": 63
+    "entries": 25,
+    "commits": 64
   },
   "entries": [
     {
@@ -357,6 +357,19 @@
         "e572d6dd6"
       ],
       "files": "2 files changed, 73 insertions(+), 4 deletions(-)"
+    },
+    {
+      "number": 25,
+      "title": "Update README.md for Lumina v0.1.0 and Recent Platform Enhancements",
+      "timestamp": "2026-12-25T18:32:32Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "840450f98"
+      ],
+      "files": "1 file changed, 67 insertions(+), 165 deletions(-)"
     }
   ]
 }
