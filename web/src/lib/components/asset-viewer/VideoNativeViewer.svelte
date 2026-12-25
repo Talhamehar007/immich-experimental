@@ -137,8 +137,28 @@
   let containerWidth = $state(0);
   let containerHeight = $state(0);
 
+  let previousAssetId = assetId;
   let previousPlayOriginalVideo = playOriginalVideo;
   $effect(() => {
+    if (assetId !== previousAssetId) {
+      previousAssetId = assetId;
+      previousPlayOriginalVideo = playOriginalVideo;
+      isLoading = true;
+      hasLoadedMetadata = false;
+      currentTime = 0;
+      duration = parseAssetDuration(asset.duration);
+      buffered = null;
+      videoWidth = 0;
+      videoHeight = 0;
+      droppedFramesCount = 0;
+      totalFramesCount = 0;
+      currentResolutionLabel = '';
+      isLiveTranscoding = !playOriginalVideo && publicConfig.ffmpeg.realtime.enabled;
+      selectedQualityMode = playOriginalVideo ? 'original' : isLiveTranscoding ? 'auto' : 'transcoded';
+      updateQualitiesList();
+      return;
+    }
+
     if (playOriginalVideo !== previousPlayOriginalVideo) {
       previousPlayOriginalVideo = playOriginalVideo;
       if (playOriginalVideo) {
@@ -457,6 +477,7 @@
     if (el && assetFileUrl) {
       hasFocused = false;
       hasLoadedMetadata = false;
+      isLoading = true;
       rebuildCount = 0;
       releaseSession();
       if (isHlsElement(el)) {
