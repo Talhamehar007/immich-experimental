@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isFirefox } from '#lib/utils/asset-utils.ts';
-  import { cancelImageUrl } from '#lib/utils/sw-messaging.ts';
+  import { acquireImageUrl, cancelImageUrl } from '#lib/utils/sw-messaging.ts';
   import { onDestroy, untrack } from 'svelte';
   import type { HTMLImgAttributes } from 'svelte/elements';
 
@@ -18,14 +18,21 @@
   let loaded = $state(false);
   let destroyed = false;
   let lastStartedSource: string | undefined;
+  let acquiredSource: string | undefined;
 
   $effect.pre(() => {
     if (src !== capturedSource) {
-      if (capturedSource !== undefined) {
-        cancelImageUrl(capturedSource);
+      if (acquiredSource !== undefined) {
+        cancelImageUrl(acquiredSource);
+        acquiredSource = undefined;
       }
       capturedSource = src;
       loaded = false;
+    }
+
+    if (capturedSource !== undefined && acquiredSource !== capturedSource) {
+      acquireImageUrl(capturedSource);
+      acquiredSource = capturedSource;
     }
 
     if (capturedSource !== undefined && capturedSource !== lastStartedSource) {
@@ -38,8 +45,9 @@
 
   onDestroy(() => {
     destroyed = true;
-    if (capturedSource !== undefined) {
-      cancelImageUrl(capturedSource);
+    if (acquiredSource !== undefined) {
+      cancelImageUrl(acquiredSource);
+      acquiredSource = undefined;
     }
   });
 
