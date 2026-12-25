@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 27
-- **Total Git Commits Created Across All Entries:** 66
+- **Total Separate Work Sessions Logged:** 28
+- **Total Git Commits Created Across All Entries:** 67
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #28 | 2026-12-25T18:49:29Z | Release Lumina v0.2.0 (Version Bump & Git Tag) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`d18dcaf68`) | [Jump to Entry #28](#entry-28) |
 | Entry #27 | 2026-12-25T18:46:40Z | Web Performance & Upload Reliability: Fix Search Freeze, Thumbnail Lag & Upload UI Flicker | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`c752ad361`) | [Jump to Entry #27](#entry-27) |
 | Entry #26 | 2026-12-25T18:37:32Z | Fix Failed FacialRecognition & Stalled SmartSearch Jobs + CoreML Cache Path | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`22dfbdfdf`) | [Jump to Entry #26](#entry-26) |
 | Entry #25 | 2026-12-25T18:32:32Z | Update README.md for Lumina v0.1.0 and Recent Platform Enhancements | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`840450f98`) | [Jump to Entry #25](#entry-25) |
@@ -1428,6 +1429,44 @@ All bottlenecks were fixed cleanly with regression tests and verified in headles
   - `pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings** (`--fail-on-warnings`).
   - `pnpm --filter immich-web exec vitest run src/lib/utils/file-uploader.spec.ts "src/routes/(user)/search/[[photos=photos]]/[[assetId=id]]/page.spec.ts" src/lib/components/Image.spec.ts` — **3/3 files, 54/54 passed** in headless Chromium (`11/11` file-uploader + `34/34` search + `9/9` Image).
   - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built SPA + service worker cleanly (`9.93s`) and restarted isolated stack (`{"res":"pong"}`).
+- **Breaking Changes / Side Effects:** None. Production containers untouched.
+
+---
+
+<a id="entry-28"></a>
+## [Entry #28] 2026-12-25T18:49:29Z — Release Lumina v0.2.0 (Version Bump & Git Tag)
+
+- **Date & Exact Timestamp:** `2026-12-25T18:49:29Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Changed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`d18dcaf68`)`
+  - Commit `d18dcaf68` (`2026-12-25T18:49:29Z`): `chore(release): bump Lumina version to v0.2.0`
+- **Files Touched Summary:** `2 files changed, 7 insertions(+), 5 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Following substantial feature, UI/UX, stability, and performance releases since `v0.1.0` (default Source video playback with automatic HLS fallback, redesigned glassmorphic video settings HUD, ML startup ordering, HLS segment timeout race fix, boot-disk `ENOSPC` isolation, env-lock-aware Admin JSON config import, `DatabaseRepository` closed-connection advisory unlock, BullMQ video job `lockDuration` hardening, `/search` `Page Unresponsive` freeze fix, `Thumbnail` listener/reflow elimination, and upload UI/retry overhaul), this release bumps Lumina across the application and documentation from `v0.1.0` to **`v0.2.0`** and publishes the annotated git tag `v0.2.0`.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/lib/constants.ts`** (`+1 / -1`):
+  - **Functions / Classes / Symbols Modified:** `LUMINA_VERSION`.
+  - **Detailed Breakdown of Changes:** Updated `LUMINA_VERSION` from `'v0.1.0'` to `'v0.2.0'`, automatically propagating to `ServerStatus.svelte` and `ServerAboutModal.svelte`.
+  - **Reason & Technical Impact:** Reflects the `v0.2.0` milestone across every user-facing version indicator while preserving upstream Immich protocol compatibility for mobile/SDK clients.
+- **`README.md`** (`+6 / -4`):
+  - **Functions / Classes / Symbols Modified:** Version badges, title, Fork & Version Status table, and `v0.2.0` hardening summary.
+  - **Detailed Breakdown of Changes:** Updated all Lumina version markers to `v0.2.0` and added summaries for the `v0.2.0` web performance, upload reliability, and background job resilience upgrades.
+  - **Reason & Technical Impact:** Keeps repository documentation aligned with the `v0.2.0` release tag.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich-web run check:typescript` — **0 errors**.
+  - `pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings** (`--fail-on-warnings`).
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`3.79s`) and restarted isolated stack (`{"res":"pong"}`).
+  - `git tag -a v0.2.0` and `git push origin main --tags` — tagged and pushed `v0.2.0` cleanly.
 - **Breaking Changes / Side Effects:** None. Production containers untouched.
 
 ---

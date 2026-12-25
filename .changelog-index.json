@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T18:46:41Z",
+  "generated_at": "2026-12-25T18:49:29Z",
   "totals": {
-    "entries": 27,
-    "commits": 66
+    "entries": 28,
+    "commits": 67
   },
   "entries": [
     {
@@ -396,6 +396,19 @@
         "c752ad361"
       ],
       "files": "9 files changed, 401 insertions(+), 151 deletions(-)"
+    },
+    {
+      "number": 28,
+      "title": "Release Lumina v0.2.0 (Version Bump & Git Tag)",
+      "timestamp": "2026-12-25T18:49:29Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "d18dcaf68"
+      ],
+      "files": "2 files changed, 7 insertions(+), 5 deletions(-)"
     }
   ]
 }
