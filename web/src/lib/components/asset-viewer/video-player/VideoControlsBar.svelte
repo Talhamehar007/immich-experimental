@@ -169,8 +169,8 @@
       {#if hasPreviousAsset}
         <button
           type="button"
-          aria-label="Previous (Shift+P)"
-          title="Previous (Shift+P)"
+          aria-label="Previous"
+          title="Previous"
           class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95"
           onclick={onPreviousAsset}
         >
@@ -193,8 +193,8 @@
       {#if hasNextAsset}
         <button
           type="button"
-          aria-label="Next (Shift+N)"
-          title="Next (Shift+N)"
+          aria-label="Next"
+          title="Next"
           class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95"
           onclick={onNextAsset}
         >
@@ -276,8 +276,8 @@
       <!-- Picture-in-Picture Button -->
       <button
         type="button"
-        aria-label="Miniplayer (i)"
-        title="Miniplayer (i)"
+        aria-label="Miniplayer"
+        title="Miniplayer"
         class="hidden size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95 sm:flex"
         onclick={onTogglePiP}
       >
@@ -287,8 +287,8 @@
       <!-- Theater / Fit Mode Toggle -->
       <button
         type="button"
-        aria-label={fitMode === 'cover' ? 'Fit to screen (t)' : 'Fill screen (t)'}
-        title={fitMode === 'cover' ? 'Fit to screen (t)' : 'Fill screen (t)'}
+        aria-label={fitMode === 'cover' ? 'Fit to screen' : 'Fill screen'}
+        title={fitMode === 'cover' ? 'Fit to screen' : 'Fill screen'}
         class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95"
         onclick={onToggleFitMode}
       >
@@ -342,8 +342,8 @@
       <!-- Fullscreen Button -->
       <button
         type="button"
-        aria-label={isFullscreen ? 'Exit fullscreen (f)' : 'Fullscreen (f)'}
-        title={isFullscreen ? 'Exit fullscreen (f)' : 'Fullscreen (f)'}
+        aria-label={isFullscreen ? 'Exit fullscreen (Shift+F)' : 'Fullscreen (Shift+F)'}
+        title={isFullscreen ? 'Exit fullscreen (Shift+F)' : 'Fullscreen (Shift+F)'}
         class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95"
         onclick={onToggleFullscreen}
       >
