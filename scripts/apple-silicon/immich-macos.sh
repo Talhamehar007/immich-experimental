@@ -18,7 +18,10 @@ COMPOSE_FILE="${REPO_ROOT}/docker/docker-compose.isolated.yml"
 PID_DIR="${REPO_ROOT}/.immich-native-run"
 mkdir -p "$PID_DIR"
 
-# Load .env.isolated if present
+if [ ! -f "${REPO_ROOT}/.env.isolated" ] && [ -f "${REPO_ROOT}/.env.isolated.example" ]; then
+  cp "${REPO_ROOT}/.env.isolated.example" "${REPO_ROOT}/.env.isolated"
+fi
+
 if [ -f "${REPO_ROOT}/.env.isolated" ]; then
   set -a
   # shellcheck source=/dev/null
