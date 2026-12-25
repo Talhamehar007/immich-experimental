@@ -200,6 +200,23 @@ describe(TranscodingService.name, () => {
         segmentIndex: 2,
       });
     });
+
+    it('immediately emits HlsSegmentResult when the requested segment is already completed', async () => {
+      mocks.process.spawn.mockReturnValue(mockSpawn(0, '', ''));
+
+      await sut.onSegmentRequest({ sessionId, assetId, variantIndex: 0, segmentIndex: 0 });
+      completeSegment(0);
+      mocks.websocket.serverSend.mockClear();
+
+      await sut.onSegmentRequest({ sessionId, assetId, variantIndex: 0, segmentIndex: 0 });
+
+      expect(mocks.websocket.serverSend).toHaveBeenCalledWith('HlsSegmentResult', {
+        sessionId,
+        variantIndex: 0,
+        segmentIndex: 0,
+      });
+      expect(mocks.process.spawn).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('backpressure', () => {

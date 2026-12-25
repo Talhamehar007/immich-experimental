@@ -47,6 +47,7 @@ export REDIS_PORT="${REDIS_PORT:-6380}"
 export REDIS_DBINDEX="${REDIS_DBINDEX:-0}"
 export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION:-${HOME}/immich-experimental-data}"
 export UPLOAD_LOCATION="${UPLOAD_LOCATION:-$IMMICH_MEDIA_LOCATION}"
+export IMMICH_TMP_DIR="${IMMICH_TMP_DIR:-${IMMICH_MEDIA_LOCATION}/tmp}"
 export MACHINE_LEARNING_CACHE_FOLDER="${MACHINE_LEARNING_CACHE_FOLDER:-${HOME}/.cache/immich_ml}"
 export MACHINE_LEARNING_MODEL_TTL="${MACHINE_LEARNING_MODEL_TTL:-0}"
 
@@ -234,22 +235,34 @@ cmd_status() {
 cmd_start_ml() {
   assert_no_prod_port_collision
   log_info "Starting Machine Learning service natively outside Docker on ${IMMICH_HOST}:${IMMICH_ML_PORT}..."
-  mkdir -p "${IMMICH_MEDIA_LOCATION}" "${MACHINE_LEARNING_CACHE_FOLDER}"
+  mkdir -p "${IMMICH_MEDIA_LOCATION}" "${MACHINE_LEARNING_CACHE_FOLDER}" "${IMMICH_TMP_DIR}"
 
   export IMMICH_HOST="${IMMICH_HOST}"
   export IMMICH_PORT="${IMMICH_ML_PORT}"
   export MACHINE_LEARNING_CACHE_FOLDER="${MACHINE_LEARNING_CACHE_FOLDER}"
   export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
   export MACHINE_LEARNING_MODEL_TTL="${MACHINE_LEARNING_MODEL_TTL}"
+  export TMPDIR="${IMMICH_TMP_DIR}"
+  export TEMP="${IMMICH_TMP_DIR}"
+  export TMP="${IMMICH_TMP_DIR}"
 
   cd "${REPO_ROOT}/machine-learning"
   exec uv run python -m immich_ml
 }
 
+ensure_build_data_links() {
+  local build_data="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
+  mkdir -p "${build_data}/plugins"
+  if [ -f "${REPO_ROOT}/packages/plugin-core/dist/plugin.wasm" ] && [ ! -e "${build_data}/plugins/immich-plugin-core" ]; then
+    ln -s "${REPO_ROOT}/packages/plugin-core" "${build_data}/plugins/immich-plugin-core"
+  fi
+}
+
 cmd_start_server() {
   assert_no_prod_port_collision
   log_info "Starting Immich Server natively outside Docker on ${IMMICH_HOST}:${IMMICH_SERVER_PORT}..."
-  mkdir -p "${IMMICH_MEDIA_LOCATION}"
+  mkdir -p "${IMMICH_MEDIA_LOCATION}" "${IMMICH_TMP_DIR}"
+  ensure_build_data_links
 
   export IMMICH_HOST="${IMMICH_HOST}"
   export IMMICH_PORT="${IMMICH_SERVER_PORT}"
@@ -266,6 +279,9 @@ cmd_start_server() {
   export IMMICH_BUILD_DATA="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
   export IMMICH_REAL_FFMPEG="${IMMICH_REAL_FFMPEG:-$(command -v ffmpeg || echo /opt/homebrew/bin/ffmpeg)}"
   export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
+  export TMPDIR="${IMMICH_TMP_DIR}"
+  export TEMP="${IMMICH_TMP_DIR}"
+  export TMP="${IMMICH_TMP_DIR}"
   export PATH="${SHIM_BIN_DIR}:${PATH}"
 
   if [ ! -f "${REPO_ROOT}/server/dist/main.js" ]; then
@@ -296,12 +312,15 @@ cmd_start() {
     log_info "Native ML is already running (PID: $(cat "${PID_DIR}/ml.pid"))."
   else
     log_info "Starting Machine Learning service natively outside Docker on ${IMMICH_HOST}:${IMMICH_ML_PORT}..."
-    mkdir -p "${IMMICH_MEDIA_LOCATION}" "${MACHINE_LEARNING_CACHE_FOLDER}"
+    mkdir -p "${IMMICH_MEDIA_LOCATION}" "${MACHINE_LEARNING_CACHE_FOLDER}" "${IMMICH_TMP_DIR}"
     export IMMICH_HOST="${IMMICH_HOST}"
     export IMMICH_PORT="${IMMICH_ML_PORT}"
     export MACHINE_LEARNING_CACHE_FOLDER="${MACHINE_LEARNING_CACHE_FOLDER}"
     export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
     export MACHINE_LEARNING_MODEL_TTL="${MACHINE_LEARNING_MODEL_TTL}"
+    export TMPDIR="${IMMICH_TMP_DIR}"
+    export TEMP="${IMMICH_TMP_DIR}"
+    export TMP="${IMMICH_TMP_DIR}"
     local ml_pid
     ml_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/ml.log" "${REPO_ROOT}/machine-learning" uv run --project "${REPO_ROOT}/machine-learning" python -m immich_ml)"
     echo "$ml_pid" > "${PID_DIR}/ml.pid"
@@ -322,7 +341,8 @@ cmd_start() {
     log_info "Native Server is already running (PID: $(cat "${PID_DIR}/server.pid"))."
   else
     log_info "Starting Immich Server natively outside Docker on ${IMMICH_HOST}:${IMMICH_SERVER_PORT}..."
-    mkdir -p "${IMMICH_MEDIA_LOCATION}"
+    mkdir -p "${IMMICH_MEDIA_LOCATION}" "${IMMICH_TMP_DIR}"
+    ensure_build_data_links
     if [ ! -f "${REPO_ROOT}/server/dist/main.js" ]; then
       log_info "Building server..."
       (cd "${REPO_ROOT}" && pnpm --filter immich run build)
@@ -342,6 +362,9 @@ cmd_start() {
     export IMMICH_BUILD_DATA="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
     export IMMICH_REAL_FFMPEG="${IMMICH_REAL_FFMPEG:-$(command -v ffmpeg || echo /opt/homebrew/bin/ffmpeg)}"
     export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
+    export TMPDIR="${IMMICH_TMP_DIR}"
+    export TEMP="${IMMICH_TMP_DIR}"
+    export TMP="${IMMICH_TMP_DIR}"
     export PATH="${SHIM_BIN_DIR}:${PATH}"
     local server_pid
     server_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/server.log" "${REPO_ROOT}/server" node "${REPO_ROOT}/server/dist/main.js")"
@@ -379,6 +402,8 @@ cmd_stop() {
   fi
 
   pkill -f "${REPO_ROOT}/machine-learning.*immich_ml" 2>/dev/null || true
+
+  rm -rf "${IMMICH_TMP_DIR}"/immich-video-frames-* 2>/dev/null || true
 
   if [ "${1:-}" = "--all" ]; then
     cmd_stop_deps

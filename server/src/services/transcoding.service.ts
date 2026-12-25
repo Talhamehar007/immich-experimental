@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ChildProcess } from 'node:child_process';
+import { constants } from 'node:fs';
 import { join } from 'node:path';
 import {
   HLS_BACKPRESSURE_PAUSE_SEGMENTS,
@@ -137,6 +138,29 @@ export class TranscodingService extends BaseService {
       return;
     }
 
+    if (
+      session.variantIndex === variantIndex &&
+      session.startSegment !== null &&
+      session.lastCompletedSegment !== null &&
+      segmentIndex >= session.startSegment &&
+      segmentIndex <= session.lastCompletedSegment
+    ) {
+      this.resumeTranscode(session);
+      this.websocketRepository.serverSend('HlsSegmentResult', { sessionId, variantIndex, segmentIndex });
+      return;
+    }
+
+    if (session.variantIndex === variantIndex && !session.process && !session.starting) {
+      const segmentPath = join(
+        StorageCore.getHlsVariantFolder({ ownerId: session.ownerId, sessionId: session.id, variantIndex }),
+        `seg_${segmentIndex}.m4s`,
+      );
+      if (await this.storageRepository.checkFileExists(segmentPath, constants.R_OK)) {
+        this.websocketRepository.serverSend('HlsSegmentResult', { sessionId, variantIndex, segmentIndex });
+        return;
+      }
+    }
+
     session.variantIndex ??= variantIndex;
     session.startSegment ??= segmentIndex;
     const curSegment = session.lastCompletedSegment === null ? session.startSegment : session.lastCompletedSegment + 1;
@@ -260,6 +284,7 @@ export class TranscodingService extends BaseService {
       `Starting HLS transcode for asset ${session.assetId} variant ${variantIndex} with command: ffmpeg ${args.join(' ')}`,
     );
     const process = this.processRepository.spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    session.process = process;
     this.attachProcessHandlers(process, session, variantIndex);
     return process;
   }
