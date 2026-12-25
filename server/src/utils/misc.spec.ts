@@ -66,10 +66,10 @@ describe('parseDurationToSeconds', () => {
     expect(parseDurationToSeconds('111244')).toBe(111.244);
   });
 
-  it('should preserve values already in seconds', () => {
-    expect(parseDurationToSeconds(15)).toBe(15);
-    expect(parseDurationToSeconds(20.5)).toBe(20.5);
-    expect(parseDurationToSeconds('25')).toBe(25);
+  it('should convert sub-500ms database durations into fractional seconds', () => {
+    expect(parseDurationToSeconds(300)).toBe(0.3);
+    expect(parseDurationToSeconds(15)).toBe(0.015);
+    expect(parseDurationToSeconds('250')).toBe(0.25);
   });
 
   it('should parse HH:MM:SS format', () => {

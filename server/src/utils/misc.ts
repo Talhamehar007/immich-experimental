@@ -392,10 +392,7 @@ export function parseDurationToSeconds(duration: string | number | null | undefi
     if (!Number.isFinite(duration) || duration <= 0) {
       return 0;
     }
-    // Immich stores asset.duration in milliseconds in the database (e.g. 111244 = 111.244s).
-    // Numbers >= 500 are milliseconds from asset.duration.
-    // Numbers < 500 (such as 15 or 20 from unit tests or short durations) are treated as seconds.
-    return duration >= 500 ? duration / 1000 : duration;
+    return duration / 1000;
   }
   const parts = duration.split(':').map(Number);
   if (parts.length === 3 && parts.every(Number.isFinite)) {
@@ -408,7 +405,7 @@ export function parseDurationToSeconds(duration: string | number | null | undefi
   if (!Number.isFinite(numeric) || numeric <= 0) {
     return 0;
   }
-  return numeric >= 500 ? numeric / 1000 : numeric;
+  return numeric / 1000;
 }
 
 export function parseEmbeddingVector(embedding: string): number[] | null {
