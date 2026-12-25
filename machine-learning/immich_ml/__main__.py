@@ -33,11 +33,17 @@ if is_ipv6(bind_host):
 bind_address = f"{bind_host}:{non_prefixed_settings.immich_port}"
 
 if sys.platform == "darwin":
-    # On macOS, UNIX fork() without exec() invalidates Mach bootstrap ports to Apple Metal (MTLCompilerService)
-    # and CoreML MPSKernelDAG. Run uvicorn directly in-process so Metal / Neural Engine kernels compile cleanly.
     import asyncio
+
     import uvicorn
-    from .config import CustomUvicornServer
+
+    from .config import LOG_CONFIG, CustomUvicornServer
+
+    if settings.workers > 1:
+        log.warning(
+            f"Running single in-process worker on macOS (ignoring MACHINE_LEARNING_WORKERS={settings.workers}) "
+            "to avoid fork() invalidating Metal/CoreML Mach ports"
+        )
 
     clean_host = bind_host.strip("[]")
     config = uvicorn.Config(
@@ -45,11 +51,28 @@ if sys.platform == "darwin":
         host=clean_host,
         port=non_prefixed_settings.immich_port,
         timeout_keep_alive=settings.http_keepalive_timeout_s,
-        log_config=None,
+        timeout_graceful_shutdown=10,
+        proxy_headers=True,
+        access_log=True,
+        log_config=LOG_CONFIG,
     )
     server = CustomUvicornServer(config=config)
-    asyncio.run(server.serve())
-    exit(0)
+
+    async def _serve_macos() -> None:
+        loop = asyncio.get_running_loop()
+
+        def _request_shutdown() -> None:
+            server.should_exit = True
+
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            try:
+                loop.add_signal_handler(sig, _request_shutdown)
+            except NotImplementedError:
+                signal.signal(sig, lambda _s, _f: _request_shutdown())
+        await server.serve()
+
+    asyncio.run(_serve_macos())
+    sys.exit(0)
 
 try:
     with subprocess.Popen(
