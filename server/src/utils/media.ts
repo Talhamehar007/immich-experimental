@@ -1118,7 +1118,7 @@ export class VideotoolboxSwDecodeConfig extends BaseHWConfig {
   getEncoderOptions(): string[] {
     const options: string[] = ['-allow_sw', '1'];
     if (this.tune.lowLatency) {
-      options.push('-realtime', '1');
+      options.push('-prio_speed', '1', '-bf', '0');
     }
     return options;
   }
@@ -1145,8 +1145,43 @@ export class VideotoolboxSwDecodeConfig extends BaseHWConfig {
 }
 
 export class VideotoolboxHwDecodeConfig extends VideotoolboxSwDecodeConfig {
-  getBaseInputOptions(): string[] {
+  private canUseZeroCopyScale(videoStream: VideoStreamInfo) {
+    return (
+      this.tune.lowLatency &&
+      !this.shouldToneMap(videoStream) &&
+      videoStream.rotation === 0 &&
+      videoStream.pixelFormat.endsWith('420p')
+    );
+  }
+
+  getBaseInputOptions(videoStream?: VideoStreamInfo): string[] {
+    if (videoStream && this.canUseZeroCopyScale(videoStream)) {
+      return [
+        '-probesize',
+        '5000000',
+        '-analyzeduration',
+        '1000000',
+        '-hwaccel',
+        'videotoolbox',
+        '-hwaccel_output_format',
+        'videotoolbox_vld',
+      ];
+    }
     return ['-hwaccel', 'videotoolbox'];
+  }
+
+  getFilterOptions(videoStream: VideoStreamInfo): string[] {
+    if (this.canUseZeroCopyScale(videoStream)) {
+      if (!this.shouldScale(videoStream)) {
+        return [];
+      }
+      const targetResolution = this.getTargetResolution(videoStream);
+      const scale = this.isFrameVertical(videoStream)
+        ? `scale_vt=w=${targetResolution}:h=-2`
+        : `scale_vt=w=-2:h=${targetResolution}`;
+      return [scale];
+    }
+    return super.getFilterOptions(videoStream);
   }
 }
 

@@ -101,10 +101,15 @@ export class AssetMediaController {
     @Auth() auth: AuthDto,
     @Param() { id }: UUIDParamDto,
     @Query() dto: AssetDownloadOriginalDto,
+    @Req() req: Request,
     @Res() res: Response,
     @Next() next: NextFunction,
   ) {
-    await sendFile(res, next, () => this.service.downloadOriginal(auth, id, dto), this.logger);
+    const isBrowserVideoStream = req.headers['sec-fetch-dest'] === 'video';
+    await sendFile(res, next, () => this.service.downloadOriginal(auth, id, dto), this.logger, {
+      faststart: isBrowserVideoStream,
+      req,
+    });
   }
 
   @Get(':id/thumbnail')
@@ -163,10 +168,11 @@ export class AssetMediaController {
   async playAssetVideo(
     @Auth() auth: AuthDto,
     @Param() { id }: UUIDParamDto,
+    @Req() req: Request,
     @Res() res: Response,
     @Next() next: NextFunction,
   ) {
-    await sendFile(res, next, () => this.service.playbackVideo(auth, id), this.logger);
+    await sendFile(res, next, () => this.service.playbackVideo(auth, id), this.logger, { faststart: true, req });
   }
 
   @Post('bulk-upload-check')

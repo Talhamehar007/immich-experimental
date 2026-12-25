@@ -140,6 +140,7 @@
   let activeSession: { assetId: string; id: string } | undefined;
   let pendingResume: { time: number; play: boolean } | null = null;
   let rebuildCount = 0;
+  let lastLoadedDirectSrc = '';
 
   const clampVolume = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1);
   let lastNonZeroVolume = clampVolume($videoViewerVolume) || 0.5;
@@ -217,6 +218,7 @@
 
   class NoAbandonAbrController extends AbrController {
     private switchTarget = -1;
+    private recentTransferBps = 0;
 
     protected override onFragLoading(_event: Events.FRAG_LOADING, data: FragLoadingData) {
       if (data.frag.sn === 'initSegment') {
@@ -227,6 +229,13 @@
     protected override onFragLoaded(event: Events.FRAG_LOADED, data: FragLoadedData) {
       if (data.frag.sn !== 'initSegment') {
         this.switchTarget = -1;
+        const { loading, total } = data.frag.stats;
+        if (total > 0 && loading.end > loading.first && loading.first > 0) {
+          const transferMs = Math.max(1, loading.end - loading.first);
+          const transferBps = (total * 8000) / transferMs;
+          this.recentTransferBps =
+            this.recentTransferBps > 0 ? this.recentTransferBps * 0.6 + transferBps * 0.4 : transferBps;
+        }
       }
       super.onFragLoaded(event, data);
     }
@@ -237,6 +246,17 @@
       if (target && level < this.switchTarget && target.loadError === 0 && target.fragmentError === 0) {
         return this.switchTarget;
       }
+      const currentIdx = this.hls.currentLevel >= 0 ? this.hls.currentLevel : this.hls.loadLevel;
+      const currentLevel = this.hls.levels[currentIdx];
+      if (
+        currentLevel &&
+        level < currentIdx &&
+        currentLevel.loadError === 0 &&
+        currentLevel.fragmentError === 0 &&
+        this.recentTransferBps >= currentLevel.bitrate * 1.25
+      ) {
+        return currentIdx;
+      }
       return level;
     }
 
@@ -245,8 +265,31 @@
     }
   }
 
+  const pickInitialHlsLevel = (levels: Hls['levels']) => {
+    if (levels.length === 0) {
+      return -1;
+    }
+    const desiredHeight = Math.max(containerHeight || 0, typeof window !== 'undefined' ? window.innerHeight : 1080);
+    let chosen = levels.length - 1;
+    for (let i = 0; i < levels.length; i++) {
+      if (levels[i].height >= desiredHeight) {
+        chosen = i;
+        break;
+      }
+    }
+    return chosen;
+  };
+
   const hlsConfig: Partial<HlsConfig> = {
     abrController: NoAbandonAbrController,
+    autoStartLoad: false,
+    startFragPrefetch: true,
+    testBandwidth: false,
+    abrEwmaDefaultEstimate: 25_000_000,
+    abrBandWidthFactor: 0.85,
+    abrBandWidthUpFactor: 0.7,
+    maxStarvationDelay: 2,
+    maxLoadingDelay: 2,
     highBufferWatchdogPeriod: 10,
     detectStallWithCurrentTimeMs: 10_000,
     maxBufferHole: 0.5,
@@ -269,6 +312,13 @@
         }
       }
       xhr.open('GET', authenticatedUrl.href);
+      const targetPosition =
+        pendingResume?.time ?? (videoPlayer && Number.isFinite(videoPlayer.currentTime) ? videoPlayer.currentTime : 0);
+      if (authenticatedUrl.pathname.endsWith('/playlist.m3u8')) {
+        xhr.setRequestHeader('x-immich-hls-position', String(Math.max(0, targetPosition)));
+      } else if (authenticatedUrl.pathname.endsWith('/init.mp4')) {
+        xhr.setRequestHeader('x-immich-hls-init-segment', String(Math.max(0, Math.floor(targetPosition / 2))));
+      }
     },
   };
 
@@ -399,10 +449,12 @@
       if (typeof selectedQualityMode === 'number' && selectedQualityMode < api.levels.length) {
         api.currentLevel = selectedQualityMode;
       } else {
-        api.currentLevel = -1;
+        const initialLevel = pickInitialHlsLevel(api.levels);
+        api.startLevel = initialLevel;
+        api.nextLoadLevel = initialLevel;
       }
 
-      api.startLoad(resumeTime);
+      api.startLoad(resumeTime ?? 0);
     });
 
     api.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
@@ -515,12 +567,16 @@
       rebuildCount = 0;
       releaseSession();
       if (isHlsElement(el)) {
+        lastLoadedDirectSrc = '';
         const resumeTime = pendingResume?.time;
         el.config = hlsConfig;
         el.src = assetFileUrl;
         queueMicrotask(() => wireHlsListeners(el, assetId, () => aborted, resumeTime));
-      } else {
+      } else if (lastLoadedDirectSrc !== '' && lastLoadedDirectSrc !== assetFileUrl) {
+        lastLoadedDirectSrc = assetFileUrl;
         el.load();
+      } else {
+        lastLoadedDirectSrc = assetFileUrl;
       }
     }
     return () => {
@@ -588,6 +644,13 @@
           isPaused = true;
         });
       }
+    }
+  };
+
+  const handleLoadedData = (video: HTMLVideoElement) => {
+    isLoading = false;
+    if ($autoPlayVideo && video.paused && !pendingResume) {
+      void handleCanPlay(video);
     }
   };
 
@@ -1153,6 +1216,7 @@
             style:--media-object-fit={fitMode}
             class="size-full {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
             onloadedmetadata={(e: Event) => handleLoadedMetadata(e.currentTarget as HTMLVideoElement)}
+            onloadeddata={(e: Event) => handleLoadedData(e.currentTarget as HTMLVideoElement)}
             oncanplay={(e: Event) => handleCanPlay(e.currentTarget as HTMLVideoElement)}
             onvolumechange={(e: Event) => handleNativeVolumeChange(e.currentTarget as HTMLVideoElement)}
             onplay={() => (isPaused = false)}
@@ -1178,6 +1242,7 @@
           <video
             bind:this={videoPlayer}
             src={assetFileUrl}
+            preload="auto"
             loop={effectiveLoop}
             muted={$videoViewerMuted}
             autoplay={$autoPlayVideo}
@@ -1186,6 +1251,7 @@
             {...useSwipe(onSwipe)}
             class="size-full {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
             onloadedmetadata={(e) => handleLoadedMetadata(e.currentTarget)}
+            onloadeddata={(e) => handleLoadedData(e.currentTarget)}
             oncanplay={(e) => handleCanPlay(e.currentTarget)}
             onvolumechange={(e) => handleNativeVolumeChange(e.currentTarget)}
             onplay={() => (isPaused = false)}

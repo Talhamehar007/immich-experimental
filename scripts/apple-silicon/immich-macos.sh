@@ -264,6 +264,7 @@ cmd_start_server() {
   export REDIS_PORT="${REDIS_PORT}"
   export REDIS_DBINDEX="${REDIS_DBINDEX}"
   export IMMICH_BUILD_DATA="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
+  export IMMICH_REAL_FFMPEG="${IMMICH_REAL_FFMPEG:-$(command -v ffmpeg || echo /opt/homebrew/bin/ffmpeg)}"
   export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
   export PATH="${SHIM_BIN_DIR}:${PATH}"
 
@@ -339,6 +340,7 @@ cmd_start() {
     export REDIS_PORT="${REDIS_PORT}"
     export REDIS_DBINDEX="${REDIS_DBINDEX}"
     export IMMICH_BUILD_DATA="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
+    export IMMICH_REAL_FFMPEG="${IMMICH_REAL_FFMPEG:-$(command -v ffmpeg || echo /opt/homebrew/bin/ffmpeg)}"
     export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
     export PATH="${SHIM_BIN_DIR}:${PATH}"
     local server_pid

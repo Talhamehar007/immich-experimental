@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+if [ -n "${IMMICH_REAL_FFMPEG:-}" ] && [ -x "${IMMICH_REAL_FFMPEG}" ]; then
+  case " $* " in
+    *" -version "*|*" image2pipe "*|*"h264_videotoolbox"*|*"hevc_videotoolbox"*)
+      exec "${IMMICH_REAL_FFMPEG}" "$@"
+      ;;
+  esac
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 exec "${SCRIPT_DIR}/../ffmpeg-videotoolbox.sh" "$@"

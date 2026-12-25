@@ -13,6 +13,8 @@ pub mod image;
 #[cfg(feature = "server")]
 pub mod io;
 #[cfg(feature = "server")]
+pub mod mp4;
+#[cfg(feature = "server")]
 pub mod raw;
 #[cfg(feature = "rotate")]
 pub use codecs::rotate;
