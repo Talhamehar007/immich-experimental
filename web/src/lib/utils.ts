@@ -56,7 +56,7 @@ class ApiError extends Error {
   constructor(
     public override message: string,
     public statusCode: number,
-    public details: string,
+    public details: unknown,
   ) {
     super(message);
   }
@@ -97,9 +97,16 @@ export const uploadRequest = async <T>(options: UploadRequestOptions): Promise<{
       if (xhr.readyState === 4 && xhr.status >= 200 && xhr.status < 300) {
         resolve({ data: xhr.response as T, status: xhr.status });
       } else {
-        const message =
-          (typeof xhr.response === 'object' && xhr.response?.message) || xhr.statusText || 'Upload failed';
-        reject(new ApiError(message, xhr.status, xhr.response));
+        const rawMessage =
+          typeof xhr.response === 'object' && xhr.response !== null && 'message' in xhr.response
+            ? (xhr.response as { message?: unknown }).message
+            : undefined;
+        const normalizedMessage = Array.isArray(rawMessage)
+          ? rawMessage.filter((item): item is string => typeof item === 'string').join(', ')
+          : typeof rawMessage === 'string'
+            ? rawMessage
+            : '';
+        reject(new ApiError(normalizedMessage || xhr.statusText || '', xhr.status, xhr.response));
       }
     });
 
