@@ -489,7 +489,27 @@ export class DatabaseRepository {
   }
 
   private async releaseLock(lock: DatabaseLock, connection: Kysely<DB>): Promise<void> {
-    await sql`SELECT pg_advisory_unlock(${lock})`.execute(connection);
+    try {
+      await sql`SELECT pg_advisory_unlock(${lock})`.execute(connection);
+    } catch (error: any) {
+      const code = error?.code ?? error?.errno;
+      if (
+        code === 'CONNECTION_CLOSED' ||
+        code === 'CONNECTION_ENDED' ||
+        code === 'CONNECTION_DESTROYED' ||
+        code === 'ECONNRESET' ||
+        code === 'EPIPE' ||
+        code === '57P01' ||
+        code === '57P02' ||
+        code === '57P03'
+      ) {
+        this.logger.warn(
+          `Database connection closed before unlocking ${DatabaseLock[lock]}; PostgreSQL released the session lock automatically.`,
+        );
+        return;
+      }
+      throw error;
+    }
   }
 
   private createMigrator(): Migrator {

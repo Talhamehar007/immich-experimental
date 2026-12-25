@@ -245,6 +245,9 @@ cmd_start_ml() {
   export TMPDIR="${IMMICH_TMP_DIR}"
   export TEMP="${IMMICH_TMP_DIR}"
   export TMP="${IMMICH_TMP_DIR}"
+  export XDG_CACHE_HOME="${MACHINE_LEARNING_CACHE_FOLDER}/xdg"
+  export MTL_SHADER_CACHE_DIR="${MACHINE_LEARNING_CACHE_FOLDER}/mtl"
+  mkdir -p "${XDG_CACHE_HOME}" "${MTL_SHADER_CACHE_DIR}"
 
   cd "${REPO_ROOT}/machine-learning"
   exec uv run python -m immich_ml
@@ -282,6 +285,9 @@ cmd_start_server() {
   export TMPDIR="${IMMICH_TMP_DIR}"
   export TEMP="${IMMICH_TMP_DIR}"
   export TMP="${IMMICH_TMP_DIR}"
+  export XDG_CACHE_HOME="${MACHINE_LEARNING_CACHE_FOLDER}/xdg"
+  export MTL_SHADER_CACHE_DIR="${MACHINE_LEARNING_CACHE_FOLDER}/mtl"
+  mkdir -p "${XDG_CACHE_HOME}" "${MTL_SHADER_CACHE_DIR}"
   export PATH="${SHIM_BIN_DIR}:${PATH}"
 
   if [ ! -f "${REPO_ROOT}/server/dist/main.js" ]; then
@@ -321,6 +327,9 @@ cmd_start() {
     export TMPDIR="${IMMICH_TMP_DIR}"
     export TEMP="${IMMICH_TMP_DIR}"
     export TMP="${IMMICH_TMP_DIR}"
+    export XDG_CACHE_HOME="${MACHINE_LEARNING_CACHE_FOLDER}/xdg"
+    export MTL_SHADER_CACHE_DIR="${MACHINE_LEARNING_CACHE_FOLDER}/mtl"
+    mkdir -p "${XDG_CACHE_HOME}" "${MTL_SHADER_CACHE_DIR}"
     local ml_pid
     ml_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/ml.log" "${REPO_ROOT}/machine-learning" uv run --project "${REPO_ROOT}/machine-learning" python -m immich_ml)"
     echo "$ml_pid" > "${PID_DIR}/ml.pid"
@@ -365,6 +374,9 @@ cmd_start() {
     export TMPDIR="${IMMICH_TMP_DIR}"
     export TEMP="${IMMICH_TMP_DIR}"
     export TMP="${IMMICH_TMP_DIR}"
+    export XDG_CACHE_HOME="${MACHINE_LEARNING_CACHE_FOLDER}/xdg"
+    export MTL_SHADER_CACHE_DIR="${MACHINE_LEARNING_CACHE_FOLDER}/mtl"
+    mkdir -p "${XDG_CACHE_HOME}" "${MTL_SHADER_CACHE_DIR}"
     export PATH="${SHIM_BIN_DIR}:${PATH}"
     local server_pid
     server_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/server.log" "${REPO_ROOT}/server" node "${REPO_ROOT}/server/dist/main.js")"
