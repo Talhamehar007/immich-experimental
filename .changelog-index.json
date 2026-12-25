@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T18:56:39Z",
+  "generated_at": "2026-12-25T23:37:52Z",
   "totals": {
-    "entries": 29,
-    "commits": 68
+    "entries": 30,
+    "commits": 69
   },
   "entries": [
     {
@@ -422,6 +422,19 @@
         "932d39470"
       ],
       "files": "12 files changed, 403 insertions(+), 156 deletions(-)"
+    },
+    {
+      "number": 30,
+      "title": "Stream Large-Directory Uploads in Bounded Batches to Prevent Tab Crashes (Lumina v0.2.2)",
+      "timestamp": "2026-12-25T23:37:52Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "d674f5e21"
+      ],
+      "files": "11 files changed, 440 insertions(+), 101 deletions(-)"
     }
   ]
 }

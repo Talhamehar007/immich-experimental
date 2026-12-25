@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 29
-- **Total Git Commits Created Across All Entries:** 68
+- **Total Separate Work Sessions Logged:** 30
+- **Total Git Commits Created Across All Entries:** 69
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #30 | 2026-12-25T23:37:52Z | Stream Large-Directory Uploads in Bounded Batches to Prevent Tab Crashes (Lumina v0.2.2) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`d674f5e21`) | [Jump to Entry #30](#entry-30) |
 | Entry #29 | 2026-12-25T18:56:39Z | Fix Drag-and-Drop Lag, Stuck Overlay, and Chromium Error Code 5 WASM OOM Crash (Lumina v0.2.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`932d39470`) | [Jump to Entry #29](#entry-29) |
 | Entry #28 | 2026-12-25T18:49:29Z | Release Lumina v0.2.0 (Version Bump & Git Tag) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`d18dcaf68`) | [Jump to Entry #28](#entry-28) |
 | Entry #27 | 2026-12-25T18:46:40Z | Web Performance & Upload Reliability: Fix Search Freeze, Thumbnail Lag & Upload UI Flicker | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`c752ad361`) | [Jump to Entry #27](#entry-27) |
@@ -1554,6 +1555,88 @@ Bumped Lumina to **`v0.2.1`** across `web/src/lib/constants.ts`, `README.md`, an
   - `pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings** (`--fail-on-warnings`).
   - `pnpm --filter immich-web exec vitest run src/lib/workers/hash-file.spec.ts src/lib/utils/drag-drop-files.spec.ts src/lib/utils/file-uploader.spec.ts src/service-worker/request.spec.ts` — **4 test files / 25 tests passed** (`drag-drop-files.spec.ts`: 3, `request.spec.ts`: 5, `hash-file.spec.ts`: 6, `file-uploader.spec.ts`: 11).
   - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — production client + service worker built cleanly (`9.32s` + `12ms`), isolated stack restarted (`ML` on `127.0.0.1:3004`, `Server` on `127.0.0.1:3283`, `{"res":"pong"}`), and `v0.2.1` verified in compiled bundle.
+- **Breaking Changes / Side Effects:** None. Production Immich containers and data untouched.
+
+---
+
+<a id="entry-30"></a>
+## [Entry #30] 2026-12-25T23:37:52Z — Stream Large-Directory Uploads in Bounded Batches to Prevent Tab Crashes (Lumina v0.2.2)
+
+- **Date & Exact Timestamp:** `2026-12-25T23:37:52Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`d674f5e21`)`
+  - Commit `d674f5e21` (`2026-12-25T23:37:52Z`): `fix(web): stream large-directory uploads in bounded batches to prevent crashes (v0.2.2)`
+- **Files Touched Summary:** `11 files changed, 440 insertions(+), 101 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Uploading large directories via drag-and-drop still caused Chromium/Brave tabs to crash and exit even after the `v0.2.1` WASM reuse and drag-overlay fixes. Deep tracing of the directory-drop pipeline revealed five scaling bottlenecks that multiplied linearly with directory size:
+
+1. **Eager whole-tree `FileSystemEntry` & `File` handle materialization (`drag-drop-files.ts`, `DragAndDropUploadOverlay.svelte`):** Previously, `collectFilesFromEntries` drained every directory reader in full and called `fileSystemFileEntry.file()` on every single file across the entire directory tree — including unsupported sidecars (`.json`, `.xmp`, `.aae`) and macOS metadata (`.DS_Store`, `._*`) — before uploading file #1. On directories with thousands of files, this simultaneously opened thousands of Chromium `File`/Mojo Blob IPC handles and lacked symlink-cycle/depth protection. Replaced eager collection with `streamFileBatchesFromSnapshot`, an async generator using lazy single-chunk `FileSystemDirectoryReader.readEntries()` pagination, `MAX_DIRECTORY_DEPTH = 32`, `visitedDirs` cycle detection, pre-open extension filtering (never calling `entry.file()` on ignored/unsupported files), and 20-file streaming batches so browser memory and Mojo handle counts stay **O(1)** regardless of directory size.
+2. **Unsupported-file toast DOM flood (`file-uploader.ts`, `DragAndDropUploadOverlay.svelte`):** Dropping a folder with hundreds of `.json`/`.xmp`/`.txt` files fired a separate animated `toastManager.warning(...)` DOM node for every single file in a tight synchronous loop. Silently skipping OS metadata files (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`) and collapsing >3 unsupported files into a single summarized warning toast eliminates toast-storm crashes.
+3. **Unbounded upfront queuing & `Promise.all` retention (`file-uploader.ts`, `executor-queue.ts`):** Direct multi-file uploads previously added every `File` closure to `ExecutorQueue` (which used O(N) `Array.prototype.shift()`) and pinned every closure/handle in `Promise.all` until the final file completed. `fileUploadHandler` now processes direct arrays in bounded 25-file chunks, and `ExecutorQueue` uses an O(1) head-pointer queue that clears dequeued slots immediately for GC.
+4. **Unbounded duplicate/error store growth & per-tick array churn (`upload.ts`, `UploadPanel.svelte`):** Re-uploading large directories left thousands of `DUPLICATED` `UploadAsset` rows (each holding a `File` reference) permanently in `uploadAssetsStore`, scanned on every 100 ms progress tick. Added `beginSession()`/`endSession()` refcounting so `UploadPanel` stays smoothly open across streamed batches, replaced `.filter()` allocations in `remainingUploads` and `UploadPanel.visibleUploads` with single-pass loops, and capped retained terminal rows (`50` duplicates, `100` errors) while keeping `$stats` totals exact.
+5. **Hash Worker `postMessage` churn (`hash-file.ts`):** Throttled SHA-1 progress `postMessage` notifications to 250 ms intervals so hashing multi-gigabyte videos no longer floods the main thread with thousands of progress messages.
+
+Bumped Lumina to **`v0.2.2`** across `web/src/lib/constants.ts`, `README.md`, and annotated git tag `v0.2.2`.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/lib/utils/drag-drop-files.ts`** (`+164 / -42`):
+  - **Functions / Classes / Symbols Modified:** `isIgnoredSystemFile`, `isSupportedFileName`, `streamFileBatchesFromSnapshot`, `collectFilesFromEntries`, `resolveSnapshotFiles`, `TraversalWorkItem`, `createDirectoryReaderSafe`.
+  - **Detailed Breakdown of Changes:** Added `MAX_DIRECTORY_DEPTH = 32`, `visitedDirs` `Set<string>` cycle guard, OS metadata filter (`.DS_Store`, `Thumbs.db`, `desktop.ini`, `._*`), and pre-open extension matching. Implemented `streamFileBatchesFromSnapshot` using lazy `FileSystemDirectoryReader` chunking (`{ kind: 'reader' }` work items pushed back until drained) that yields 20-file batches with event-loop yields every 25 entries and invokes `onUnsupported` once with total count and sample filename.
+  - **Reason & Technical Impact:** Keeps open `FileSystemEntry` and Chromium `File`/Mojo Blob handle counts O(1) even for 10,000+ file directories and begins uploading within milliseconds instead of scanning the whole tree upfront.
+- **`web/src/routes/(user)/DragAndDropUploadOverlay.svelte`** (`+34 / -10`):
+  - **Functions / Classes / Symbols Modified:** `handleSnapshot`, `onPaste`, `ondrop`.
+  - **Detailed Breakdown of Changes:** Switched logged-in drag-and-drop and paste uploads to iterate `streamFileBatchesFromSnapshot` in 20-file batches wrapped in `uploadAssetsStore.beginSession()` / `finally { uploadAssetsStore.endSession(); }` with a single summarized unsupported-file warning callback.
+  - **Reason & Technical Impact:** Streams directory drops directly into the upload pipeline in constant memory without closing or flickering `UploadPanel` between batches.
+- **`web/src/lib/utils/file-uploader.ts`** (`+46 / -8`):
+  - **Functions / Classes / Symbols Modified:** `UPLOAD_CHUNK_SIZE`, `MAX_INDIVIDUAL_UNSUPPORTED_TOASTS`, `fileUploadHandler`.
+  - **Detailed Breakdown of Changes:** Ignored system junk files, collapsed >3 unsupported files into one summary warning toast, and chunked accepted direct `File[]` inputs into 25-file batches inside `uploadAssetsStore.beginSession()` / `endSession()`.
+  - **Reason & Technical Impact:** Prevents toast DOM floods and bounds active closures/store entries even for massive multi-file picker or direct file drops.
+- **`web/src/lib/utils/executor-queue.ts`** (`+17 / -4`):
+  - **Functions / Classes / Symbols Modified:** `ExecutorQueue` (`queue`, `head`, `tryRun`).
+  - **Detailed Breakdown of Changes:** Replaced `this.queue.shift()` with an O(1) `head` index that nulls dequeued entries immediately and compacts only when `head >= 64 && head * 2 >= queue.length`.
+  - **Reason & Technical Impact:** Eliminates O(N²) array shifting and releases finished task closures immediately for garbage collection.
+- **`web/src/lib/stores/upload.ts`** (`+72 / -9`):
+  - **Functions / Classes / Symbols Modified:** `MAX_RETAINED_DUPLICATES`, `MAX_RETAINED_ERRORS`, `activeSessions`, `beginSession`, `endSession`, `pruneRetainedTerminalItems`, `isUploading`, `isDismissible`, `remainingUploads`, `updateAssetMap`, `reset`.
+  - **Detailed Breakdown of Changes:** Added session refcounting into `isUploading`, replaced `.some`/`.filter` scans in derived stores with allocation-free loops, and pruned oldest `DUPLICATED` (>50) and `ERROR` (>100) rows on state updates without altering `$stats`.
+  - **Reason & Technical Impact:** Prevents unbounded `File` handle retention and GC thrash when re-uploading large directories with many duplicates.
+- **`web/src/routes/UploadPanel.svelte`** (`+16 / -12`):
+  - **Functions / Classes / Symbols Modified:** `visibleUploads`.
+  - **Detailed Breakdown of Changes:** Replaced double `.filter()` passes with a single bounded loop stopping as soon as 30 prioritized rows are collected.
+  - **Reason & Technical Impact:** Eliminates redundant temporary array allocations on progress updates.
+- **`web/src/lib/workers/hash-file.ts`** (`+10 / -1`):
+  - **Functions / Classes / Symbols Modified:** `PROGRESS_POST_INTERVAL_MS`, worker `message` listener.
+  - **Detailed Breakdown of Changes:** Throttled worker `postMessage({ progress })` notifications to at most once every 250 ms.
+  - **Reason & Technical Impact:** Prevents excessive Worker-to-main-thread IPC chatter during multi-gigabyte video hashing.
+- **`web/src/lib/utils/drag-drop-files.spec.ts`** (`+60 / -10`):
+  - **Functions / Classes / Symbols Modified:** `drag-drop-files` test suite.
+  - **Detailed Breakdown of Changes:** Added multi-chunk lazy streaming test verifying 20-file/custom batching, ignored `.DS_Store`/`._*` files, zero `.file()` invocations on unsupported entries, single `onUnsupported` summary callback, and cyclic `fullPath` loop termination.
+  - **Reason & Technical Impact:** Locks in lazy streaming and cycle-guard behavior in Chromium Vitest.
+- **`web/src/lib/utils/file-uploader.spec.ts`** (`+15 / -0`):
+  - **Functions / Classes / Symbols Modified:** `fileUploader error handling` test suite.
+  - **Detailed Breakdown of Changes:** Added test verifying `uploadAssetsStore` caps retained duplicate rows at 50 while keeping `$stats.duplicates` exact (`60`).
+  - **Reason & Technical Impact:** Guards against regressions in terminal row pruning.
+- **`web/src/lib/constants.ts`** (`+1 / -1`):
+  - **Functions / Classes / Symbols Modified:** `LUMINA_VERSION`.
+  - **Detailed Breakdown of Changes:** Bumped `LUMINA_VERSION` from `'v0.2.1'` to `'v0.2.2'`.
+  - **Reason & Technical Impact:** Reflects `v0.2.2` across the web UI.
+- **`README.md`** (`+5 / -4`):
+  - **Functions / Classes / Symbols Modified:** Version badge, title, Fork & Version Status table, and `v0.2.2` hardening bullet.
+  - **Detailed Breakdown of Changes:** Updated version markers to `v0.2.2` and documented the streaming large-directory upload architecture.
+  - **Reason & Technical Impact:** Keeps repository documentation synced with the `v0.2.2` release tag.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich-web run check:typescript` — **0 errors**.
+  - `pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings** (`--fail-on-warnings`).
+  - `pnpm --filter immich-web exec vitest run src/lib/utils/drag-drop-files.spec.ts src/lib/utils/file-uploader.spec.ts src/lib/workers/hash-file.spec.ts src/service-worker/request.spec.ts` — **4 test files / 28 tests passed** (`drag-drop-files.spec.ts`: 5, `request.spec.ts`: 5, `hash-file.spec.ts`: 6, `file-uploader.spec.ts`: 12).
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`4.38s` + `13ms` service worker), restarted isolated stack (`{"res":"pong"}`), and verified `v0.2.2` in compiled bundle.
 - **Breaking Changes / Side Effects:** None. Production Immich containers and data untouched.
 
 ---
