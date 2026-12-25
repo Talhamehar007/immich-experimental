@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 18
-- **Total Git Commits Created Across All Entries:** 56
+- **Total Separate Work Sessions Logged:** 19
+- **Total Git Commits Created Across All Entries:** 57
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #19 | 2026-12-25T17:46:45Z | Optimize video cold-start playback with Rust virtual faststart, zero-copy VideoToolbox scale_vt, and TTFB-immune HLS ABR | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`f3fe884c1`) | [Jump to Entry #19](#entry-19) |
 | Entry #18 | 2026-12-25T17:31:40Z | Show dynamic 4K/2K/8K/HD quality badge on video player settings gear | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`08e0ad3fd`) | [Jump to Entry #18](#entry-18) |
 | Entry #17 | 2026-12-25T17:28:13Z | Fix fluent-ffmpeg Output stream closed race on 4K video thumbnail generation | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`e059f8e3a`) | [Jump to Entry #17](#entry-17) |
 | Entry #16 | 2026-12-25T17:20:09Z | Fix infinite exec loop in Apple Silicon ffmpeg PATH shim that blocked login | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`4476ffbbb`) | [Jump to Entry #16](#entry-16) |
@@ -958,6 +959,62 @@ Replaced the boolean `isHdOrBetter` with an orientation-aware `qualityBadge` der
   - `pnpm --filter immich-web run check:svelte` — `svelte-check found 0 errors and 0 warnings`.
   - `pnpm --filter immich-web exec vitest run src/lib/components/asset-viewer/video-player/video-player.spec.ts` — 1/1 file, 13/13 tests passed in headless Chromium.
   - `pnpm --filter immich-web run build` && `./scripts/apple-silicon/immich-macos.sh restart` — rebuilt static SPA (`web/build`) and restarted isolated server (`http://127.0.0.1:3283`) so CSP hashes updated cleanly.
+- **Breaking Changes / Side Effects:** None. Production containers untouched.
+
+---
+
+<a id="entry-19"></a>
+## [Entry #19] 2026-12-25T17:46:45Z — Optimize video cold-start playback with Rust virtual faststart, zero-copy VideoToolbox scale_vt, and TTFB-immune HLS ABR
+
+- **Date & Exact Timestamp:** `2026-12-25T17:46:45Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Changed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`f3fe884c1`)`
+  - Commit `f3fe884c1` (`2026-12-25T17:46:45Z`): `perf(video): eliminate cold-start lag via Rust virtual faststart, VideoToolbox scale_vt, and TTFB-immune HLS ABR`
+- **Files Touched Summary:** `11 files changed, 926 insertions(+), 12 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Profiling real 254 MB 4K HEVC DJI clips on the isolated native Apple Silicon server revealed distinct cold-start bottlenecks across both playback modes:
+
+1. **Direct Play (`Original 4K` / `/video/playback`):** Camera MP4s place the `moov` metadata atom at byte `253,711,382` (99.9% / EOF), forcing browsers into 3 sequential HTTP Range round-trips (initial fetch -> abort -> seek to EOF for `moov` -> seek back to `mdat`). In addition, `VideoNativeViewer.svelte` lacked `preload="auto"`, fired a redundant `el.load()` on initial mount that aborted Svelte's first `src` fetch, and waited for `canplay` before clearing the spinner.
+2. **HLS Live Transcoding:** Live logs showed 3–4 back-to-back FFmpeg spawns/SIGKILLs per cold start (4–6 seconds total): `hls.js` started on 480p before `MANIFEST_PARSED` could filter levels, omitted `x-immich-hls-position` / `x-immich-hls-init-segment` headers (preventing cold-start prewarm and triggering `start_number 1` -> SIGKILL -> `start_number 0` thrash), and measured server FFmpeg cold-start TTFB as network slowness (triggering 1080p -> 480p -> 720p downgrade loops). On the server, `VideotoolboxHwDecodeConfig` downloaded 4K frames from GPU to CPU for software `scale`, passed `-realtime 1` (pacing throttle), and forked through the bash FFmpeg wrapper (~115ms startup overhead).
+
+Implemented a 4-layer optimization inspired by `qt-faststart`, Jellyfin, and IINA: a pure-Rust virtual MP4 faststart planner in `@immich/native-core` with zero-copy HTTP Range slicing, zero-copy Apple Silicon VideoToolbox `scale_vt` + `-prio_speed 1 -bf 0` + instant `bin/ffmpeg` pass-through, and a zero-thrash TTFB-immune HLS client + direct-play startup fix.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`native/crates/native_core/src/mp4.rs`, `native/crates/native_core/src/lib.rs`, `native/crates/native_core_node/src/lib.rs`** (`+413 / -0`):
+  - **Functions / Classes / Symbols Modified:** `mp4::build_faststart_plan`, `FaststartPlan`, `Mp4FaststartPlan`, `Mp4FaststartTask`, `mp4_faststart_plan` (N-API async export).
+  - **Detailed Breakdown of Changes:** Implemented zero-unsafe ISO BMFF box header scanning (32-bit and 64-bit extended box sizes, capped `moov <= 16 MiB`, fragmented `moof`/`mvex` rejection) and in-memory `stco`/`co64` chunk-offset shifting (`as_chunks_mut::<4>` / `as_chunks_mut::<8>` with overflow checks). Exported asynchronously via `napi::Task` as `mp4FaststartPlan(path)`.
+  - **Reason & Technical Impact:** Plans virtual `moov`-at-front relocation on a 254 MB 4K MP4 in **1.19ms** with zero disk writes and zero original-file mutation.
+- **`server/src/utils/faststart.ts`, `server/src/utils/faststart.spec.ts`, `server/src/utils/file.ts`, `server/src/controllers/asset-media.controller.ts`** (`+360 / -9`):
+  - **Functions / Classes / Symbols Modified:** `trySendFaststartVideo`, `resolveVirtualSlices`, `parseSingleByteRange`, `clearFaststartCache`, `sendFile`, `AssetMediaController.playAssetVideo`, `AssetMediaController.downloadAsset`.
+  - **Detailed Breakdown of Changes:** Added a bounded LRU plan cache (32 entries / 32 MiB) and RFC 9110 single-range HTTP `200`/`206`/`304`/`416` virtual streamer splicing `[ftyp] + [patched moov buffer] + [mdat/trailing file slices]` with backpressure and abort cleanup. Wired onto `GET :id/video/playback` and onto `GET :id/original` strictly when `Sec-Fetch-Dest: video`.
+  - **Reason & Technical Impact:** Browser `<video>` receives `ftyp` + `moov` at byte 28 + initial keyframes in a single HTTP request (11ms cached), while file downloads, CLI, and mobile apps receive 100% unmodified original bytes.
+- **`server/src/utils/media.ts`, `scripts/apple-silicon/bin/ffmpeg`, `scripts/apple-silicon/immich-macos.sh`** (`+50 / -2`):
+  - **Functions / Classes / Symbols Modified:** `VideotoolboxSwDecodeConfig.getEncoderOptions`, `VideotoolboxHwDecodeConfig.canUseZeroCopyScale`, `getBaseInputOptions`, `getFilterOptions`, `scripts/apple-silicon/bin/ffmpeg`, `immich-macos.sh`.
+  - **Detailed Breakdown of Changes:** Replaced `-realtime 1` with `-prio_speed 1 -bf 0` for `tune.lowLatency`; enabled `-probesize 5000000 -analyzeduration 1000000 -hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld` with `scale_vt` zero-copy GPU scaling for low-latency non-rotated SDR 4:2:0 HLS streams; exported `IMMICH_REAL_FFMPEG` once in `immich-macos.sh` and added an immediate `exec "$IMMICH_REAL_FFMPEG"` fast path in `bin/ffmpeg` for native VideoToolbox / `-version` / `image2pipe` invocations.
+  - **Reason & Technical Impact:** Eliminates GPU->CPU->GPU 4K frame copies, removes 1x pacing throttle and B-frame reorder delay, and saves ~115ms of shell startup overhead per FFmpeg spawn.
+- **`web/src/lib/components/asset-viewer/VideoNativeViewer.svelte`** (`+72 / -1`):
+  - **Functions / Classes / Symbols Modified:** `NoAbandonAbrController`, `pickInitialHlsLevel`, `hlsConfig`, `wireHlsListeners`, `handleLoadedData`, `$effect` media loader, `<video>`/`<hls-video>` markup.
+  - **Detailed Breakdown of Changes:** Enabled `autoStartLoad: false`, `startFragPrefetch: true`, `testBandwidth: false`, `abrEwmaDefaultEstimate: 25_000_000`; sent `x-immich-hls-position` on `playlist.m3u8` and `x-immich-hls-init-segment` on `init.mp4`; tracked post-TTFB transfer throughput in `NoAbandonAbrController` to suppress false transcode-TTFB downgrades; picked viewport-appropriate initial HLS level; removed redundant direct-play initial `el.load()`; added `preload="auto"` and `onloadeddata` instant first-frame reveal.
+  - **Reason & Technical Impact:** Eliminates multi-spawn HLS kill-restart thrashing (1 FFmpeg spawn instead of 3–4) and removes direct-play double-fetch aborts.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `cargo clippy --manifest-path native/Cargo.toml --no-deps -p native_core --features server -- -D warnings` & `-p native_core_node -- -D warnings` — 0 warnings, 0 errors.
+  - `cargo test --manifest-path native/Cargo.toml -p native_core --features server mp4` — 3/3 passed (`shifts_stco_offsets_when_moov_follows_mdat`, `returns_none_when_already_faststart`, `shifts_co64_and_rejects_fragmented_mvex`).
+  - `pnpm --filter @immich/native-core build` — release build succeeded; `mp4FaststartPlan` benchmarked at **1.19ms** on a 254 MB 4K DJI MP4 (`moov` relocated virtually from byte `253,711,382` to byte `28`).
+  - `cd server && ./node_modules/.bin/tsc --noEmit` — 0 errors; vitest (`faststart.spec.ts`, `hls.service.spec.ts`, `transcoding.service.spec.ts`, `media.service.spec.ts`) — 4/4 files, **343/343 passed**.
+  - `pnpm --filter immich-web run check:typescript` & `check:svelte` — 0 errors, 0 warnings; Chromium vitest (`video-player.spec.ts`) — **13/13 passed**.
+  - Live isolated server end-to-end verification (`http://127.0.0.1:3283`):
+    - `GET /api/assets/:id/original` (`Sec-Fetch-Dest: video`, `Range: bytes=0-1023`) → `206` with `atoms=[ftyp@0, moov@28]`; `/video/playback` → `206` in `11.1ms` with `moov@28`; `ffprobe` parsed the live virtual faststart HTTP stream cleanly in `79.0ms`.
+    - `GET /api/assets/:id/original` (no `Sec-Fetch-Dest: video`) → `206` with unmodified `atoms=[ftyp@0, free@28]`.
+    - HLS live transcode cold start → single zero-copy `scale_vt` + `-prio_speed 1 -bf 0` FFmpeg spawn (0 kill-restarts), `init.mp4` (`200`, `1342B`) + `seg_0.m4s` (`200`, `1.40 MB`) delivered in `1252ms`.
 - **Breaking Changes / Side Effects:** None. Production containers untouched.
 
 ---

@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T17:31:40Z",
+  "generated_at": "2026-12-25T17:46:45Z",
   "totals": {
-    "entries": 18,
-    "commits": 56
+    "entries": 19,
+    "commits": 57
   },
   "entries": [
     {
@@ -278,6 +278,19 @@
         "08e0ad3fd"
       ],
       "files": "3 files changed, 120 insertions(+), 13 deletions(-)"
+    },
+    {
+      "number": 19,
+      "title": "Optimize video cold-start playback with Rust virtual faststart, zero-copy VideoToolbox scale_vt, and TTFB-immune HLS ABR",
+      "timestamp": "2026-12-25T17:46:45Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "f3fe884c1"
+      ],
+      "files": "11 files changed, 926 insertions(+), 12 deletions(-)"
     }
   ]
 }
