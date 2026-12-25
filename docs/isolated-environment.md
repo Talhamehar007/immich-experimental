@@ -119,3 +119,11 @@ Executes all 7 automated test stages:
 ./scripts/apple-silicon/immich-macos.sh stop-deps
 ```
 Cleanly tears down `immich_exp_postgres` and `immich_exp_redis` without affecting any other running container on the system.
+
+---
+
+## 5. Fork-Specific Environment Variables
+
+| Variable | Default | Valid Values | Description |
+| :--- | :--- | :--- | :--- |
+| `IMMICH_TRANSCODING_HARDWARE_ACCELERATION` | `disabled` | `nvenc`, `qsv`, `vaapi`, `rkmpp`, `videotoolbox`, `disabled` | Overrides the default FFmpeg hardware acceleration mode in server defaults. Validated on startup; invalid values fail fast. |

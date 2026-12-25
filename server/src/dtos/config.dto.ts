@@ -688,6 +688,22 @@ export function mapPublicConfig(config: SystemConfig): PublicConfigDto {
   return PublicConfigSchema.parse(config);
 }
 
+export const resolveDefaultTranscodeHardwareAcceleration = (
+  raw: string | undefined = process.env.IMMICH_TRANSCODING_HARDWARE_ACCELERATION,
+): TranscodeHardwareAcceleration => {
+  if (!raw || !raw.trim()) {
+    return TranscodeHardwareAcceleration.Disabled;
+  }
+  const normalized = raw.trim().toLowerCase();
+  const validValues = Object.values(TranscodeHardwareAcceleration);
+  if (validValues.includes(normalized as TranscodeHardwareAcceleration)) {
+    return normalized as TranscodeHardwareAcceleration;
+  }
+  throw new Error(
+    `Invalid IMMICH_TRANSCODING_HARDWARE_ACCELERATION value "${raw}". Valid values: ${validValues.join(', ')}`,
+  );
+};
+
 export const defaults = Object.freeze<SystemConfig>({
   backup: {
     database: {
@@ -723,9 +739,7 @@ export const defaults = Object.freeze<SystemConfig>({
     preferredHwDevice: 'auto',
     transcode: TranscodePolicy.Required,
     tonemap: ToneMapping.Hable,
-    accel:
-      (process.env.IMMICH_TRANSCODING_HARDWARE_ACCELERATION as TranscodeHardwareAcceleration) ||
-      TranscodeHardwareAcceleration.Disabled,
+    accel: resolveDefaultTranscodeHardwareAcceleration(),
     accelDecode: true,
     realtime: {
       enabled: false,
