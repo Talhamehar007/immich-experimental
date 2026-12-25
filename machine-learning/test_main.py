@@ -835,11 +835,11 @@ class TestPreparedGraphs:
 
         prepare_module.prepare(spec)
 
-        assert session.call_args.args == ((tmp_path / "coreml" / "model_fp16.onnx").as_posix(),)
+        assert session.call_args.args == ((spec.directory / "model_fp16.onnx").as_posix(),)
         assert (
             session.call_args.kwargs["provider_options"][0]["ModelCacheDirectory"] == spec.directory.as_posix()
         )
-        assert fresh(spec) == tmp_path / "coreml" / "model_fp16.onnx"
+        assert fresh(spec) == spec.directory / "model_fp16.onnx"
 
     def test_rewrites_only_the_exports_the_rewriter_was_written_for(
         self, tmp_path: Path, mocker: MockerFixture
