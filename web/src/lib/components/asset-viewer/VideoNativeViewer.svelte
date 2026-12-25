@@ -65,14 +65,21 @@
       return 0;
     }
     if (typeof value === 'number') {
-      return Number.isFinite(value) ? value : 0;
+      return Number.isFinite(value) && value > 0 ? value / 1000 : 0;
     }
     const parts = value.split(':').map(Number);
     if (parts.length === 3 && parts.every(Number.isFinite)) {
-      return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      return Math.max(0, parts[0] * 3600 + parts[1] * 60 + parts[2]);
     }
     const num = Number(value);
-    return Number.isFinite(num) ? num : 0;
+    return Number.isFinite(num) && num > 0 ? num / 1000 : 0;
+  };
+
+  const getSafeDuration = (video: HTMLVideoElement | undefined): number => {
+    if (video && Number.isFinite(video.duration) && video.duration > 0) {
+      return video.duration;
+    }
+    return parseAssetDuration(asset.duration);
   };
 
   let containerElement: HTMLDivElement | undefined = $state();
@@ -363,7 +370,7 @@
     statsUpdateTimer = setInterval(() => {
       if (videoPlayer) {
         currentTime = videoPlayer.currentTime;
-        duration = videoPlayer.duration || parseAssetDuration(asset.duration);
+        duration = getSafeDuration(videoPlayer);
         buffered = videoPlayer.buffered;
         videoWidth = videoPlayer.videoWidth;
         videoHeight = videoPlayer.videoHeight;
@@ -513,7 +520,8 @@
     if (!videoPlayer) {
       return;
     }
-    const newTime = Math.max(0, Math.min(videoPlayer.duration || duration, videoPlayer.currentTime + seconds));
+    const maxDuration = getSafeDuration(videoPlayer) || duration;
+    const newTime = Math.max(0, Math.min(maxDuration, videoPlayer.currentTime + seconds));
     videoPlayer.currentTime = newTime;
     currentTime = newTime;
 

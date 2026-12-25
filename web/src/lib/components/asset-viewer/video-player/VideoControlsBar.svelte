@@ -105,7 +105,7 @@
   let showRemainingTime = $state(false);
 
   const formatTime = (seconds: number) => {
-    if (Number.isNaN(seconds) || seconds < 0) {
+    if (!Number.isFinite(seconds) || seconds < 0) {
       return '0:00';
     }
     const h = Math.floor(seconds / 3600);
