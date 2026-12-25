@@ -114,9 +114,10 @@
   let clickTimer: ReturnType<typeof setTimeout> | undefined;
   let speedHoldTimer: ReturnType<typeof setTimeout> | undefined;
 
-  // Stream & Quality management
-  let isLiveTranscoding = $state(publicConfig.ffmpeg.realtime.enabled);
-  let selectedQualityMode = $state<string | number>('auto');
+  let isLiveTranscoding = $state(!playOriginalVideo && publicConfig.ffmpeg.realtime.enabled);
+  let selectedQualityMode = $state<string | number>(
+    playOriginalVideo ? 'original' : publicConfig.ffmpeg.realtime.enabled ? 'auto' : 'transcoded',
+  );
   let availableQualities: QualityOption[] = $state([]);
   let currentResolutionLabel = $state('');
   let videoWidth = $state(0);
@@ -136,17 +137,29 @@
   let containerWidth = $state(0);
   let containerHeight = $state(0);
 
+  let previousPlayOriginalVideo = playOriginalVideo;
+  $effect(() => {
+    if (playOriginalVideo !== previousPlayOriginalVideo) {
+      previousPlayOriginalVideo = playOriginalVideo;
+      if (playOriginalVideo) {
+        selectedQualityMode = 'original';
+        isLiveTranscoding = false;
+      } else {
+        isLiveTranscoding = publicConfig.ffmpeg.realtime.enabled;
+        selectedQualityMode = isLiveTranscoding ? 'auto' : 'transcoded';
+      }
+    }
+  });
+
   let useHls = $derived(
     isLiveTranscoding &&
       publicConfig.ffmpeg.realtime.enabled &&
-      !playOriginalVideo &&
       selectedQualityMode !== 'original' &&
       selectedQualityMode !== 'transcoded',
   );
 
-  // Derived URL based on active quality mode and live transcoding
   let assetFileUrl = $derived.by(() => {
-    if (selectedQualityMode === 'original' || playOriginalVideo) {
+    if (selectedQualityMode === 'original') {
       return getAssetMediaUrl({ id: assetId, size: 'original', cacheKey });
     }
     if (selectedQualityMode === 'transcoded') {
