@@ -9,6 +9,7 @@
   import { lang, locale } from '#lib/stores/preferences.store.ts';
   import { sidebarStore } from '#lib/stores/sidebar.svelte.ts';
   import { closeWebsocketConnection, openWebsocketConnection, websocketStore } from '#lib/stores/websocket.ts';
+  import { attemptChunkReload, clearChunkReloadState } from '#lib/utils/chunk-reload.ts';
   import { maintenanceShouldRedirect } from '#lib/utils/maintenance.ts';
   import { getUiTranslations } from '#lib/utils/ui-translations.ts';
   import { getServerConfig } from '@immich/sdk';
@@ -147,18 +148,14 @@
     element?.remove();
 
     const handlePreloadError = (event: Event) => {
-      console.warn('Dynamic chunk import failed (new build detected), reloading...');
       event.preventDefault();
-      const lastReload = Number(sessionStorage.getItem('immich_chunk_reload_time') || 0);
-      const now = Date.now();
-      if (now - lastReload > 5000) {
-        sessionStorage.setItem('immich_chunk_reload_time', String(now));
-        window.location.reload();
-      }
+      attemptChunkReload(event);
     };
 
+    const resetTimer = setTimeout(clearChunkReloadState, 15_000);
     window.addEventListener('vite:preloadError', handlePreloadError);
     return () => {
+      clearTimeout(resetTimer);
       window.removeEventListener('vite:preloadError', handlePreloadError);
     };
   });

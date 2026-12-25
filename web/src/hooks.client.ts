@@ -1,3 +1,4 @@
+import { attemptChunkReload, isChunkLoadError } from '#lib/utils/chunk-reload.ts';
 import { isHttpError, type ApiHttpError } from '@immich/sdk';
 import type { ClientCaughtError, HandleClientError } from '@sveltejs/kit/hooks';
 
@@ -34,28 +35,12 @@ const parseError = ({ kind, error }: ClientCaughtError) => {
   };
 };
 
-const isChunkLoadError = (caught: ClientCaughtError): boolean => {
-  const error = caught.error as { message?: string } | undefined;
-  const message = error?.message ?? '';
-  return (
-    message.includes('Failed to fetch dynamically imported module') ||
-    message.includes('Importing a module script failed') ||
-    message.includes('error loading dynamically imported module')
-  );
-};
-
 export const handleError: HandleClientError = (caught) => {
-  if (isChunkLoadError(caught) && typeof window !== 'undefined') {
-    const lastReload = Number(sessionStorage.getItem('immich_chunk_reload_time') || 0);
-    const now = Date.now();
-    if (now - lastReload > 5000) {
-      sessionStorage.setItem('immich_chunk_reload_time', String(now));
-      window.location.reload();
-      return {
-        message: 'Updating application...',
-        code: 0,
-      };
-    }
+  if (isChunkLoadError(caught.error) && attemptChunkReload(caught.error)) {
+    return {
+      message: 'Updating application...',
+      code: 0,
+    };
   }
 
   const result = parseError(caught);
