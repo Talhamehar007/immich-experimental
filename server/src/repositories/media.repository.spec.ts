@@ -326,4 +326,35 @@ describe(MediaRepository.name, () => {
       expect(statSync(file).blksize).toBeGreaterThan(0);
     });
   });
+
+  describe('getVideoFrame', () => {
+    it('should keep output stream open until transcode ends and destroy it afterwards', async () => {
+      let closedBeforeEnd = false;
+      let capturedOutput: { destroyed: boolean } | undefined;
+
+      vi.spyOn(sut, 'transcode').mockImplementation(async (_input, output) => {
+        if (typeof output === 'string') {
+          throw new Error('Expected Writable output');
+        }
+        capturedOutput = output;
+        output.on('close', () => {
+          closedBeforeEnd = true;
+        });
+        output.write(Buffer.from('frame-bytes'));
+        output.end();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+
+      const frame = await sut.getVideoFrame('/path/to/video.mp4', {
+        inputOptions: [],
+        outputOptions: [],
+        twoPass: false,
+        progress: { frameCount: 0, percentInterval: 5 },
+      });
+
+      expect(frame.toString()).toBe('frame-bytes');
+      expect(closedBeforeEnd).toBe(false);
+      expect(capturedOutput?.destroyed).toBe(true);
+    });
+  });
 });

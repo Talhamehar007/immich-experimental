@@ -90,6 +90,8 @@ USE_HW_ENCODER=false
 HAS_HWACCEL=false
 HAS_INPUT=false
 IS_LAVFI=false
+IS_SINGLE_FRAME=false
+IS_IMAGE_PIPE=false
 HAS_ALLOW_SW=false
 HAS_TAG_V=false
 
@@ -113,6 +115,15 @@ while [ $idx -lt ${#ARGS[@]} ]; do
     -f)
       if [ "$seen_input" = "false" ] && [ "$next" = "lavfi" ]; then
         IS_LAVFI=true
+      elif [ "$seen_input" = "true" ] && [ "$next" = "image2pipe" ]; then
+        IS_IMAGE_PIPE=true
+      fi
+      idx=$((idx + 2))
+      continue
+      ;;
+    -frames:v|-vframes)
+      if [ "$seen_input" = "true" ] && [ "$next" = "1" ]; then
+        IS_SINGLE_FRAME=true
       fi
       idx=$((idx + 2))
       continue
@@ -146,7 +157,7 @@ while [ $idx -lt ${#ARGS[@]} ]; do
   idx=$((idx + 1))
 done
 
-if [ "$HW_DECODE" = "true" ] && [ "$HAS_HWACCEL" = "false" ] && [ "$HAS_INPUT" = "true" ] && [ "$IS_LAVFI" = "false" ]; then
+if [ "$HW_DECODE" = "true" ] && [ "$HAS_HWACCEL" = "false" ] && [ "$HAS_INPUT" = "true" ] && [ "$IS_LAVFI" = "false" ] && [ "$IS_SINGLE_FRAME" = "false" ] && [ "$IS_IMAGE_PIPE" = "false" ]; then
   NEW_ARGS+=("-hwaccel" "videotoolbox")
 fi
 
