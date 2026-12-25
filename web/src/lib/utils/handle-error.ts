@@ -1,52 +1,66 @@
 import { isHttpError } from '@immich/sdk';
 import { toastManager } from '@immich/ui';
 
-export function getServerErrorMessage(error: unknown) {
-  if (error && typeof error === 'object' && 'statusCode' in error) {
-    const apiError = error as { statusCode?: number; response?: any; message?: string };
-    if (apiError.response?.message) {
-      return apiError.response.message;
+type ValidationErrorItem = { path: string[]; message: string };
+
+function formatErrorPayload(raw: unknown): string | undefined {
+  let data = raw;
+  if (typeof data === 'string') {
+    const trimmed = data.trim();
+    if (!trimmed) {
+      return;
     }
-    if (typeof apiError.response === 'string') {
-      try {
-        const parsed = JSON.parse(apiError.response);
-        return parsed.message || apiError.response;
-      } catch {
-        return apiError.response;
-      }
+    try {
+      data = JSON.parse(trimmed);
+    } catch {
+      return trimmed;
     }
-    if (apiError.message) {
+  }
+
+  if (!data || typeof data !== 'object') {
+    return;
+  }
+
+  const record = data as { message?: unknown; errors?: unknown };
+  const message = Array.isArray(record.message)
+    ? record.message.filter((item): item is string => typeof item === 'string').join(', ')
+    : typeof record.message === 'string'
+      ? record.message
+      : '';
+
+  if (Array.isArray(record.errors) && record.errors.length > 0) {
+    const details = (record.errors as ValidationErrorItem[])
+      .map(({ path, message: errMessage }) => {
+        const field = (path ?? [])
+          .map((segment, i) => (/^\d+$/.test(segment) ? `[${segment}]` : i === 0 ? segment : `.${segment}`))
+          .join('');
+        return field ? `${field}: ${errMessage}` : errMessage;
+      })
+      .join(', ');
+    return message ? `${message}: ${details}` : details;
+  }
+
+  return message || undefined;
+}
+
+export function getServerErrorMessage(error: unknown): string | undefined {
+  if (error && typeof error === 'object' && 'statusCode' in error && 'details' in error) {
+    const apiError = error as { statusCode?: number; details?: unknown; message?: unknown };
+    const fromDetails = formatErrorPayload(apiError.details);
+    if (fromDetails) {
+      return fromDetails;
+    }
+    if (typeof apiError.message === 'string' && apiError.message.trim()) {
       return apiError.message;
     }
+    return;
   }
 
   if (!isHttpError(error)) {
     return;
   }
 
-  // errors for endpoints without return types aren't parsed as json
-  let data = error.data;
-  if (typeof data === 'string') {
-    try {
-      data = JSON.parse(data);
-    } catch {
-      // Not a JSON string
-    }
-  }
-
-  if (Array.isArray(data?.errors) && data.errors.length > 0) {
-    const details = data.errors
-      .map(({ path, message }) => {
-        const field = path
-          .map((segment, i) => (/^\d+$/.test(segment) ? `[${segment}]` : i === 0 ? segment : `.${segment}`))
-          .join('');
-        return field ? `${field}: ${message}` : message;
-      })
-      .join(', ');
-    return `${data.message}: ${details}`;
-  }
-
-  return data?.message || error.message;
+  return formatErrorPayload(error.data) || (typeof error.message === 'string' && error.message ? error.message : undefined);
 }
 
 function standardizeError(error: unknown) {
