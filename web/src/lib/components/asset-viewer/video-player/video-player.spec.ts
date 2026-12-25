@@ -202,7 +202,7 @@ describe('YouTube Video Player Components', () => {
       await tick();
       expect(onTogglePlay).toHaveBeenCalledTimes(1);
 
-      (container.querySelector('[aria-label="Fullscreen (f)"]') as HTMLElement).click();
+      (container.querySelector('[aria-label="Fullscreen (Shift+F)"]') as HTMLElement).click();
       await tick();
       expect(onToggleFullscreen).toHaveBeenCalledTimes(1);
     });

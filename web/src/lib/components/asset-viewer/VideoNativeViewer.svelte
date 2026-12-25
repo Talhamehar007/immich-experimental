@@ -39,6 +39,8 @@
     cacheKey: string | null;
     playOriginalVideo: boolean;
     extendedControls?: boolean;
+    hasPreviousAsset?: boolean;
+    hasNextAsset?: boolean;
     onPreviousAsset?: () => void;
     onNextAsset?: () => void;
     onVideoEnded?: () => void;
@@ -53,12 +55,17 @@
     cacheKey,
     playOriginalVideo,
     extendedControls = false,
-    onPreviousAsset = () => {},
-    onNextAsset = () => {},
+    hasPreviousAsset,
+    hasNextAsset,
+    onPreviousAsset,
+    onNextAsset,
     onVideoEnded = () => {},
     onVideoStarted = () => {},
     onClose = () => {},
   }: Props = $props();
+
+  const canGoPrevious = $derived(hasPreviousAsset ?? Boolean(onPreviousAsset));
+  const canGoNext = $derived(hasNextAsset ?? Boolean(onNextAsset));
 
   const parseAssetDuration = (value: string | number | null | undefined): number => {
     if (!value) {
@@ -431,12 +438,14 @@
 
   onMount(() => {
     showVideo = true;
+    isFullscreen = Boolean(containerElement && document.fullscreenElement === containerElement);
     updateQualitiesList();
 
-    // Stats periodic refresher
     statsUpdateTimer = setInterval(() => {
       if (videoPlayer) {
-        currentTime = videoPlayer.currentTime;
+        if (!isScrubbing) {
+          currentTime = videoPlayer.currentTime;
+        }
         duration = getSafeDuration(videoPlayer);
         buffered = videoPlayer.buffered;
         videoWidth = videoPlayer.videoWidth;
@@ -520,7 +529,7 @@
   };
 
   const onFullscreenChange = () => {
-    isFullscreen = Boolean(document.fullscreenElement);
+    isFullscreen = Boolean(containerElement && document.fullscreenElement === containerElement);
   };
 
   $effect(() => {
@@ -825,7 +834,7 @@
       return;
     }
     try {
-      if (document.fullscreenElement) {
+      if (document.fullscreenElement === containerElement) {
         await document.exitFullscreen();
         isFullscreen = false;
       } else {
@@ -953,15 +962,15 @@
     }
     onVideoEnded();
     if (isAutoplayNext) {
-      onNextAsset();
+      onNextAsset?.();
     }
   };
 
   const onSwipe = (event: SwipeCustomEvent) => {
     if (event.detail.direction === 'left') {
-      onNextAsset();
+      onNextAsset?.();
     } else if (event.detail.direction === 'right') {
-      onPreviousAsset();
+      onPreviousAsset?.();
     }
   };
 
@@ -972,6 +981,10 @@
       const end = buf.end(buf.length - 1);
       bufferHealthStr = `${Math.max(0, end - currentTime).toFixed(1)}s`;
     }
+    const activeHlsCodec = isHlsElement(videoPlayer)
+      ? (videoPlayer.api?.levels?.[videoPlayer.api.currentLevel]?.videoCodec ??
+        videoPlayer.api?.levels?.[0]?.videoCodec)
+      : undefined;
     return {
       assetId: asset.id.slice(0, 13) + '...',
       viewport: `${containerWidth}x${containerHeight}`,
@@ -979,10 +992,7 @@
       optimalResolution: asset.width && asset.height ? `${asset.width}x${asset.height}` : 'Auto',
       droppedFrames: totalFramesCount > 0 ? `${droppedFramesCount} / ${totalFramesCount}` : '0',
       streamType: useHls ? 'HLS Live Transcode' : 'Direct MP4 Stream',
-      codecs:
-        isHlsElement(videoPlayer) && videoPlayer.api?.levels?.[0]?.videoCodec
-          ? videoPlayer.api.levels[0].videoCodec
-          : 'mp4 / avc1',
+      codecs: activeHlsCodec ?? 'mp4 / avc1',
       currentTime: `${currentTime.toFixed(1)}s`,
       duration: `${duration.toFixed(1)}s`,
       bufferHealth: bufferHealthStr,
@@ -1225,11 +1235,11 @@
             {isLiveTranscoding}
             canLiveTranscode={publicConfig.ffmpeg.realtime.enabled}
             {showStatsForNerds}
-            hasPreviousAsset={Boolean(onPreviousAsset)}
-            hasNextAsset={Boolean(onNextAsset)}
+            hasPreviousAsset={canGoPrevious}
+            hasNextAsset={canGoNext}
             onTogglePlay={togglePlay}
-            {onPreviousAsset}
-            {onNextAsset}
+            onPreviousAsset={() => onPreviousAsset?.()}
+            onNextAsset={() => onNextAsset?.()}
             onSeek={handleSeek}
             onScrubStateChange={(scrubbing) => {
               isScrubbing = scrubbing;

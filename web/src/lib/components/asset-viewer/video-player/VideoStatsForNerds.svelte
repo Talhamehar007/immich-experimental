@@ -12,7 +12,7 @@
 </script>
 
 <div
-  class="absolute top-4 left-4 z-40 max-w-sm rounded-lg border border-white/15 bg-black/80 p-3 font-mono text-[11px] leading-tight text-white/90 shadow-2xl backdrop-blur-md select-text"
+  class="absolute top-20 left-4 z-40 max-w-sm rounded-lg border border-white/15 bg-black/80 p-3 font-mono text-[11px] leading-tight text-white/90 shadow-2xl backdrop-blur-md select-text"
 >
   <div class="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
     <div class="flex items-center gap-1.5 font-bold tracking-wide text-white uppercase">

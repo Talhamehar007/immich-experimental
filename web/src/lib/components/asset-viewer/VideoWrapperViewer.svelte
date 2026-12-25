@@ -12,6 +12,8 @@
     loopVideo: boolean;
     playOriginalVideo: boolean;
     extendedControls?: boolean;
+    hasPreviousAsset?: boolean;
+    hasNextAsset?: boolean;
     onClose?: () => void;
     onPreviousAsset?: () => void;
     onNextAsset?: () => void;
@@ -27,6 +29,8 @@
     loopVideo,
     playOriginalVideo,
     extendedControls = false,
+    hasPreviousAsset,
+    hasNextAsset,
     onPreviousAsset,
     onClose,
     onNextAsset,
@@ -47,6 +51,8 @@
     assetId={effectiveAssetId}
     {playOriginalVideo}
     {extendedControls}
+    {hasPreviousAsset}
+    {hasNextAsset}
     {onPreviousAsset}
     {onNextAsset}
     {onVideoEnded}

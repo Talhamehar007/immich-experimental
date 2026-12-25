@@ -150,6 +150,8 @@
         {#if canLiveTranscode}
           <button
             type="button"
+            role="switch"
+            aria-checked={isLiveTranscoding}
             class="flex w-full items-center justify-between px-3.5 py-2.5 text-left transition-colors hover:bg-white/10 active:bg-white/15"
             onclick={onToggleLiveTranscoding}
           >
@@ -178,6 +180,8 @@
         <!-- Loop toggle row -->
         <button
           type="button"
+          role="switch"
+          aria-checked={isLooping}
           class="flex w-full items-center justify-between px-3.5 py-2.5 text-left transition-colors hover:bg-white/10 active:bg-white/15"
           onclick={onToggleLoop}
         >
@@ -204,6 +208,8 @@
         <!-- Stats for nerds row -->
         <button
           type="button"
+          role="switch"
+          aria-checked={showStatsForNerds}
           class="flex w-full items-center justify-between px-3.5 py-2.5 text-left transition-colors hover:bg-white/10 active:bg-white/15"
           onclick={onToggleStatsForNerds}
         >
@@ -282,6 +288,7 @@
           <div class="flex items-center gap-1.5">
             <button
               type="button"
+              aria-label="Decrease playback speed"
               class="flex size-6 items-center justify-center rounded-sm bg-white/10 text-xs font-bold hover:bg-white/20 active:scale-95"
               onclick={() => handleCustomSpeedDelta(-0.05)}
             >
@@ -292,6 +299,7 @@
             </span>
             <button
               type="button"
+              aria-label="Increase playback speed"
               class="flex size-6 items-center justify-center rounded-sm bg-white/10 text-xs font-bold hover:bg-white/20 active:scale-95"
               onclick={() => handleCustomSpeedDelta(0.05)}
             >
