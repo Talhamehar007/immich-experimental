@@ -224,8 +224,21 @@ def test_videotoolbox_transcoding() -> None:
 def test_ffmpeg_wrapper_script() -> None:
     print_step("VideoToolbox FFmpeg Wrapper Script")
     wrapper = REPO_ROOT / "scripts" / "apple-silicon" / "ffmpeg-videotoolbox.sh"
+    shim_bin = REPO_ROOT / "scripts" / "apple-silicon" / "bin"
     if not wrapper.is_file() or not os.access(wrapper, os.X_OK):
         print_fail(f"Wrapper script {wrapper} not found or not executable")
+
+    shim_env = os.environ.copy()
+    shim_env["PATH"] = f"{shim_bin}:{shim_env.get('PATH', '')}"
+    shim_version = subprocess.check_output(
+        ["ffmpeg", "-version"],
+        env=shim_env,
+        text=True,
+        timeout=5,
+    )
+    if "ffmpeg version" not in shim_version:
+        print_fail(f"Unexpected output from PATH shim ffmpeg -version: {shim_version[:200]}")
+    print_pass("PATH shim scripts/apple-silicon/bin/ffmpeg resolves real ffmpeg without recursing")
 
     with tempfile.TemporaryDirectory() as tmpdir:
         input_video = os.path.join(tmpdir, "wrapper_in.mp4")
