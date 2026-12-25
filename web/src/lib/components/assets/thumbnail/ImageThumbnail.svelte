@@ -51,6 +51,7 @@
   let errored = $state(false);
   let retryCount = $state(0);
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let previousUrl: string | undefined;
 
   const clearRetryTimer = () => {
     if (retryTimer !== undefined) {
@@ -60,11 +61,13 @@
   };
 
   $effect.pre(() => {
-    void url;
-    clearRetryTimer();
-    loaded = false;
-    errored = false;
-    retryCount = 0;
+    if (previousUrl !== undefined && url !== previousUrl) {
+      clearRetryTimer();
+      loaded = false;
+      errored = false;
+      retryCount = 0;
+    }
+    previousUrl = url;
   });
 
   onDestroy(() => {

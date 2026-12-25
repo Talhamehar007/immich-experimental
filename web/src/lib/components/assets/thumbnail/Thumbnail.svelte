@@ -78,13 +78,16 @@
   let loaded = $state(false);
   let thumbError = $state(false);
   let skipFade = $state(false);
+  let previousAssetKey: string | undefined;
 
   $effect.pre(() => {
-    void asset.id;
-    void asset.thumbhash;
-    loaded = false;
-    thumbError = false;
-    skipFade = false;
+    const assetKey = `${asset.id}:${asset.thumbhash ?? ''}`;
+    if (previousAssetKey !== undefined && assetKey !== previousAssetKey) {
+      loaded = false;
+      thumbError = false;
+      skipFade = false;
+    }
+    previousAssetKey = assetKey;
   });
 
   let width = $derived(thumbnailSize || thumbnailWidth || 235);
