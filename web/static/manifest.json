@@ -1,6 +1,6 @@
 {
-  "background_color": "#ffffff",
-  "description": "Self-hosted photo and video backup solution directly from your mobile phone.",
+  "background_color": "#090d16",
+  "description": "Lumina — fast, self-hosted photo and video vault.",
   "dir": "auto",
   "display": "standalone",
   "icons": [
@@ -18,8 +18,8 @@
     }
   ],
   "lang": "en",
-  "name": "Immich",
-  "short_name": "Immich",
+  "name": "Lumina",
+  "short_name": "Lumina",
   "shortcuts": [
     {
       "name": "Photos",

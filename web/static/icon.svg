@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 88 591 591"><path fill="#fa2921" d="M375.5 267.6c38.6 34.2 69.8 70.9 89.8 105.4 34.4-61.5 57.4-134.7 57.7-181.2v-1c0-68.9-68.8-95.7-128-95.7s-128 26.8-128 95.7v3.8c33 14.6 72.1 40.9 108.5 73"/><path fill="#ed79b5" d="M164.7 455.6c24.2-26.8 61.2-56 103-80.6 44.5-26.2 89-44.5 128-52.8-47.9-51.8-110.3-96.3-154.6-111l-.8-.2c-65.6-21.3-112.4 35.8-130.7 92.1-18.3 56.4-14 130 51.6 151.4z"/><path fill="#ffb400" d="M681 302.2c-18.2-56.3-65-113.5-130.6-92.2l-3.5 1.2c-3.8 36-16.6 81.3-36 125.8-20.6 47.3-45.8 88.2-72.5 118 69.2 13.7 145.9 13 190.3-1.2q.5 0 .8-.3c65.6-21.3 69.9-95 51.6-151.3"/><path fill="#1e83f7" d="M336.5 510.7c-11.1-50.4-14.8-98.4-10.7-138-64 29.5-125.6 75.2-153.2 112.7l-.5.7c-40.6 55.8-.7 118 47.2 152.7 48 34.9 119.4 53.6 159.9-2.2l2.2-3c-18.1-31.3-34.4-75.5-44.9-122.9"/><path fill="#18c249" d="M617.6 482.5c-35.4 7.6-82.4 9.3-130.7 4.7-51.4-5-98.2-16.3-134.7-32.5 8.4 70 32.8 142.7 59.9 180.6l.5.7c40.5 55.8 112 37 159.9 2.2s87.8-96.9 47.3-152.7z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="lumina-b0" x1="256.0" y1="172.0" x2="400.5" y2="95.5" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#22D3EE"/><stop offset="100%" stop-color="#06B6D4"/></linearGradient>
+    <linearGradient id="lumina-b1" x1="328.7" y1="214.0" x2="467.3" y2="300.9" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0EA5E9"/><stop offset="100%" stop-color="#3B82F6"/></linearGradient>
+    <linearGradient id="lumina-b2" x1="328.7" y1="298.0" x2="322.7" y2="461.4" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#4F46E5"/><stop offset="100%" stop-color="#6366F1"/></linearGradient>
+    <linearGradient id="lumina-b3" x1="256.0" y1="340.0" x2="111.5" y2="416.5" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#6366F1"/><stop offset="100%" stop-color="#A855F7"/></linearGradient>
+    <linearGradient id="lumina-b4" x1="183.3" y1="298.0" x2="44.7" y2="211.1" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#EA580C"/></linearGradient>
+    <linearGradient id="lumina-b5" x1="183.3" y1="214.0" x2="189.3" y2="50.6" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FBBF24"/><stop offset="100%" stop-color="#22D3EE"/></linearGradient>
+    <linearGradient id="lumina-core" x1="212" y1="212" x2="300" y2="300" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38BDF8"/><stop offset="50%" stop-color="#818CF8"/><stop offset="100%" stop-color="#FBBF24"/></linearGradient>
+  </defs>
+  <path d="M 256.00 172.00 L 308.26 46.42 A 216.00 216.00 0 0 1 459.99 184.96 L 326.29 210.00 Z" fill="url(#lumina-b0)"/>
+  <path d="M 328.75 214.00 L 463.63 196.46 A 216.00 216.00 0 0 1 419.51 397.14 L 330.98 293.87 Z" fill="url(#lumina-b1)"/>
+  <path d="M 328.75 298.00 L 411.38 406.05 A 216.00 216.00 0 0 1 215.53 468.17 L 260.69 339.87 Z" fill="url(#lumina-b2)"/>
+  <path d="M 256.00 340.00 L 203.74 465.58 A 216.00 216.00 0 0 1 52.01 327.04 L 185.71 302.00 Z" fill="url(#lumina-b3)"/>
+  <path d="M 183.25 298.00 L 48.37 315.54 A 216.00 216.00 0 0 1 92.49 114.86 L 181.02 218.13 Z" fill="url(#lumina-b4)"/>
+  <path d="M 183.25 214.00 L 100.62 105.95 A 216.00 216.00 0 0 1 296.47 43.83 L 251.31 172.13 Z" fill="url(#lumina-b5)"/>
+  <polygon points="256.00,212.00 294.11,234.00 294.11,278.00 256.00,300.00 217.89,278.00 217.89,234.00" fill="url(#lumina-core)" opacity="0.92"/>
+  <circle cx="256" cy="256" r="18" fill="#FFFFFF" opacity="0.95"/>
+</svg>

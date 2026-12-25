@@ -1,5 +1,6 @@
 <script lang="ts">
   import ServerAboutItem from '#lib/components/ServerAboutItem.svelte';
+  import { LUMINA_VERSION } from '#lib/constants.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
   import { type ServerAboutResponseDto, type ServerVersionHistoryResponseDto } from '@immich/sdk';
   import { Alert, Label, Modal, ModalBody } from '@immich/ui';
@@ -22,7 +23,8 @@
         <Alert color="warning" title={$t('main_branch_warning')} class="col-span-full" size="small" />
       {/if}
 
-      <ServerAboutItem id="immich" title="Immich" version={info.version} versionHref={info.versionUrl} />
+      <ServerAboutItem id="lumina" title="Lumina" version={LUMINA_VERSION} />
+      <ServerAboutItem id="core" title="Core Engine" version={info.version} versionHref={info.versionUrl} />
       <ServerAboutItem id="exif" title="ExifTool" version={info.exiftool} />
       <ServerAboutItem id="nodejs" title="Node.js" version={info.nodejs} />
       <ServerAboutItem id="libvips" title="Libvips" version={info.libvips} />

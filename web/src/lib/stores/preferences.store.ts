@@ -143,6 +143,8 @@ export const recentAlbumsDropdown = persisted<boolean>('recent-albums-open', tru
 
 export const hideBackupsReminder = persisted<boolean>('hide-backups-reminder', false, {});
 
+export const showBackupsInSidebar = persisted<boolean>('show-backups-in-sidebar', false, {});
+
 export const videoViewerMuted = persisted<boolean>('video-viewer-muted', false, {});
 
 export const videoViewerVolume = persisted<number>('video-viewer-volume', 1, {});
