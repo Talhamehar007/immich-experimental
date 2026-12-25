@@ -458,11 +458,20 @@ def flush_denormals() -> None:
 def _providers_default() -> list[str]:
     from immich_ml.models.constants import SUPPORTED_PROVIDERS  # here, as the preparing child has no use for the models
 
-    if settings.execution_providers:
-        return settings.execution_providers
-
     available_providers = set(ort.get_available_providers())
     log.debug(f"Available ORT providers: {available_providers}")
+
+    if settings.execution_providers:
+        configured = [p for p in settings.execution_providers if p in available_providers]
+        unavailable = [p for p in settings.execution_providers if p not in available_providers]
+        if unavailable:
+            log.warning(f"Ignoring unavailable ORT execution providers: {unavailable}")
+        if configured:
+            if "nv_tensorrt_rtx" in configured and "CUDAExecutionProvider" in configured:
+                configured.remove("CUDAExecutionProvider")
+            return list(configured)
+        log.warning("No configured ORT execution providers are available; falling back to auto-detection")
+
     providers = [provider for provider in SUPPORTED_PROVIDERS if provider in available_providers]
     if "nv_tensorrt_rtx" in providers:
         providers.remove("CUDAExecutionProvider")  # CUDA EP syncs the legacy stream each run, which a recording fails

@@ -355,10 +355,24 @@ class TestOrtSessions:
         assert isinstance(device.version, str)
 
     def test_sets_custom_execution_providers(self, monkeypatch: MonkeyPatch) -> None:
-        from immich_ml.sessions.ort import _providers_default
+        from immich_ml.config import Settings
+        from immich_ml.sessions.ort import _providers_default, ort
 
-        monkeypatch.setattr(settings, "execution_providers", ["CoreMLExecutionProvider", "CPUExecutionProvider"])
+        monkeypatch.setattr(
+            ort, "get_available_providers", lambda: ["CoreMLExecutionProvider", "CPUExecutionProvider"]
+        )
+        monkeypatch.setattr(
+            settings,
+            "execution_providers",
+            ["CoreMLExecutionProvider", "MissingExecutionProvider", "CPUExecutionProvider"],
+        )
         assert _providers_default() == ["CoreMLExecutionProvider", "CPUExecutionProvider"]
+
+        monkeypatch.setattr(settings, "execution_providers", ["MissingExecutionProvider"])
+        assert _providers_default() == ["CoreMLExecutionProvider", "CPUExecutionProvider"]
+
+        assert Settings.model_validate({"execution_providers": "['', '  ']"}).execution_providers is None
+        assert Settings.model_validate({"execution_providers": ["", " "]}).execution_providers is None
 
     @pytest.mark.providers(TRT_RTX_EP)
     def test_leaves_cuda_out_beside_tensorrt_rtx(self, ort_session: mock.Mock, providers: list[str]) -> None:
