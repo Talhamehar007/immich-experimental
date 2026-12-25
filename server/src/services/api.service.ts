@@ -7,6 +7,7 @@ import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { AuthService } from 'src/services/auth.service.js';
 import { SharedLinkService } from 'src/services/shared-link.service.js';
 import { OpenGraphTags } from 'src/utils/misc.js';
+import { isMissingBuildAsset, sendMissingBuildAssetResponse } from 'src/utils/request.js';
 
 export const render = (index: string, meta: OpenGraphTags) => {
   const [title, description, imageUrl] = [meta.title, meta.description, meta.imageUrl].map((item) =>
@@ -56,8 +57,8 @@ export class ApiService {
         return next();
       }
 
-      if (request.path.startsWith('/_app/')) {
-        return res.status(404).type('text/plain').send('Not Found');
+      if (isMissingBuildAsset(request.path)) {
+        return sendMissingBuildAssetResponse(res, request.path);
       }
 
       const responseType = request.accepts('text/html');
