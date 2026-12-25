@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 21
-- **Total Git Commits Created Across All Entries:** 60
+- **Total Separate Work Sessions Logged:** 22
+- **Total Git Commits Created Across All Entries:** 61
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #22 | 2026-12-25T18:16:06Z | Default Video Playback to Source Quality & Redesigned Player Settings Menu UI/UX | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`991f9f7fa`) | [Jump to Entry #22](#entry-22) |
 | Entry #21 | 2026-12-25T18:02:39Z | Fix scroll-induced blurred thumbnails and rebrand app to Lumina v0.1.0 with opt-in Backups and clean status | Antigravity (agy) (Gemini Neon (High)) | 2 Commits (`51eafe335`, `cd6d67790`) | [Jump to Entry #21](#entry-21) |
 | Entry #20 | 2026-12-25T17:51:32Z | Fix timeline thumbnails getting stuck on blurry thumbhash from SW cache poisoning, stale cancels, and missed cache hits | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`307fb5651`) | [Jump to Entry #20](#entry-20) |
 | Entry #19 | 2026-12-25T17:46:45Z | Optimize video cold-start playback with Rust virtual faststart, zero-copy VideoToolbox scale_vt, and TTFB-immune HLS ABR | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`f3fe884c1`) | [Jump to Entry #19](#entry-19) |
@@ -1120,5 +1121,71 @@ Addressed four user-facing issues in one coordinated pass:
   - `pnpm --filter immich-web run build` && `./scripts/apple-silicon/immich-macos.sh restart` — built SPA + service worker and restarted isolated stack (`http://127.0.0.1:3283`).
   - Live Playwright rapid-scroll verification on `http://127.0.0.1:3283/photos`: `title: "Photos - Lumina"`, `totalTiles: 15`, **`stuckThumbhashCount: 0`**, `hasLuminaBrand: true`, `hasV010: true`, `hasNewUpdate: false`, `hasBackupsLink: false`.
 - **Breaking Changes / Side Effects:** None. Production containers untouched; underlying Immich server protocol version preserved for mobile/SDK compatibility.
+
+---
+
+<a id="entry-22"></a>
+## [Entry #22] 2026-12-25T18:16:06Z — Default Video Playback to Source Quality & Redesigned Player Settings Menu UI/UX
+
+- **Date & Exact Timestamp:** `2026-12-25T18:16:06Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Changed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`991f9f7fa`)`
+  - Commit `991f9f7fa` (`2026-12-25T18:16:06Z`): `feat(web): default video quality to source and redesign settings menu UI`
+- **Files Touched Summary:** `6 files changed, 387 insertions(+), 161 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Videos previously defaulted to adaptive HLS transcoding (`alwaysLoadOriginalVideo = false`) even when direct playback of original 4K clips was fast via the Rust virtual MP4 faststart pipeline, and toggling Live Transcoding off dropped playback back to `'transcoded'` instead of `'original'`. Meanwhile, the video player settings popover and gear button exhibited flat spacing, no 1-tap playback speed shortcuts, unclear stream-mode state, and a sticky browser click focus ring around the gear icon that clipped through the quality badge.
+
+This change defaults video playback to **Original (Source)** with automatic codec fallback to **Adaptive HLS Live Transcoding** if native `<video>` decoding fails, and overhauls the video player settings popover and controls bar into a modern translucent HUD with clearer hierarchy, 1-tap speed chips, fine-tune slider controls, and collision-free UHD (`4K`/`8K`) badges.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/lib/stores/preferences.store.ts`** (`+1 / -1`):
+  - **Functions / Classes / Symbols Modified:** `alwaysLoadOriginalVideo`.
+  - **Detailed Breakdown of Changes:** Changed default persisted value of `always-load-original-video` from `false` to `true`.
+  - **Reason & Technical Impact:** New and untouched browser sessions now play videos at full original source quality by default without triggering unnecessary transcoding.
+- **`web/src/lib/components/asset-viewer/VideoNativeViewer.svelte`** (`+77 / -38`):
+  - **Functions / Classes / Symbols Modified:** `formatBitrate`, `updateQualitiesList`, `handleDirectVideoError`, `toggleLiveTranscoding`, `hasOriginalFallbackTriggered`, `statsData`, `<video onerror>`.
+  - **Detailed Breakdown of Changes:**
+    - Reordered `updateQualitiesList` so `Original (8K/4K/2K/1080p/Source)` appears first with resolution metadata (`Direct Play · W×H`) and `SOURCE` badge, followed by `Auto (Adaptive)`, bitrate-annotated HLS levels sorted descending by height, and `Optimized (Web MP4)`.
+    - Added `handleDirectVideoError` on the direct `<video>` element: when `selectedQualityMode === 'original'` fails to decode and realtime HLS is enabled, automatically falls back once per asset to HLS (`isLiveTranscoding = true`, `selectedQualityMode = 'auto'`) preserving resume timestamp/play state.
+    - Updated `toggleLiveTranscoding()` so disabling Live Transcoding returns to `'original'` instead of `'transcoded'`, and updated HLS fatal fallback to prefer `'original'` before `'transcoded'`.
+    - Distinguished `'Direct Play (Original)'` in `statsData.streamType`.
+  - **Reason & Technical Impact:** Delivers instant full-quality Direct Play by default while preserving seamless automatic HLS fallback for browser-unsupported codecs/containers.
+- **`web/src/lib/components/asset-viewer/video-player/types.ts`** (`+1 / -0`):
+  - **Functions / Classes / Symbols Modified:** `QualityOption`.
+  - **Detailed Breakdown of Changes:** Added optional `description?: string` field to `QualityOption`.
+  - **Reason & Technical Impact:** Lets the Quality submenu present clear stream-mode, resolution, and bitrate context under each option.
+- **`web/src/lib/components/asset-viewer/video-player/VideoSettingsMenu.svelte`** (`+246 / -101`):
+  - **Functions / Classes / Symbols Modified:** `VideoSettingsMenu.svelte` (`quickSpeeds`, `streamModeMeta`, `activeHeaderTag`, `getBadgeTone`).
+  - **Detailed Breakdown of Changes:**
+    - Upgraded popover container to `role="menu"` translucent glassmorphic HUD (`rounded-2xl border-white/12 bg-neutral-950/90 backdrop-blur-2xl ring-1 ring-inset ring-white/6`) with rounded-xl interactive rows and icon chips.
+    - Added a top stream-status strip with a glowing status dot (`Direct Play · Source`, `Live Transcode · HLS`, or `Optimized MP4`) and active quality tag (`8K`/`4K`/`2K`/`SOURCE`/`HLS`).
+    - Added an inline 5-chip 1-tap quick-speed segmented control (`0.5x`, `1x`, `1.25x`, `1.5x`, `2x`) directly inside the main menu, plus a `Reset` button and `0.25x`–`3.00x` range slider alongside the `±0.05x` stepper inside the speed submenu.
+    - Upgraded quality submenu rows to show descriptions, color-coded micro-badges (`SOURCE`, `4K`, `HD`, `HLS`, `MP4`), and active translucent highlight cards.
+    - Replaced generic focus styling with `focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70` across all buttons.
+  - **Reason & Technical Impact:** Substantially improves scanability, interaction speed (1-click speed switching), visual polish, and keyboard accessibility.
+- **`web/src/lib/components/asset-viewer/video-player/VideoControlsBar.svelte`** (`+20 / -24`):
+  - **Functions / Classes / Symbols Modified:** `isUltraHdBadge`, control bar buttons and settings gear badge.
+  - **Detailed Breakdown of Changes:** Added `focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80` to all control bar buttons, added `aria-haspopup="menu"`, `aria-expanded={isSettingsOpen}`, and active background pill to the settings button, and refined the gear quality badge to a crisp ring-outlined pill (`amber-400` for `4K`/`8K`, `sky-500` for `2K`/`HD`) positioned cleanly at `-top-0.5 -right-1`.
+  - **Reason & Technical Impact:** Eliminates the persistent blue click focus ring colliding with the quality badge while preserving full keyboard focus visibility.
+- **`web/src/lib/components/asset-viewer/video-player/video-player.spec.ts`** (`+36 / -0`):
+  - **Functions / Classes / Symbols Modified:** `VideoSettingsMenu` and `Default Video Quality Preference` suites.
+  - **Detailed Breakdown of Changes:** Added Chromium unit tests verifying the `Direct Play · Source` header, 1-tap quick-speed chips (`1.5x`), and `alwaysLoadOriginalVideo` defaulting to `true`.
+  - **Reason & Technical Impact:** Prevents regressions in source-quality defaults and redesigned popover interactions.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich-web run check:typescript` — **0 errors**.
+  - `pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings** (`--fail-on-warnings`).
+  - `pnpm --filter immich-web exec vitest run src/lib/components/asset-viewer/video-player/video-player.spec.ts "src/routes/(user)/user-settings/page.spec.ts"` — **2/2 files, 57/57 passed** in headless Chromium (`15/15` video player + `42/42` user settings).
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — production SPA + service worker built cleanly and isolated stack restarted (`{"res":"pong"}`).
+  - Visual verification in headless Chromium with full Tailwind v4 stylesheet across main popover, Quality submenu, and Playback speed submenu — confirmed `Direct Play · Source` header, amber `4K` gear pill with zero click focus ring, 1-tap speed strip, `Original (4K)` top row with `Direct Play · 3840×2160` + `SOURCE` badge, and speed fine-tune slider/stepper.
+- **Breaking Changes / Side Effects:** None. Users who previously toggled `always-load-original-video` in `localStorage` keep their saved preference; untouched browsers default to source quality with automatic HLS fallback on decode error. Production containers untouched.
 
 ---

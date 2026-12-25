@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T18:02:39Z",
+  "generated_at": "2026-12-25T18:16:06Z",
   "totals": {
-    "entries": 21,
-    "commits": 60
+    "entries": 22,
+    "commits": 61
   },
   "entries": [
     {
@@ -318,6 +318,19 @@
         "cd6d67790"
       ],
       "files": "2 files changed, 16 insertions(+), 10 deletions(-)"
+    },
+    {
+      "number": 22,
+      "title": "Default Video Playback to Source Quality & Redesigned Player Settings Menu UI/UX",
+      "timestamp": "2026-12-25T18:16:06Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "991f9f7fa"
+      ],
+      "files": "6 files changed, 387 insertions(+), 161 deletions(-)"
     }
   ]
 }
