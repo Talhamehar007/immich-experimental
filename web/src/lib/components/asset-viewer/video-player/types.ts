@@ -1,6 +1,7 @@
 export interface QualityOption {
   id: string;
   label: string;
+  description?: string;
   resolutionLabel?: string;
   height?: number;
   width?: number;

@@ -1,3 +1,5 @@
+import { alwaysLoadOriginalVideo } from '#lib/stores/preferences.store.ts';
+import { get } from 'svelte/store';
 import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
@@ -101,6 +103,40 @@ describe('YouTube Video Player Components', () => {
       buttonWithText('1080p HD')!.click();
       await tick();
       expect(onSelectQuality).toHaveBeenCalledWith(qualities[1]);
+    });
+
+    it('shows Direct Play Source header and supports 1-tap quick speed chips', async () => {
+      const onSelectSpeed = vi.fn();
+      const { container } = await render(VideoSettingsMenu, {
+        ...baseProps,
+        activeQualityId: 'original',
+        isLiveTranscoding: false,
+        qualities: [
+          {
+            id: 'original',
+            label: 'Original (4K)',
+            description: 'Direct Play · 3840×2160',
+            resolutionLabel: 'SOURCE',
+          },
+        ],
+        onSelectSpeed,
+      });
+
+      expect(text(container)).toContain('Direct Play · Source');
+      expect(text(container)).toContain('4K');
+
+      const speedChip = [...container.querySelectorAll('button')].find((el) => el.textContent?.trim() === '1.5x');
+      expect(speedChip).not.toBeUndefined();
+      speedChip!.click();
+      await tick();
+      expect(onSelectSpeed).toHaveBeenCalledWith(1.5);
+    });
+  });
+
+  describe('Default Video Quality Preference', () => {
+    it('defaults alwaysLoadOriginalVideo to true (source quality)', () => {
+      localStorage.removeItem('always-load-original-video');
+      expect(get(alwaysLoadOriginalVideo)).toBe(true);
     });
   });
 

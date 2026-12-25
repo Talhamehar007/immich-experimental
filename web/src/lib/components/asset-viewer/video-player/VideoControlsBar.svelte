@@ -178,6 +178,8 @@
     return null;
   });
 
+  const isUltraHdBadge = $derived(qualityBadge === '4K' || qualityBadge === '8K');
+
   const volumeIcon = $derived.by(() => {
     if (isMuted || volume === 0) {
       return mdiVolumeMute;
@@ -202,50 +204,46 @@
   <div class="mt-0.5 flex h-10 w-full items-center justify-between gap-1">
     <!-- Left Group -->
     <div class="flex items-center gap-1 sm:gap-1.5">
-      <!-- Previous Asset Button -->
       {#if hasPreviousAsset}
         <button
           type="button"
           aria-label="Previous"
           title="Previous"
-          class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95"
+          class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80 active:scale-95"
           onclick={onPreviousAsset}
         >
           <Icon icon={mdiSkipPrevious} size="22" />
         </button>
       {/if}
 
-      <!-- Play / Pause Button -->
       <button
         type="button"
         aria-label={isPaused ? 'Play (k)' : 'Pause (k)'}
         title={isPaused ? 'Play (k)' : 'Pause (k)'}
-        class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95"
+        class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80 active:scale-95"
         onclick={onTogglePlay}
       >
         <Icon icon={isPaused ? mdiPlay : mdiPause} size="24" />
       </button>
 
-      <!-- Next Asset Button -->
       {#if hasNextAsset}
         <button
           type="button"
           aria-label="Next"
           title="Next"
-          class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95"
+          class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80 active:scale-95"
           onclick={onNextAsset}
         >
           <Icon icon={mdiSkipNext} size="22" />
         </button>
       {/if}
 
-      <!-- Volume Group (Icon + Expandable Horizontal Slider) -->
       <div class="group/volume relative flex items-center">
         <button
           type="button"
           aria-label={isMuted ? 'Unmute (m)' : 'Mute (m)'}
           title={isMuted ? 'Unmute (m)' : 'Mute (m)'}
-          class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95"
+          class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80 active:scale-95"
           onclick={onToggleMute}
         >
           <Icon icon={volumeIcon} size="22" />
@@ -300,25 +298,22 @@
         </div>
       </div>
 
-      <!-- Time Display (Click toggles total vs remaining) -->
       <button
         type="button"
         title="Toggle remaining time"
-        class="rounded-sm px-1.5 py-0.5 text-xs font-medium text-white/90 tabular-nums transition-colors hover:bg-white/15 hover:text-white"
+        class="rounded-md px-1.5 py-0.5 text-xs font-medium text-white/90 tabular-nums transition-colors hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80"
         onclick={() => (showRemainingTime = !showRemainingTime)}
       >
         {timeDisplay}
       </button>
     </div>
 
-    <!-- Right Group -->
     <div class="flex items-center gap-1 sm:gap-1.5">
-      <!-- Autoplay Next Toggle -->
       <button
         type="button"
         aria-label={isAutoplayNext ? 'Autoplay is on' : 'Autoplay is off'}
         title={isAutoplayNext ? 'Autoplay is on' : 'Autoplay is off'}
-        class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95 {isAutoplayNext
+        class="flex size-9 items-center justify-center rounded-full transition-all hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80 active:scale-95 {isAutoplayNext
           ? 'text-sky-400'
           : 'text-white/60'}"
         onclick={onToggleAutoplayNext}
@@ -326,35 +321,36 @@
         <Icon icon={mdiPlayCircleOutline} size="22" />
       </button>
 
-      <!-- Picture-in-Picture Button -->
       <button
         type="button"
         aria-label="Miniplayer"
         title="Miniplayer"
-        class="hidden size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95 sm:flex"
+        class="hidden size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80 active:scale-95 sm:flex"
         onclick={onTogglePiP}
       >
         <Icon icon={mdiPictureInPictureBottomRight} size="20" />
       </button>
 
-      <!-- Theater / Fit Mode Toggle -->
       <button
         type="button"
         aria-label={fitMode === 'cover' ? 'Fit to screen' : 'Fill screen'}
         title={fitMode === 'cover' ? 'Fit to screen' : 'Fill screen'}
-        class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95"
+        class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80 active:scale-95"
         onclick={onToggleFitMode}
       >
         <Icon icon={fitMode === 'cover' ? mdiWindowMaximize : mdiCropLandscape} size="20" />
       </button>
 
-      <!-- YouTube Settings Gear Button -->
       <div class="relative">
         <button
           type="button"
           aria-label="Settings"
+          aria-haspopup="menu"
+          aria-expanded={isSettingsOpen}
           title="Settings"
-          class="relative flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95"
+          class="relative flex size-9 items-center justify-center rounded-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80 active:scale-95 {isSettingsOpen
+            ? 'bg-white/18 text-white'
+            : 'text-white/90 hover:bg-white/15 hover:text-white'}"
           onclick={onToggleSettings}
         >
           <Icon
@@ -364,14 +360,15 @@
           />
           {#if qualityBadge}
             <span
-              class="px-0.8 py-0.2 absolute -top-0.5 -right-0.5 rounded-sm bg-sky-500 text-[8px] font-black tracking-tight text-white uppercase shadow-sm"
+              class="pointer-events-none absolute -top-0.5 -right-1 flex h-3.5 min-w-5 items-center justify-center rounded-full px-1 text-[8px] leading-none font-bold tracking-wider uppercase shadow-sm ring-1 ring-black/85 {isUltraHdBadge
+                ? 'bg-amber-400 text-neutral-950'
+                : 'bg-sky-500 text-white'}"
             >
               {qualityBadge}
             </span>
           {/if}
         </button>
 
-        <!-- Settings Popover Menu Component -->
         <VideoSettingsMenu
           isOpen={isSettingsOpen}
           currentSpeed={playbackRate}
@@ -391,12 +388,11 @@
         />
       </div>
 
-      <!-- Fullscreen Button -->
       <button
         type="button"
         aria-label={isFullscreen ? 'Exit fullscreen (Shift+F)' : 'Fullscreen (Shift+F)'}
         title={isFullscreen ? 'Exit fullscreen (Shift+F)' : 'Fullscreen (Shift+F)'}
-        class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white active:scale-95"
+        class="flex size-9 items-center justify-center rounded-full text-white/90 transition-all hover:bg-white/15 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/80 active:scale-95"
         onclick={onToggleFullscreen}
       >
         <Icon icon={isFullscreen ? mdiFullscreenExit : mdiFullscreen} size="22" />

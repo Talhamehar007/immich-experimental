@@ -140,6 +140,7 @@
   let activeSession: { assetId: string; id: string } | undefined;
   let pendingResume: { time: number; play: boolean } | null = null;
   let rebuildCount = 0;
+  let hasOriginalFallbackTriggered = false;
   let lastLoadedDirectSrc = '';
 
   const clampVolume = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1);
@@ -159,6 +160,7 @@
       previousAssetId = assetId;
       previousPlayOriginalVideo = playOriginalVideo;
       pendingResume = null;
+      hasOriginalFallbackTriggered = false;
       isLoading = true;
       hasLoadedMetadata = false;
       currentTime = 0;
@@ -336,37 +338,18 @@
     return el?.tagName === 'HLS-VIDEO';
   };
 
+  const formatBitrate = (bitrate: number | undefined): string | undefined => {
+    if (!bitrate || !Number.isFinite(bitrate) || bitrate <= 0) {
+      return undefined;
+    }
+    if (bitrate >= 1_000_000) {
+      return `${(bitrate / 1_000_000).toFixed(1)} Mbps`;
+    }
+    return `${Math.round(bitrate / 1000)} kbps`;
+  };
+
   const updateQualitiesList = (hlsApi?: Hls) => {
     const list: QualityOption[] = [];
-
-    if (publicConfig.ffmpeg.realtime.enabled) {
-      list.push({
-        id: 'auto',
-        label: currentResolutionLabel ? `Auto (${currentResolutionLabel})` : 'Auto (Recommended)',
-        resolutionLabel: currentResolutionLabel || undefined,
-      });
-    }
-
-    // If HLS levels exist, add individual resolutions
-    if (hlsApi && hlsApi.levels && hlsApi.levels.length > 0) {
-      for (const [index, level] of hlsApi.levels.entries()) {
-        const height = level.height;
-        const resName =
-          height >= 2160 ? '4K 2160p' : height >= 1440 ? '2K 1440p' : height >= 720 ? `${height}p HD` : `${height}p`;
-        const resBadge = height >= 2160 ? '4K' : height >= 1440 ? '2K' : height >= 720 ? 'HD' : undefined;
-        list.push({
-          id: `hls-${index}`,
-          label: resName,
-          resolutionLabel: resBadge,
-          height: level.height,
-          width: level.width,
-          bitrate: level.bitrate,
-          codec: level.videoCodec,
-          isHls: true,
-          levelIndex: index,
-        });
-      }
-    }
 
     const origShortSide =
       asset.width && asset.height ? Math.min(asset.width, asset.height) : (asset.height ?? 1080);
@@ -382,20 +365,59 @@
             : origShortSide >= 1080
               ? 'Original (1080p)'
               : 'Original (Source)';
-    list.push(
-      {
-        id: 'original',
-        label: origLabel,
-        resolutionLabel: 'SOURCE',
-        height: asset.height || undefined,
-        width: asset.width || undefined,
-      },
-      {
-        id: 'transcoded',
-        label: 'Optimized (Web MP4)',
-        resolutionLabel: 'MP4',
-      },
-    );
+    const origDimensions = asset.width && asset.height ? `${asset.width}×${asset.height}` : undefined;
+
+    list.push({
+      id: 'original',
+      label: origLabel,
+      description: origDimensions ? `Direct Play · ${origDimensions}` : 'Direct Play · Full quality',
+      resolutionLabel: 'SOURCE',
+      height: asset.height || undefined,
+      width: asset.width || undefined,
+    });
+
+    if (publicConfig.ffmpeg.realtime.enabled) {
+      list.push({
+        id: 'auto',
+        label: currentResolutionLabel ? `Auto (${currentResolutionLabel})` : 'Auto (Adaptive)',
+        description: 'Adaptive HLS · Adjusts to network',
+        resolutionLabel: currentResolutionLabel || 'HLS',
+        isHls: true,
+      });
+    }
+
+    if (hlsApi && hlsApi.levels && hlsApi.levels.length > 0) {
+      const sortedLevels = hlsApi.levels
+        .map((level, index) => ({ level, index }))
+        .sort((a, b) => (b.level.height || 0) - (a.level.height || 0));
+
+      for (const { level, index } of sortedLevels) {
+        const height = level.height;
+        const resName =
+          height >= 2160 ? '4K 2160p' : height >= 1440 ? '2K 1440p' : height >= 720 ? `${height}p HD` : `${height}p`;
+        const resBadge = height >= 2160 ? '4K' : height >= 1440 ? '2K' : height >= 720 ? 'HD' : undefined;
+        const bitrateLabel = formatBitrate(level.bitrate);
+        list.push({
+          id: `hls-${index}`,
+          label: resName,
+          description: bitrateLabel ? `Live HLS · ${bitrateLabel}` : 'Live HLS stream',
+          resolutionLabel: resBadge,
+          height: level.height,
+          width: level.width,
+          bitrate: level.bitrate,
+          codec: level.videoCodec,
+          isHls: true,
+          levelIndex: index,
+        });
+      }
+    }
+
+    list.push({
+      id: 'transcoded',
+      label: 'Optimized (Web MP4)',
+      description: 'Compatibility stream',
+      resolutionLabel: 'MP4',
+    });
 
     availableQualities = list;
   };
@@ -487,7 +509,7 @@
         if (data.fatal && isLiveTranscoding) {
           console.warn('HLS stream fatal error, falling back to direct video stream');
           isLiveTranscoding = false;
-          selectedQualityMode = 'transcoded';
+          selectedQualityMode = hasOriginalFallbackTriggered ? 'transcoded' : 'original';
         }
         return;
       }
@@ -942,12 +964,23 @@
     resetHideControlsTimer();
   };
 
+  const handleDirectVideoError = (video: HTMLVideoElement) => {
+    if (selectedQualityMode === 'original' && !hasOriginalFallbackTriggered && publicConfig.ffmpeg.realtime.enabled) {
+      hasOriginalFallbackTriggered = true;
+      pendingResume = { time: video.currentTime || 0, play: $autoPlayVideo || !video.paused };
+      isLiveTranscoding = true;
+      selectedQualityMode = 'auto';
+      return;
+    }
+    isLoading = false;
+  };
+
   const toggleLiveTranscoding = () => {
     if (videoPlayer) {
       pendingResume = { time: videoPlayer.currentTime, play: !videoPlayer.paused };
     }
     isLiveTranscoding = !isLiveTranscoding;
-    selectedQualityMode = isLiveTranscoding ? 'auto' : 'transcoded';
+    selectedQualityMode = isLiveTranscoding ? 'auto' : 'original';
     resetHideControlsTimer();
   };
 
@@ -1065,7 +1098,11 @@
       currentResolution: `${videoWidth}x${videoHeight}`,
       optimalResolution: asset.width && asset.height ? `${asset.width}x${asset.height}` : 'Auto',
       droppedFrames: totalFramesCount > 0 ? `${droppedFramesCount} / ${totalFramesCount}` : '0',
-      streamType: useHls ? 'HLS Live Transcode' : 'Direct MP4 Stream',
+      streamType: useHls
+        ? 'HLS Live Transcode'
+        : selectedQualityMode === 'original'
+          ? 'Direct Play (Original)'
+          : 'Direct MP4 Stream',
       codecs: activeHlsCodec ?? 'mp4 / avc1',
       currentTime: `${currentTime.toFixed(1)}s`,
       duration: `${duration.toFixed(1)}s`,
@@ -1253,6 +1290,7 @@
             onloadedmetadata={(e) => handleLoadedMetadata(e.currentTarget)}
             onloadeddata={(e) => handleLoadedData(e.currentTarget)}
             oncanplay={(e) => handleCanPlay(e.currentTarget)}
+            onerror={(e) => handleDirectVideoError(e.currentTarget as HTMLVideoElement)}
             onvolumechange={(e) => handleNativeVolumeChange(e.currentTarget)}
             onplay={() => (isPaused = false)}
             onpause={() => (isPaused = true)}
