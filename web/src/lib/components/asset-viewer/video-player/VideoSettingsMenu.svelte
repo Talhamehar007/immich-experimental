@@ -61,11 +61,25 @@
 
   let activeView: 'main' | 'quality' | 'speed' = $state('main');
 
-  // Reset to main view whenever menu closes
   $effect(() => {
     if (!isOpen) {
       activeView = 'main';
+      return;
     }
+
+    const handleKeydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeydown, true);
+    return () => {
+      window.removeEventListener('keydown', handleKeydown, true);
+    };
   });
 
   const activeQuality = $derived(qualities.find((q) => q.id === activeQualityId) || qualities[0]);
@@ -85,14 +99,12 @@
 </script>
 
 {#if isOpen}
-  <!-- Backdrop click catcher to close settings -->
   <button
     type="button"
     aria-label="Close settings"
     tabindex="-1"
     class="fixed inset-0 z-40 cursor-default bg-transparent"
     onclick={onClose}
-    onkeydown={(e) => e.key === 'Escape' && onClose()}
   ></button>
 
   <!-- Settings Popover Menu (YouTube Style) -->
