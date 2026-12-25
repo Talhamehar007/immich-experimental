@@ -95,7 +95,7 @@ export class JobRepository {
       this.workers[queueName] = new Worker(
         queueName,
         (job) => this.eventRepository.emit('JobRun', queueName, job as JobItem),
-        { ...bull.config, concurrency: 1, name: ImmichWorker.Microservices },
+        { ...bull.config, concurrency: 1, lockDuration: 120_000, maxStalledCount: 3, name: ImmichWorker.Microservices },
       );
     }
   }
@@ -105,12 +105,17 @@ export class JobRepository {
   }
 
   teardown() {
-    if (!this.workerWatcher) {
-      return;
+    if (this.workerWatcher) {
+      clearInterval(this.workerWatcher);
+      this.workerWatcher = undefined;
     }
 
-    clearInterval(this.workerWatcher);
-    this.workerWatcher = undefined;
+    for (const [queueName, worker] of Object.entries(this.workers)) {
+      if (worker) {
+        void worker.close().catch((error) => this.logger.warn(`Failed to close worker for ${queueName}: ${error}`));
+      }
+    }
+    this.workers = {};
   }
 
   private async checkWorkers() {
