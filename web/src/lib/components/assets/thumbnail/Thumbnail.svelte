@@ -81,8 +81,10 @@
 
   $effect.pre(() => {
     void asset.id;
+    void asset.thumbhash;
     loaded = false;
     thumbError = false;
+    skipFade = false;
   });
 
   let width = $derived(thumbnailSize || thumbnailWidth || 235);
