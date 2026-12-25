@@ -9,7 +9,7 @@ import { defaultTreeAdapter, parse, parseFragment, type DefaultTreeAdapterMap } 
 import { visualizer } from 'rollup-plugin-visualizer';
 import { defineConfig, type Plugin, type ProxyOptions, type UserConfig } from 'vite';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
@@ -122,10 +122,89 @@ dotenv.config({ quiet: true });
 process.env.PUBLIC_IMMICH_BUY_HOST = process.env.PUBLIC_IMMICH_BUY_HOST || 'https://buy.immich.app';
 process.env.PUBLIC_IMMICH_PAY_HOST = process.env.PUBLIC_IMMICH_PAY_HOST || 'https://pay.futo.org';
 
+const listFilesRelative = (rootDir: string, currentDir = rootDir): string[] => {
+  if (!existsSync(currentDir)) {
+    return [];
+  }
+  const results: string[] = [];
+  for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
+    const fullPath = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...listFilesRelative(rootDir, fullPath));
+    } else if (entry.isFile()) {
+      results.push(path.relative(rootDir, fullPath));
+    }
+  }
+  return results;
+};
+
+const retainPreviousBuildGeneration = (): Plugin => {
+  const immutableDir = path.join(buildDir, '_app', 'immutable');
+  const manifestPath = path.join(buildDir, '.immutable-manifest.json');
+  let previousFiles = new Map<string, Buffer>();
+
+  return {
+    name: 'immich:retain-previous-build-generation',
+    apply: 'build',
+    buildStart() {
+      if (previousFiles.size > 0 || !existsSync(immutableDir)) {
+        return;
+      }
+      let keepList: string[] = [];
+      if (existsSync(manifestPath)) {
+        try {
+          const parsed = JSON.parse(readFileSync(manifestPath, 'utf8'));
+          if (Array.isArray(parsed)) {
+            keepList = parsed.filter((item): item is string => typeof item === 'string');
+          }
+        } catch {
+          keepList = [];
+        }
+      }
+      if (keepList.length === 0) {
+        keepList = listFilesRelative(immutableDir);
+      }
+      for (const relPath of keepList) {
+        const fullPath = path.join(immutableDir, relPath);
+        if (existsSync(fullPath)) {
+          previousFiles.set(relPath, readFileSync(fullPath));
+        }
+      }
+    },
+    buildApp: {
+      order: 'post',
+      handler() {
+        if (!existsSync(immutableDir)) {
+          return;
+        }
+        const currentFiles = new Set(listFilesRelative(immutableDir));
+        const allowedFiles = new Set(currentFiles);
+
+        for (const [relPath, content] of previousFiles) {
+          allowedFiles.add(relPath);
+          const fullPath = path.join(immutableDir, relPath);
+          if (!existsSync(fullPath)) {
+            mkdirSync(path.dirname(fullPath), { recursive: true });
+            writeFileSync(fullPath, content);
+          }
+        }
+
+        for (const relPath of listFilesRelative(immutableDir)) {
+          if (!allowedFiles.has(relPath)) {
+            rmSync(path.join(immutableDir, relPath), { force: true });
+          }
+        }
+
+        writeFileSync(manifestPath, JSON.stringify([...currentFiles].sort(), null, 2));
+        previousFiles = new Map();
+      },
+    },
+  };
+};
+
 export default defineConfig({
   build: {
     target: 'es2022',
-    emptyOutDir: false,
   },
   resolve: {
     alias: {
@@ -168,6 +247,7 @@ export default defineConfig({
       },
     }),
     cspManifest(),
+    retainPreviousBuildGeneration(),
     testing(),
 
     process.env.BUILD_STATS === 'true'
