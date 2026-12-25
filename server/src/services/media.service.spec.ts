@@ -4172,6 +4172,37 @@ describe(MediaService.name, () => {
       );
     });
 
+    it('should preserve rotated portrait orientation for videotoolbox hw decode', async () => {
+      sut.videoInterfaces = { dri: [], mali: false };
+      mocks.assetJob.getForVideoConversion.mockResolvedValue({
+        ...asset,
+        ...probeStub.videoStream2160p,
+        videoStream: {
+          ...probeStub.videoStream2160p.videoStream!,
+          width: 3840,
+          height: 2160,
+          rotation: 90,
+        },
+      });
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: {
+          accel: TranscodeHardwareAcceleration.Videotoolbox,
+          accelDecode: true,
+          targetResolution: '720',
+          transcode: TranscodePolicy.All,
+        },
+      });
+      await expect(sut.handleVideoConversion({ id: 'video-id' })).resolves.toBe(JobStatus.Success);
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          inputOptions: ['-hwaccel', 'videotoolbox'],
+          outputOptions: expect.arrayContaining(['-vf', 'scale=720:-2']),
+        }),
+      );
+    });
+
     it('should tonemap when policy is required and video is hdr', async () => {
       mocks.assetJob.getForVideoConversion.mockResolvedValue({ ...asset, ...probeStub.videoStreamHDR });
       mocks.systemMetadata.get.mockResolvedValue({ ffmpeg: { transcode: TranscodePolicy.Required } });
