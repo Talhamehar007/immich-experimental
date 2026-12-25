@@ -458,12 +458,36 @@ export class MediaRepository {
     }
 
     const targetFrames = duration > 0 ? Math.max(1, Math.min(maxFrames, Math.ceil(duration * 2))) : maxFrames;
-    const vfFilter =
-      duration > 0
-        ? `fps=${Math.max(0.01, targetFrames / duration).toFixed(6)},scale='min(1080,iw)':-2:out_range=pc,format=yuvj420p`
-        : `thumbnail=15,scale='min(1080,iw)':-2:out_range=pc,format=yuvj420p`;
+    const minIntervalSeconds = duration > 0 ? Math.max(0.25, duration / targetFrames) : 0;
+    const scaleFilter = `scale='min(1080,iw)':-2:out_range=pc,format=yuvj420p`;
+
+    const buildFilter = (skipNonIntra: boolean) => {
+      if (duration <= 0) {
+        return `thumbnail=15,${scaleFilter}`;
+      }
+      if (skipNonIntra) {
+        return `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${minIntervalSeconds.toFixed(6)})',${scaleFilter}`;
+      }
+      return `fps=${Math.max(0.0001, targetFrames / duration).toFixed(6)},${scaleFilter}`;
+    };
 
     const tempDir = await fs.mkdtemp(join(os.tmpdir(), 'immich-video-frames-'));
+    const clearTempFrames = async () => {
+      const existing = await fs.readdir(tempDir);
+      await Promise.all(
+        existing
+          .filter((name) => name.endsWith('.jpg'))
+          .map((name) => fs.unlink(join(tempDir, name)).catch(() => {})),
+      );
+    };
+    const listTempFrames = async () => {
+      const entries = await fs.readdir(tempDir);
+      return entries
+        .filter((name) => name.endsWith('.jpg'))
+        .sort()
+        .map((name) => join(tempDir, name));
+    };
+
     const runExtract = (skipNonIntra: boolean) =>
       new Promise<void>((resolve, reject) => {
         const args = [
@@ -475,8 +499,8 @@ export class MediaRepository {
           '-i',
           input,
           '-vf',
-          vfFilter,
-          ...(duration > 0 ? [] : ['-vsync', 'vfr']),
+          buildFilter(skipNonIntra),
+          ...(skipNonIntra || duration <= 0 ? ['-fps_mode', 'vfr'] : []),
           '-frames:v',
           String(targetFrames),
           '-strict',
@@ -500,28 +524,21 @@ export class MediaRepository {
       });
 
     try {
+      let ranFullDecode = false;
       try {
         await runExtract(true);
       } catch {
+        await clearTempFrames();
+        ranFullDecode = true;
         await runExtract(false);
       }
 
-      let entries = await fs.readdir(tempDir);
-      let framePaths = entries
-        .filter((name) => name.endsWith('.jpg'))
-        .sort()
-        .map((name) => join(tempDir, name));
+      let framePaths = await listTempFrames();
 
-      if (framePaths.length < Math.min(3, targetFrames)) {
-        // discard partial output from the intra-only pass so stale frames are not returned as samples
-        await fs.rm(tempDir, { recursive: true, force: true });
-        await fs.mkdir(tempDir, { recursive: true });
+      if (!ranFullDecode && framePaths.length < Math.min(3, targetFrames)) {
+        await clearTempFrames();
         await runExtract(false);
-        entries = await fs.readdir(tempDir);
-        framePaths = entries
-          .filter((name) => name.endsWith('.jpg'))
-          .sort()
-          .map((name) => join(tempDir, name));
+        framePaths = await listTempFrames();
       }
 
       if (framePaths.length === 0) {
