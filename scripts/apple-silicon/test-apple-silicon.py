@@ -10,12 +10,12 @@ from __future__ import annotations
 import json
 import os
 import platform
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any
 
 # Ensure project root is in sys.path
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -35,6 +35,10 @@ def print_step(name: str) -> None:
 
 def print_pass(msg: str) -> None:
     print(f"  {GREEN}✓ PASS:{RESET} {msg}")
+
+
+def print_warn(msg: str) -> None:
+    print(f"  {YELLOW}! WARN:{RESET} {msg}")
 
 
 def print_fail(msg: str) -> None:
@@ -257,16 +261,33 @@ def test_ffmpeg_wrapper_script() -> None:
         print_pass("Wrapper successfully remapped libx264 to VideoToolbox and produced valid MP4")
 
 
+def _stop_process_group(proc: subprocess.Popen[bytes]) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait(timeout=3)
+
+
 def test_isolated_ml_server() -> None:
     print_step("Native ML FastAPI Server (Isolated Port 3042)")
     import urllib.request
 
     test_port = 3042
     env = os.environ.copy()
+    env["IMMICH_HOST"] = "127.0.0.1"
     env["IMMICH_PORT"] = str(test_port)
-    env["MACHINE_LEARNING_PORT"] = str(test_port)
+    env.pop("MACHINE_LEARNING_PORT", None)
 
-    # Launch ML server via uv on test port
     cmd = [
         "uv",
         "run",
@@ -274,64 +295,84 @@ def test_isolated_ml_server() -> None:
         "python",
         "-m", "immich_ml",
     ]
-    proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    try:
-        # Wait up to 30s for server to start
-        ready = False
-        for _ in range(60):
-            time.sleep(0.5)
-            try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{test_port}/ping", timeout=1) as resp:
-                    if resp.status == 200 and resp.read().decode().strip() == "pong":
-                        ready = True
-                        break
-            except Exception:
-                continue
-
-        if not ready:
-            err = proc.stderr.read().decode(errors="replace") if proc.stderr else ""
-            print_fail(f"ML server failed to start on port {test_port}. Stderr: {err[:500]}")
-        print_pass(f"ML server is up on port {test_port} and answered /ping -> pong")
-
-        with urllib.request.urlopen(f"http://127.0.0.1:{test_port}/", timeout=1) as resp:
-            content = json.loads(resp.read().decode())
-            if content.get("message") != "Immich ML":
-                print_fail(f"Unexpected root response: {content}")
-            print_pass(f"Root endpoint answered: {content}")
-    finally:
-        proc.terminate()
+    with tempfile.TemporaryFile() as log_file:
+        proc = subprocess.Popen(
+            cmd,
+            env=env,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
         try:
-            proc.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-        print_pass(f"ML test server on port {test_port} cleanly terminated")
+            ready = False
+            for _ in range(60):
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.5)
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{test_port}/ping", timeout=1) as resp:
+                        if resp.status == 200 and resp.read().decode().strip() == "pong":
+                            ready = True
+                            break
+                except Exception:
+                    continue
+
+            if not ready:
+                _stop_process_group(proc)
+                log_file.seek(0)
+                err = log_file.read().decode(errors="replace")
+                print_fail(f"ML server failed to start on port {test_port}. Output: {err[:500]}")
+            print_pass(f"ML server is up on port {test_port} and answered /ping -> pong")
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{test_port}/", timeout=1) as resp:
+                content = json.loads(resp.read().decode())
+                if content.get("message") != "Immich ML":
+                    print_fail(f"Unexpected root response: {content}")
+                print_pass(f"Root endpoint answered: {content}")
+        finally:
+            _stop_process_group(proc)
+            print_pass(f"ML test server on port {test_port} cleanly terminated")
+
+
+def _load_env_isolated() -> dict[str, str]:
+    values: dict[str, str] = {}
+    env_file = REPO_ROOT / ".env.isolated"
+    if not env_file.is_file():
+        return values
+    for raw_line in env_file.read_text().splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        values[key.strip()] = val.strip().strip("'\"")
+    return values
 
 
 def test_network_and_port_isolation() -> None:
     print_step("Network & Port Isolation Verification")
-    import socket
+    file_env = _load_env_isolated()
+    get_setting = lambda key, default: os.environ.get(key, file_env.get(key, default))
 
     prod_ports = {
         "immich_server": 2283,
+        "immich_machine_learning": 3003,
         "immich_postgres": 5432,
         "immich_redis": 6379,
         "immich_power_tools": 8901,
     }
     isolated_ports = {
-        "isolated_server": int(os.environ.get("IMMICH_PORT", 3283)),
-        "isolated_ml": int(os.environ.get("IMMICH_ML_PORT", 3004)),
-        "isolated_database": int(os.environ.get("DB_PORT", 5433)),
-        "isolated_redis": int(os.environ.get("REDIS_PORT", 6380)),
+        "isolated_server": int(get_setting("IMMICH_PORT", "3283")),
+        "isolated_ml": int(get_setting("IMMICH_ML_PORT", "3004")),
+        "isolated_database": int(get_setting("DB_PORT", "5433")),
+        "isolated_redis": int(get_setting("REDIS_PORT", "6380")),
     }
 
-    # Verify disjointness
     for name, port in isolated_ports.items():
         for prod_name, prod_port in prod_ports.items():
             if port == prod_port:
                 print_fail(f"Port collision: {name} ({port}) collides with production {prod_name} ({prod_port})!")
     print_pass(f"Zero port overlap between isolated stack {isolated_ports} and production {prod_ports}")
 
-    # Verify compose file structure and network isolation
     compose_path = REPO_ROOT / "docker" / "docker-compose.isolated.yml"
     if not compose_path.exists():
         print_fail(f"Missing isolated compose file: {compose_path}")
@@ -346,10 +387,9 @@ def test_network_and_port_isolation() -> None:
         print_fail("Missing isolated container names in compose file")
     print_pass("Verified isolated compose specifies disjoint network 'immich_exp_network' and unique container names")
 
-    # Verify host loopback binding
-    host_binding = os.environ.get("IMMICH_HOST", "127.0.0.1")
-    if host_binding != "127.0.0.1":
-        print_fail(f"Expected loopback host binding 127.0.0.1, got {host_binding}")
+    host_binding = get_setting("IMMICH_HOST", "127.0.0.1")
+    if host_binding not in ("127.0.0.1", "::1"):
+        print_fail(f"Expected loopback host binding (127.0.0.1 or ::1), got {host_binding}")
     print_pass(f"Host binding confirmed as {host_binding} (loopback only, zero LAN exposure)")
 
 
@@ -359,6 +399,7 @@ def test_production_safety() -> None:
         output = subprocess.check_output(
             ["docker", "ps", "--filter", "name=immich_", "--format", "{{.Names}} | {{.Status}} | {{.Networks}}"],
             text=True,
+            stderr=subprocess.PIPE,
         ).strip()
         if output:
             for line in output.splitlines():
@@ -367,7 +408,7 @@ def test_production_safety() -> None:
         else:
             print_pass("No production containers found running")
     except Exception as e:
-        print_pass(f"Docker check completed: {e}")
+        print_warn(f"Docker inspection unavailable (skipped production container verification): {e}")
 
 
 def main() -> None:
