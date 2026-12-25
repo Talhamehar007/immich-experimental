@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 23
-- **Total Git Commits Created Across All Entries:** 62
+- **Total Separate Work Sessions Logged:** 24
+- **Total Git Commits Created Across All Entries:** 63
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #24 | 2026-12-25T18:30:30Z | Fix Admin JSON Config Import Failing on Env-Locked Fields | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`e572d6dd6`) | [Jump to Entry #24](#entry-24) |
 | Entry #23 | 2026-12-25T18:25:02Z | Fix Failing Background Jobs: ML Startup Race, HLS Timeout Race & Boot-Disk ENOSPC | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`ed8c3b13c`) | [Jump to Entry #23](#entry-23) |
 | Entry #22 | 2026-12-25T18:16:06Z | Default Video Playback to Source Quality & Redesigned Player Settings Menu UI/UX | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`991f9f7fa`) | [Jump to Entry #22](#entry-22) |
 | Entry #21 | 2026-12-25T18:02:39Z | Fix scroll-induced blurred thumbnails and rebrand app to Lumina v0.1.0 with opt-in Backups and clean status | Antigravity (agy) (Gemini Neon (High)) | 2 Commits (`51eafe335`, `cd6d67790`) | [Jump to Entry #21](#entry-21) |
@@ -1242,5 +1243,45 @@ All four issues were fixed at their root causes, verified with 209/209 server un
   - Restarted isolated stack (`./scripts/apple-silicon/immich-macos.sh stop && ... start`), cleaned stale boot-volume `immich-video-frames-*` temp directories, and re-queued missed OCR assets via `OcrQueueAll` (`force: false`).
   - Verified live isolated logs and queues: **0 server errors**, **0 ML errors**, `failed=0` across all BullMQ queues, `immich-video-frames-*` extracting inside isolated data `tmp/`, and `asset_job_status` advancing cleanly (`faces: 94→104`, `smart_search/dups: 97→120`, `ocr: 125→128+`).
 - **Breaking Changes / Side Effects:** None. Production containers, volumes, and ports remain untouched.
+
+---
+
+<a id="entry-24"></a>
+## [Entry #24] 2026-12-25T18:30:30Z — Fix Admin JSON Config Import Failing on Env-Locked Fields
+
+- **Date & Exact Timestamp:** `2026-12-25T18:30:30Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`e572d6dd6`)`
+  - Commit `e572d6dd6` (`2026-12-25T18:30:29Z`): `fix(web): preserve env-locked fields when importing admin JSON config`
+- **Files Touched Summary:** `2 files changed, 73 insertions(+), 4 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Importing an exported admin `immich-config.json` file in **Administration → Settings** failed with HTTP 400 (`Cannot update properties set by the config file or an environment variable: logging.level, machineLearning.urls, newVersionCheck.enabled`) whenever the target server locked any configuration keys via environment variables (such as `IMMICH_CONFIG_MACHINE_LEARNING_URLS`, `IMMICH_CONFIG_LOGGING_LEVEL`, or `IMMICH_CONFIG_NEW_VERSION_CHECK_ENABLED`). The web importer previously passed the raw parsed JSON object directly to `updateAdminConfigMutation`, attempting to overwrite env-locked fields.
+
+This change updates `handleUploadConfig` in `web/src/lib/services/system-config.service.ts` to fetch the server's current admin config and field lock metadata (`getAdminConfigFieldsQuery`) and preserve every non-editable (`isEditable === false`) key via `mergeImportedAdminConfig` before submitting the update.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/lib/services/system-config.service.ts`** (`+28 / -4`):
+  - **Functions / Classes / Symbols Modified:** `mergeImportedAdminConfig` (added), `handleUploadConfig`.
+  - **Detailed Breakdown of Changes:** Added pure helper `mergeImportedAdminConfig(imported, current, fields)` that deep-clones the imported JSON and restores the server's current value for every field where `field.isEditable === false`. Updated `handleUploadConfig` to fetch current config and field metadata via `queryClient.fetchQuery` before calling `executeMutation(updateAdminConfigMutation, ...)`.
+  - **Reason & Technical Impact:** Allows cross-environment JSON config imports (e.g., from a Docker deployment to a native Apple Silicon dev instance) to succeed without manual JSON editing while guaranteeing env-locked isolation settings cannot be overwritten.
+- **`web/src/lib/services/system-config.service.spec.ts`** (`+45 / -0`, new):
+  - **Functions / Classes / Symbols Modified:** `mergeImportedAdminConfig` test suite.
+  - **Detailed Breakdown of Changes:** Added Chromium unit test verifying that locked fields (`logging.level`, `machineLearning.urls`, `newVersionCheck.enabled`) retain their current server values while editable fields (`machineLearning.clip.modelName`, `trash.days`) are applied from the imported JSON.
+  - **Reason & Technical Impact:** Guards against regressions in env-locked field preservation during JSON config import.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich-web run check:typescript` — **0 errors**.
+  - `pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings** (`--fail-on-warnings`).
+  - `pnpm --filter immich-web exec vitest run src/lib/services/system-config.service.spec.ts` — **1/1 passed** in headless Chromium.
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built SPA + service worker cleanly and restarted isolated stack (`{"res":"pong"}`).
+- **Breaking Changes / Side Effects:** None. Server-side lock enforcement in `SystemConfigService.updateAdminConfig` remains unchanged; production containers untouched.
 
 ---

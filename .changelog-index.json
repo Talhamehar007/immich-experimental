@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T18:25:02Z",
+  "generated_at": "2026-12-25T18:30:30Z",
   "totals": {
-    "entries": 23,
-    "commits": 62
+    "entries": 24,
+    "commits": 63
   },
   "entries": [
     {
@@ -344,6 +344,19 @@
         "ed8c3b13c"
       ],
       "files": "7 files changed, 98 insertions(+), 11 deletions(-)"
+    },
+    {
+      "number": 24,
+      "title": "Fix Admin JSON Config Import Failing on Env-Locked Fields",
+      "timestamp": "2026-12-25T18:30:30Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "e572d6dd6"
+      ],
+      "files": "2 files changed, 73 insertions(+), 4 deletions(-)"
     }
   ]
 }
