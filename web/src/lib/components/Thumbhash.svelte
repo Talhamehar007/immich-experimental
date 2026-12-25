@@ -1,9 +1,30 @@
-<script lang="ts">
+<script module lang="ts">
   import { decodeBase64 } from '#lib/utils.ts';
+  import { thumbHashToRGBA } from 'thumbhash';
+
+  const MAX_THUMBHASH_CACHE_ENTRIES = 500;
+  const thumbhashCache = new Map<string, { w: number; h: number; rgba: Uint8Array }>();
+
+  function getDecodedThumbhash(hash: string) {
+    let cached = thumbhashCache.get(hash);
+    if (!cached) {
+      cached = thumbHashToRGBA(decodeBase64(hash));
+      if (thumbhashCache.size >= MAX_THUMBHASH_CACHE_ENTRIES) {
+        const firstKey = thumbhashCache.keys().next().value;
+        if (firstKey) {
+          thumbhashCache.delete(firstKey);
+        }
+      }
+      thumbhashCache.set(hash, cached);
+    }
+    return cached;
+  }
+</script>
+
+<script lang="ts">
   import { TUNABLES } from '#lib/utils/tunables.ts';
   import type { HTMLCanvasAttributes } from 'svelte/elements';
   import { fade } from 'svelte/transition';
-  import { thumbHashToRGBA } from 'thumbhash';
 
   type Props = HTMLCanvasAttributes & {
     base64ThumbHash: string;
@@ -15,23 +36,6 @@
   const {
     IMAGE_THUMBNAIL: { THUMBHASH_FADE_DURATION },
   } = TUNABLES;
-
-  const thumbhashCache = new Map<string, { w: number; h: number; rgba: Uint8Array }>();
-
-  function getDecodedThumbhash(hash: string) {
-    let cached = thumbhashCache.get(hash);
-    if (!cached) {
-      cached = thumbHashToRGBA(decodeBase64(hash));
-      if (thumbhashCache.size > 500) {
-        const firstKey = thumbhashCache.keys().next().value;
-        if (firstKey) {
-          thumbhashCache.delete(firstKey);
-        }
-      }
-      thumbhashCache.set(hash, cached);
-    }
-    return cached;
-  }
 
   function renderThumbhash(node: HTMLCanvasElement, hash: string) {
     const draw = (h: string) => {
