@@ -70,14 +70,20 @@ class Settings(BaseSettings):
     @field_validator("execution_providers", mode="before")
     @classmethod
     def _parse_execution_providers(cls, v: Any) -> list[str] | None:
+        items: list[str]
         if isinstance(v, str):
-            v = v.strip()
-            if not v or v.lower() in ("null", "none"):
+            stripped = v.strip()
+            if not stripped or stripped.lower() in ("null", "none"):
                 return None
-            if v.startswith("[") and v.endswith("]"):
-                v = v[1:-1]
-            return [item.strip().strip("'\"") for item in v.split(",") if item.strip()]
-        return v
+            if stripped.startswith("[") and stripped.endswith("]"):
+                stripped = stripped[1:-1]
+            items = stripped.split(",")
+        elif isinstance(v, list):
+            items = [str(item) for item in v]
+        else:
+            return v
+        normalized = [cleaned for item in items if (cleaned := item.strip().strip("'\"").strip())]
+        return normalized or None
 
     request_threads: int = os.cpu_count() or 4
     model_inter_op_threads: int = 0
