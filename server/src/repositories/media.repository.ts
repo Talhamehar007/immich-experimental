@@ -172,10 +172,10 @@ export class MediaRepository {
         '-nostdin',
         '-v',
         'error',
-        '-frames:v',
-        '1',
         '-i',
         input,
+        '-frames:v',
+        '1',
         '-f',
         'image2pipe',
         '-vcodec',
@@ -183,6 +183,7 @@ export class MediaRepository {
         '-',
       ]);
       const chunks: Buffer[] = [];
+      let stderr = '';
       let bytes = 0;
       proc.stdout.on('data', (chunk: Buffer) => {
         bytes += chunk.length;
@@ -192,12 +193,21 @@ export class MediaRepository {
         }
         chunks.push(chunk);
       });
-      proc.stderr.on('data', () => {});
-      proc.on('error', () => resolve(null));
+      proc.stderr.setEncoding('utf8');
+      proc.stderr.on('data', (chunk: string) => {
+        stderr += chunk;
+      });
+      proc.on('error', (error) => {
+        this.logger.debug(`FFmpeg fallback decode spawn error for ${input}: ${error.message}`);
+        resolve(null);
+      });
       proc.on('close', (code) => {
         if (code === 0 && chunks.length > 0) {
           resolve(Buffer.concat(chunks));
         } else {
+          if (stderr.trim()) {
+            this.logger.debug(`FFmpeg fallback decode failed for ${input} (exit ${code}): ${stderr.trim()}`);
+          }
           resolve(null);
         }
       });
