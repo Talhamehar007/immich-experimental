@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 25
-- **Total Git Commits Created Across All Entries:** 64
+- **Total Separate Work Sessions Logged:** 26
+- **Total Git Commits Created Across All Entries:** 65
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #26 | 2026-12-25T18:37:32Z | Fix Failed FacialRecognition & Stalled SmartSearch Jobs + CoreML Cache Path | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`22dfbdfdf`) | [Jump to Entry #26](#entry-26) |
 | Entry #25 | 2026-12-25T18:32:32Z | Update README.md for Lumina v0.1.0 and Recent Platform Enhancements | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`840450f98`) | [Jump to Entry #25](#entry-25) |
 | Entry #24 | 2026-12-25T18:30:30Z | Fix Admin JSON Config Import Failing on Env-Locked Fields | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`e572d6dd6`) | [Jump to Entry #24](#entry-24) |
 | Entry #23 | 2026-12-25T18:25:02Z | Fix Failing Background Jobs: ML Startup Race, HLS Timeout Race & Boot-Disk ENOSPC | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`ed8c3b13c`) | [Jump to Entry #23](#entry-23) |
@@ -1318,5 +1319,53 @@ This update refreshes `README.md` to showcase **Lumina (`v0.1.0`)** with the cus
   - `git rev-list --left-right --count upstream/main...HEAD` — verified `0 behind` upstream `main` (`85f70ad87`).
   - `python3 ~/.agents/skills/detailed-changelog/scripts/changelog.py lint` — verified Entry #25 passes schema and privacy checks cleanly.
 - **Breaking Changes / Side Effects:** Documentation-only change. None.
+
+---
+
+<a id="entry-26"></a>
+## [Entry #26] 2026-12-25T18:37:32Z — Fix Failed FacialRecognition & Stalled SmartSearch Jobs + CoreML Cache Path
+
+- **Date & Exact Timestamp:** `2026-12-25T18:37:32Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`22dfbdfdf`)`
+  - Commit `22dfbdfdf` (`2026-12-25T18:37:28Z`): `fix(server): handle closed-connection advisory unlocks and raise BullMQ video job lockDuration`
+- **Files Touched Summary:** `3 files changed, 43 insertions(+), 6 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Live inspection of isolated Redis BullMQ failed sets and runtime logs revealed two failed jobs (`facialRecognition` and `smartSearch:108`) plus a CoreML Metal shader cache disk-space warning:
+
+1. **`FacialRecognitionQueueAll` failed on `SELECT pg_advisory_unlock(900)` with `Error: write CONNECTION_CLOSED`** — after PostgreSQL briefly recovered from a child-process exit, the dedicated advisory-lock connection was already closed (meaning PostgreSQL had already released the session lock automatically), yet `DatabaseRepository.releaseLock` threw inside `withLock`'s `finally` block and marked the completed job failed.
+2. **`smartSearch:108` (23-minute MKV) failed with `job stalled more than allowable limit`** — BullMQ workers used default `lockDuration: 30_000` and `maxStalledCount: 1` and were not closed during `JobRepository.teardown()`, causing long 30-frame video ML jobs interrupted across restarts to exceed the stall limit.
+3. **CoreML/MPSGraph shader cache space warning** — Apple's `MPSGraph` attempted to write compiled shader directories to the macOS boot volume instead of the data volume cache directory.
+
+All three were fixed, verified, deployed, and all 5 previously unfinished video assets were re-queued to completion with zero failures.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`server/src/repositories/database.repository.ts`** (`+21 / -1`):
+  - **Functions / Classes / Symbols Modified:** `DatabaseRepository.releaseLock`.
+  - **Detailed Breakdown of Changes:** Caught closed-connection / server-restart error codes (`CONNECTION_CLOSED`, `CONNECTION_ENDED`, `CONNECTION_DESTROYED`, `ECONNRESET`, `EPIPE`, `57P01`, `57P02`, `57P03`) when executing `SELECT pg_advisory_unlock(${lock})`, logging a warning and returning cleanly because PostgreSQL automatically releases session-level advisory locks when a connection closes.
+  - **Reason & Technical Impact:** Prevents completed long-running locked jobs (`FacialRecognitionQueueAll`, etc.) from failing in `finally` after transient database restarts, and avoids masking real callback errors.
+- **`server/src/repositories/job.repository.ts`** (`+12 / -7`):
+  - **Functions / Classes / Symbols Modified:** `JobRepository.startWorkers`, `JobRepository.teardown`.
+  - **Detailed Breakdown of Changes:** Added `lockDuration: 120_000` and `maxStalledCount: 3` to BullMQ `Worker` options in `startWorkers()`, and closed all active BullMQ workers cleanly during `teardown()`.
+  - **Reason & Technical Impact:** Prevents 30-frame multi-frame video ML jobs from falsely stalling and ensures graceful lock release on server shutdown/restart.
+- **`scripts/apple-silicon/immich-macos.sh`** (`+12 / -0`):
+  - **Functions / Classes / Symbols Modified:** `cmd_start_ml`, `cmd_start_server`, `cmd_start`.
+  - **Detailed Breakdown of Changes:** Exported and created `XDG_CACHE_HOME="${MACHINE_LEARNING_CACHE_FOLDER}/xdg"` and `MTL_SHADER_CACHE_DIR="${MACHINE_LEARNING_CACHE_FOLDER}/mtl"` for native services.
+  - **Reason & Technical Impact:** Redirects Metal/XDG shader and runtime caches onto the data volume instead of the constrained macOS boot volume.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `cd server && ./node_modules/.bin/vitest --config test/vitest.config.mjs run src/repositories/job.repository.spec.ts src/services/queue.service.spec.ts` — **2/2 files, 29/29 passed**.
+  - `pnpm --filter immich run build` && `bash -n scripts/apple-silicon/immich-macos.sh` — clean build and valid syntax.
+  - Restarted isolated stack (`./scripts/apple-silicon/immich-macos.sh restart`), cleared the 2 historical failed jobs, and re-queued missing `smartSearch`, `faceDetection`, and `facialRecognition` assets (`force: false`).
+  - Verified live: **0 server errors**, **`failed=0`** across all BullMQ queues, `meta: 146/146`, `faces: 146/146`, `ocr: 146/146`, `smart_search: 146/146` (draining final MKV cleanly).
+- **Breaking Changes / Side Effects:** None. Production containers untouched.
 
 ---
