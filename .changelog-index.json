@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T14:02:26Z",
+  "generated_at": "2026-12-25T17:05:47Z",
   "totals": {
-    "entries": 14,
-    "commits": 14
+    "entries": 15,
+    "commits": 53
   },
   "entries": [
     {
@@ -188,6 +188,57 @@
         "f61dc0d53"
       ],
       "files": "476 files changed, 13379 insertions(+), 6280 deletions(-)"
+    },
+    {
+      "number": 15,
+      "title": "Fix all 39 audited fork issues (#1-#39) across ML, Server, Web, Video Player, and Apple Silicon infra",
+      "timestamp": "2026-12-25T17:05:46Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "fb9559e71",
+        "2d0d8c6a0",
+        "8b39bc7d5",
+        "5d76eda05",
+        "ba5c4490f",
+        "cf3ee22bb",
+        "93bfdb5bf",
+        "75b768a6f",
+        "8205697bc",
+        "223264ed8",
+        "f090649e3",
+        "98a55d1a3",
+        "ad2026fb2",
+        "bee7e523e",
+        "36f72ffcb",
+        "4748ea296",
+        "fffbab3b6",
+        "cdc0b1e58",
+        "1839314f0",
+        "29900be84",
+        "73fc6dd2b",
+        "483f69da8",
+        "268e8ab85",
+        "77710942c",
+        "1112dba4a",
+        "8edf6205b",
+        "6292541e8",
+        "f6b3c711f",
+        "145c2ca50",
+        "598744540",
+        "63b460400",
+        "e5a982cb3",
+        "66ccd6c5f",
+        "4a14b058f",
+        "121a149f8",
+        "fa0925299",
+        "aae001037",
+        "5f9a62f11",
+        "3655ae8e5"
+      ],
+      "files": "53 files changed, 2146 insertions(+), 876 deletions(-)"
     }
   ]
 }

@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 14
-- **Total Git Commits Created Across All Entries:** 14
+- **Total Separate Work Sessions Logged:** 15
+- **Total Git Commits Created Across All Entries:** 53
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #15 | 2026-12-25T17:05:46Z | Fix all 39 audited fork issues (#1-#39) across ML, Server, Web, Video Player, and Apple Silicon infra | Antigravity (agy) (Gemini Neon (High)) | 39 Commits (`fb9559e71`, `2d0d8c6a0`, `8b39bc7d5`, `5d76eda05`, `ba5c4490f`, `cf3ee22bb`, `93bfdb5bf`, `75b768a6f`, `8205697bc`, `223264ed8`, `f090649e3`, `98a55d1a3`, `ad2026fb2`, `bee7e523e`, `36f72ffcb`, `4748ea296`, `fffbab3b6`, `cdc0b1e58`, `1839314f0`, `29900be84`, `73fc6dd2b`, `483f69da8`, `268e8ab85`, `77710942c`, `1112dba4a`, `8edf6205b`, `6292541e8`, `f6b3c711f`, `145c2ca50`, `598744540`, `63b460400`, `e5a982cb3`, `66ccd6c5f`, `4a14b058f`, `121a149f8`, `fa0925299`, `aae001037`, `5f9a62f11`, `3655ae8e5`) | [Jump to Entry #15](#entry-15) |
 | Entry #14 | 2026-12-25T14:02:25Z | Sync fork with upstream main (85f70ad87) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`f61dc0d53`) | [Jump to Entry #14](#entry-14) |
 | Entry #13 | 2026-12-08T07:06:53Z | Shorten the GitHub About summary and promote the fork explainer to the top of the README | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`83744f338`) | [Jump to Entry #13](#entry-13) |
 | Entry #12 | 2026-12-08T07:05:07Z | Document the fork: README About rewrite and GitHub repository metadata | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`17ff20b7e`) | [Jump to Entry #12](#entry-12) |
@@ -714,5 +715,101 @@ Two merge-integration adjustments were required so the merged tree compiles clea
   - `machine-learning`: `uv run mypy immich_ml` — 0 issues across 32 files.
   - `machine-learning`: `uv run pytest test_main.py -q` — 205 passed, 5 skipped, 1 pre-existing Apple Silicon fork failure (`TestPreparedGraphs.test_compiles_where_the_provider_keeps_the_result`, tracked for deep-audit issue filing).
 - **Breaking Changes / Side Effects:** None to fork APIs; upstream v4 changes (e.g. `BaseHWConfig.isFrameVertical` rotation semantics and Postgres mount path updates) are evaluated in the post-merge deep audit.
+
+---
+
+<a id="entry-15"></a>
+## [Entry #15] 2026-12-25T17:05:46Z — Fix all 39 audited fork issues (#1-#39) across ML, Server, Web, Video Player, and Apple Silicon infra
+
+- **Date & Exact Timestamp:** `2026-12-25T17:05:46Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `39 Commits (`fb9559e71`, `2d0d8c6a0`, `8b39bc7d5`, `5d76eda05`, `ba5c4490f`, `cf3ee22bb`, `93bfdb5bf`, `75b768a6f`, `8205697bc`, `223264ed8`, `f090649e3`, `98a55d1a3`, `ad2026fb2`, `bee7e523e`, `36f72ffcb`, `4748ea296`, `fffbab3b6`, `cdc0b1e58`, `1839314f0`, `29900be84`, `73fc6dd2b`, `483f69da8`, `268e8ab85`, `77710942c`, `1112dba4a`, `8edf6205b`, `6292541e8`, `f6b3c711f`, `145c2ca50`, `598744540`, `63b460400`, `e5a982cb3`, `66ccd6c5f`, `4a14b058f`, `121a149f8`, `fa0925299`, `aae001037`, `5f9a62f11`, `3655ae8e5`)`
+  - Commit `fb9559e71` (`2026-12-25T14:09:41Z`): `test(ml): assert spec.directory for CoreML prepared graph test`
+  - Commit `2d0d8c6a0` (`2026-12-25T14:10:22Z`): `fix(ml): validate configured execution providers and reject empty entries`
+  - Commit `8b39bc7d5` (`2026-12-25T14:10:43Z`): `fix(ml): align macOS uvicorn entrypoint config, graceful shutdown, and sys.exit`
+  - Commit `5d76eda05` (`2026-12-25T14:11:16Z`): `fix(server): place -frames:v 1 after -i in decodeWithFfmpeg and log errors`
+  - Commit `ba5c4490f` (`2026-12-25T14:12:40Z`): `fix(server): override isFrameVertical for VideoToolbox hardware decode`
+  - Commit `cf3ee22bb` (`2026-12-25T14:13:25Z`): `fix(server): unconditionally convert numeric asset durations from ms to seconds`
+  - Commit `93bfdb5bf` (`2026-12-25T14:14:04Z`): `fix(server): warn on mismatched/corrupt embeddings and return null when uncombinable`
+  - Commit `75b768a6f` (`2026-12-25T14:14:35Z`): `fix(server): validate IMMICH_TRANSCODING_HARDWARE_ACCELERATION at startup and document it`
+  - Commit `8205697bc` (`2026-12-25T14:15:24Z`): `fix(server): share hashed /_app/immutable/ 404 helper returning standard JSON error`
+  - Commit `223264ed8` (`2026-12-25T14:15:46Z`): `fix(server): avoid duplicate CFR keyframes, 50m cap, and /tmp perm downgrade in video frame sampling`
+  - Commit `f090649e3` (`2026-12-25T14:17:31Z`): `fix(server): manage video sample frame lifecycle in MediaRepository and clean up face-frame sidecars`
+  - Commit `98a55d1a3` (`2026-12-25T14:18:02Z`): `fix(server): use maxDistance semantics and drift-resistant running sums for video face clustering`
+  - Commit `ad2026fb2` (`2026-12-25T14:19:07Z`): `fix(server): prevent overlapping video faces from claiming the same face row or sidecar on re-run`
+  - Commit `bee7e523e` (`2026-12-25T14:19:49Z`): `fix(server): skip inverse edit transforms and align face-frame sidecar paths for edited videos`
+  - Commit `36f72ffcb` (`2026-12-25T14:20:21Z`): `fix(web): move thumbhash decode cache to module script so instances share it`
+  - Commit `4748ea296` (`2026-12-25T14:21:22Z`): `fix(web): cap chunk-load reloads, share recovery helper, and surface update toast`
+  - Commit `fffbab3b6` (`2026-12-25T14:21:45Z`): `fix(web): replace fixed 15s upload hash timeout with chunked progress stall detection`
+  - Commit `cdc0b1e58` (`2026-12-25T14:22:17Z`): `fix(web): replace unbounded emptyOutDir:false with 1-generation immutable chunk retention`
+  - Commit `1839314f0` (`2026-12-25T14:22:57Z`): `fix(web): reference-count service worker image URL consumers before canceling`
+  - Commit `29900be84` (`2026-12-25T14:23:07Z`): `fix(web): reset skipFade and track asset.thumbhash in recycled Thumbnail instances`
+  - Commit `73fc6dd2b` (`2026-12-25T14:23:29Z`): `fix(web): read ApiError.details in getServerErrorMessage and preserve localized upload errors`
+  - Commit `483f69da8` (`2026-12-25T14:24:09Z`): `fix(web): convert v4 ms asset.duration to seconds and guard Infinity in video formatTime`
+  - Commit `268e8ab85` (`2026-12-25T14:24:25Z`): `fix(web): destroy Hls instance and abort stale listeners on <hls-video> teardown`
+  - Commit `77710942c` (`2026-12-25T16:56:19Z`): `fix(web): sync quality selection from playOriginalVideo instead of overriding menu choices`
+  - Commit `1112dba4a` (`2026-12-25T16:56:33Z`): `fix(web): prevent 2x speed-hold release from pausing video or getting stuck`
+  - Commit `8edf6205b` (`2026-12-25T16:56:57Z`): `fix(web): fix shifted </> speed shortcuts, gate shortcuts in face-edit mode, and correct tooltips`
+  - Commit `6292541e8` (`2026-12-25T16:57:07Z`): `fix(web): intercept Escape in capture phase to close VideoSettingsMenu without exiting AssetViewer`
+  - Commit `f6b3c711f` (`2026-12-25T16:57:17Z`): `fix(web): pass --media-object-fit CSS variable to <hls-video> for Fill Screen mode`
+  - Commit `145c2ca50` (`2026-12-25T16:57:32Z`): `fix(web): reset per-asset loading, HLS, resolution, and playback state on assetId change`
+  - Commit `598744540` (`2026-12-25T16:58:07Z`): `fix(web): preserve seek position across quality/HLS switches and unblock Autoplay Next from loop`
+  - Commit `63b460400` (`2026-12-25T16:58:34Z`): `fix(web): add scrubber keyboard support, guard NaN seeks, stop volume arrow bubbling, and enforce LTR controls`
+  - Commit `e5a982cb3` (`2026-12-25T16:59:04Z`): `fix(web): bind muted state, clamp volume, avoid persistent auto-mute, and keep 2x speed across canplay`
+  - Commit `66ccd6c5f` (`2026-12-25T17:01:16Z`): `fix(web): wire prev/next availability, scope fullscreen, format frame steps, guard scrub ticks, and add ARIA switches`
+  - Commit `4a14b058f` (`2026-12-25T17:01:29Z`): `fix(infra): untrack .env.isolated, ignore it in .gitignore, and bootstrap from example`
+  - Commit `121a149f8` (`2026-12-25T17:01:58Z`): `fix(scripts): harden ffmpeg-videotoolbox.sh arg rewriting, float CRF, filtergraphs, and Bash 3.2 safety`
+  - Commit `fa0925299` (`2026-12-25T17:02:45Z`): `fix(scripts): harden immich-macos.sh isolation, process lifecycle, ffmpeg shim, and v4 env vars`
+  - Commit `aae001037` (`2026-12-25T17:03:14Z`): `fix(scripts): prevent ML test deadlock, check prod ML port 3003, and warn on Docker errors`
+  - Commit `5f9a62f11` (`2026-12-25T17:03:54Z`): `fix(scripts): update e2e-verify.py for v4 APIs, dynamic chunks, env credentials, SKIP tracking, and cleanup`
+  - Commit `3655ae8e5` (`2026-12-25T17:04:26Z`): `fix(infra): align docker-compose.isolated.yml and .env.isolated.example with Immich v4`
+- **Files Touched Summary:** `53 files changed, 2146 insertions(+), 876 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Completed a full post-merge deep audit across all fork-specific code (`machine-learning/`, `server/`, `web/`, `scripts/`, `docker/`, and `.env.isolated*`), filed 27 net-new verified issues (`#13`–`#39`) on `Talhamehar007/immich-experimental` alongside the 12 previously open issues (`#1`–`#12`), and resolved all 39 open issues one by one in 39 atomic, issue-linked commits (`Fixes #1` through `Fixes #39`).
+
+Major classes of defects resolved:
+- **Machine Learning (`#10`, `#15`, `#20`):** Fixed unconditional CoreML `TestPreparedGraphs` test failure, hardened `MACHINE_LEARNING_EXECUTION_PROVIDERS` parsing/availability filtering/mutual-exclusion, and aligned the macOS uvicorn entrypoint with gunicorn config (`LOG_CONFIG`, graceful shutdown, proxy headers, `SIGTERM`/`SIGINT` draining, `sys.exit(0)`).
+- **Server (`#4`, `#5`, `#6`, `#9`, `#11`, `#13`, `#14`, `#16`, `#17`, `#18`, `#19`):** Fixed critical `-frames:v 1` ordering bug in `decodeWithFfmpeg` (exit 234), fixed rotated portrait scaling inversion in `VideotoolboxHwDecodeConfig` after upstream `#34374`, removed the `< 500 ms` duration heuristic in `parseDurationToSeconds`, made `combineEmbeddings` return `null` and warn on mismatched/corrupt vectors, added fail-fast validation + docs for `IMMICH_TRANSCODING_HARDWARE_ACCELERATION`, unified hashed `/_app/immutable/` JSON 404 responses, replaced CFR keyframe duplication and `/tmp` permission downgrade in `extractVideoSampleFrames`, moved sample-frame temp-dir lifecycle into `MediaRepository.withVideoSampleFrames()` with stale `.face-*.jpg` sidecar cleanup on re-detect and deletion, fixed video face clustering threshold/centroid drift using `maxDistance` + running `number[]` sums, prevented overlapping multi-frame video faces from claiming the same DB row on re-run, and skipped inverse edit transforms / aligned unedited preview sidecar paths for edited videos.
+- **Web & Video Player (`#1`, `#2`, `#3`, `#8`, `#12`, `#21`–`#34`):** Moved Thumbhash cache into `<script module>`, replaced unbounded chunk-reload loops with a shared capped recovery helper (`chunk-reload.ts`), replaced fixed 15 s upload hash timeout with chunked 30 s stall detection, replaced `emptyOutDir: false` with bounded 1-generation immutable chunk retention, added service-worker image URL reference counting, reset `skipFade` on recycled `Thumbnail`s, fixed `getServerErrorMessage` for `ApiError.details` without clobbering localized upload messages, and resolved 12 Video Player bugs (v4 ms duration & `Infinity` formatting, `<hls-video>` `Hls` teardown & abort guards, `playOriginalVideo` override, 2x speed-hold release/stuck bugs, shifted `<`/`>` shortcuts & face-edit gating & tooltips, capture-phase `Escape` for settings menu, `--media-object-fit` Shadow DOM fill mode, per-asset state resets, seek-preserving quality/HLS switches & `effectiveLoop` for Autoplay Next, scrubber/volume keyboard accessibility & `NaN`/RTL guards, volume/mute sync & non-persistent autoplay mute, explicit prev/next props, scoped fullscreen, formatted frame steps, scrub-tick guard, stats offset/codec, and ARIA switches).
+- **Scripts, Docker & Isolated Infra (`#7`, `#35`–`#39`):** Untracked and gitignored `.env.isolated` with auto-bootstrap, rewrote `ffmpeg-videotoolbox.sh` with two-pass post-input parsing, float CRF via `awk`, scoped filtergraph `tonemapx=` rewriting, WebP flag stripping, self-recursion protection, and Bash 3.2 empty-array safety; hardened `immich-macos.sh` loopback binding, process-group stops, repo-scoped fallbacks, `bin/ffmpeg` shim, CWD anchoring, complete prod port checks, and v4 env/ping probes; fixed `test-apple-silicon.py` startup deadlock, ML port 3003 check, and Docker error handling; updated `e2e-verify.py` for v4 APIs, dynamic chunk discovery, env credentials, `SKIP` tracking, and asset cleanup; and aligned `docker-compose.isolated.yml` + `.env.isolated.example` with Immich v4 (`postgres:19-vectorchord1.5.0`, `/var/lib/postgresql`, `/cache` mount, Valkey 9 digest, portable `${HOME}` paths, and single-quoted JSON array).
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`machine-learning/immich_ml/__main__.py`, `config.py`, `sessions/ort.py`, `test_main.py`** (`#10`, `#15`, `#20`):
+  - **Functions / Classes / Symbols Modified:** `_serve_macos`, `Settings._parse_execution_providers`, `_providers_default`, `TestPreparedGraphs.test_compiles_where_the_provider_keeps_the_result`, `TestOrtSessions.test_sets_custom_execution_providers`.
+  - **Detailed Breakdown of Changes:** Aligned macOS uvicorn `Config` with gunicorn settings and signal handlers; normalized string/list provider configs and filtered against `ort.get_available_providers()` with fallback; updated CoreML prepared-graph test assertions to `spec.directory`.
+  - **Reason & Technical Impact:** Restores 100% green ML pytest/ruff/mypy checks and prevents invalid provider or graceful-shutdown failures on Apple Silicon.
+- **`server/src/repositories/media.repository.ts`, `server/src/utils/media.ts`, `misc.ts`, `request.ts`, `server/src/dtos/config.dto.ts`, `server/src/services/person.service.ts`, `smart-info.service.ts`, `asset.service.ts`, `api.service.ts`, `maintenance-worker.service.ts`, specs & mocks** (`#4`, `#5`, `#6`, `#9`, `#11`, `#13`, `#14`, `#16`, `#17`, `#18`, `#19`):
+  - **Functions / Classes / Symbols Modified:** `decodeWithFfmpeg`, `extractVideoSampleFrames`, `withVideoSampleFrames`, `VideotoolboxSwDecodeConfig.isFrameVertical`, `parseDurationToSeconds`, `combineEmbeddings`, `resolveDefaultTranscodeHardwareAcceleration`, `isMissingBuildAsset`, `sendMissingBuildAssetResponse`, `PersonService.handleDetectFaces`, `PersonService.cleanupFaceFrameSidecars`, `SmartInfoService.handleEncodeClip`, `AssetService.handleAssetDeletion`.
+  - **Detailed Breakdown of Changes:** Fixed FFmpeg output option placement, rotated VideoToolbox scaling, ms-to-seconds duration parsing, mismatched-dimension embedding warnings, startup env validation, shared JSON 404 helper, VFR keyframe sampling without temp-dir permission downgrade, repository-owned temp frame cleanup, drift-resistant `maxDistance` clustering, `claimedFaceIds` deduplication, edited-video transform/path alignment, and `.face-*.jpg` sidecar cleanup.
+  - **Reason & Technical Impact:** Eliminates silent fallbacks, disk leaks, rotated-video distortion, and multi-frame face corruption across the server media/ML pipeline.
+- **`web/src/lib/components/Thumbhash.svelte`, `Image.svelte`, `Thumbnail.svelte`, `web/src/hooks.client.ts`, `web/src/routes/+layout.svelte`, `web/vite.config.ts`, `web/src/lib/utils.ts`, `handle-error.ts`, `file-uploader.ts`, `sw-messaging.ts`, `chunk-reload.ts`, `web/src/lib/workers/hash-file.ts`** (`#1`, `#2`, `#3`, `#8`, `#12`, `#31`, `#33`):
+  - **Functions / Classes / Symbols Modified:** `getDecodedThumbhash`, `attemptChunkReload`, `isChunkLoadError`, `hashFile`, `retainPreviousBuildGeneration`, `acquireImageUrl`, `cancelImageUrl`, `uploadRequest`, `getServerErrorMessage`, `formatErrorPayload`.
+  - **Detailed Breakdown of Changes:** Shared module-level thumbhash cache, capped chunk-reload helper, chunked hashing progress stall detector, bounded 1-generation build retention plugin, ref-counted SW image cancelation, recycled `Thumbnail` `skipFade` reset, and `ApiError.details` parsing preserving localized errors.
+  - **Reason & Technical Impact:** Prevents reload loops, large-upload hash timeouts, unbounded build growth, cross-component image cancelation, blank recycled thumbnails, and broken error toasts.
+- **`web/src/lib/components/asset-viewer/VideoNativeViewer.svelte`, `VideoWrapperViewer.svelte`, `AssetViewer.svelte`, `video-player/VideoControlsBar.svelte`, `VideoScrubber.svelte`, `VideoSettingsMenu.svelte`, `VideoFeedbackOverlay.svelte`, `VideoStatsForNerds.svelte`, `video-player.spec.ts`** (`#21`–`#30`, `#32`, `#34`):
+  - **Functions / Classes / Symbols Modified:** `parseAssetDuration`, `getSafeDuration`, `wireHlsListeners`, `handleLoadedMetadata`, `handleCanPlay`, `handleNativeVolumeChange`, `handleSelectQuality`, `toggleLiveTranscoding`, `handleVideoPointerDown`, `handleVideoPointerUp`, `toggleFullscreen`, `VideoScrubber.handleKeyDown`, `VideoFeedbackOverlay.formatSeekLabel`.
+  - **Detailed Breakdown of Changes:** Fixed v4 millisecond duration and `Infinity` display, proper `Hls` teardown + abort checks, quality/original sync, 2x hold click suppression & off-element cleanup, shifted `<`/`>` shortcuts + face-edit gating + tooltips, capture-phase `Escape`, `--media-object-fit`, per-asset state resets, seek-preserving stream switches + `effectiveLoop`, full slider keyboard support + RTL `dir="ltr"`, clamped/synced volume & non-persistent autoplay mute, explicit prev/next flags, container-scoped fullscreen, frame-step labels, scrub-safe stats ticks, stats positioning/codec, and ARIA switch roles.
+  - **Reason & Technical Impact:** Makes the custom video player suite reliable, leak-free, keyboard-accessible, and consistent with Immich v4.
+- **`.gitignore`, `.env.isolated` (untracked), `.env.isolated.example`, `docker/docker-compose.isolated.yml`, `docs/isolated-environment.md`, `scripts/apple-silicon/ffmpeg-videotoolbox.sh`, `scripts/apple-silicon/bin/ffmpeg`, `scripts/apple-silicon/immich-macos.sh`, `scripts/apple-silicon/test-apple-silicon.py`, `scripts/e2e-verify.py`** (`#7`, `#35`–`#39`):
+  - **Detailed Breakdown of Changes:** Untracked `.env.isolated`, hardened FFmpeg wrapper and macOS native launcher, added `bin/ffmpeg` shim, fixed ML test deadlock and isolation checks, modernized `e2e-verify.py` for v4, and upgraded isolated compose/env files to Postgres 19 + Valkey 9 + v4 variables.
+  - **Reason & Technical Impact:** Restores strict loopback isolation, prevents production process interference, and aligns Apple Silicon tooling with Immich v4.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `server`: `tsc --noEmit` — 0 errors; `vitest --config test/vitest.config.mjs run src/utils/misc.spec.ts src/services/person.service.spec.ts src/services/smart-info.service.spec.ts src/services/media.service.spec.ts src/services/api.service.spec.ts src/services/asset.service.spec.ts` — 6/6 files, 447/447 tests passed.
+  - `web`: `pnpm run check:typescript` & `pnpm run check:svelte` — 0 errors, 0 warnings; `pnpm exec vitest run src/lib/components/asset-viewer/video-player/video-player.spec.ts src/lib/components/Image.spec.ts src/lib/utils/file-uploader.spec.ts src/lib/utils/chunk-reload.spec.ts src/lib/utils.spec.ts` — 5/5 files, 45/45 tests passed in Chromium.
+  - `machine-learning`: `uv run pytest test_main.py -q` — 206 passed, 5 skipped; `uv run ruff check immich_ml test_main.py` — all checks passed; `uv run mypy immich_ml` — 0 issues across 32 files.
+  - `scripts`: `/bin/bash -n` on all shell scripts, `ffmpeg-videotoolbox.sh` mock argument-rewriting assertions, `python3 -m py_compile` on Python scripts, and `docker compose -f docker/docker-compose.isolated.yml config --quiet` — all passed.
+- **Breaking Changes / Side Effects:**
+  - `.env.isolated` is now untracked and ignored by git (bootstrapped automatically from `.env.isolated.example` on first run of `immich-macos.sh`).
+  - `docker/docker-compose.isolated.yml` upgraded from Postgres 14 (`/var/lib/postgresql/data`) to Postgres 19 (`/var/lib/postgresql`) to match Immich v4; existing PG14 `immich_exp_pgdata` volumes must be recreated or migrated before starting the isolated DB.
+  - `IMMICH_TRANSCODING_HARDWARE_ACCELERATION` now fails fast at startup if set to an unrecognized value.
 
 ---
