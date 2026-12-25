@@ -128,6 +128,7 @@
   let showVideo = $state(true);
   let hasFocused = $state(false);
   let activeSession: { assetId: string; id: string } | undefined;
+  let pendingResume: { time: number; play: boolean } | null = null;
   let rebuildCount = 0;
   let statsUpdateTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -143,6 +144,7 @@
     if (assetId !== previousAssetId) {
       previousAssetId = assetId;
       previousPlayOriginalVideo = playOriginalVideo;
+      pendingResume = null;
       isLoading = true;
       hasLoadedMetadata = false;
       currentTime = 0;
@@ -170,6 +172,8 @@
       }
     }
   });
+
+  const effectiveLoop = $derived($loopVideoPreference && loopVideo && !isAutoplayNext);
 
   let useHls = $derived(
     isLiveTranscoding &&
@@ -272,12 +276,13 @@
   const updateQualitiesList = (hlsApi?: Hls) => {
     const list: QualityOption[] = [];
 
-    // Auto option
-    list.push({
-      id: 'auto',
-      label: currentResolutionLabel ? `Auto (${currentResolutionLabel})` : 'Auto (Recommended)',
-      resolutionLabel: currentResolutionLabel || undefined,
-    });
+    if (publicConfig.ffmpeg.realtime.enabled) {
+      list.push({
+        id: 'auto',
+        label: currentResolutionLabel ? `Auto (${currentResolutionLabel})` : 'Auto (Recommended)',
+        resolutionLabel: currentResolutionLabel || undefined,
+      });
+    }
 
     // If HLS levels exist, add individual resolutions
     if (hlsApi && hlsApi.levels && hlsApi.levels.length > 0) {
@@ -481,9 +486,10 @@
       rebuildCount = 0;
       releaseSession();
       if (isHlsElement(el)) {
+        const resumeTime = pendingResume?.time;
         el.config = hlsConfig;
         el.src = assetFileUrl;
-        queueMicrotask(() => wireHlsListeners(el, assetId, () => aborted));
+        queueMicrotask(() => wireHlsListeners(el, assetId, () => aborted, resumeTime));
       } else {
         el.load();
       }
@@ -526,6 +532,23 @@
       hideControlsTimer = setTimeout(() => {
         showControls = false;
       }, 2500);
+    }
+  };
+
+  const handleLoadedMetadata = (video: HTMLVideoElement) => {
+    hasLoadedMetadata = true;
+    duration = getSafeDuration(video);
+    if (pendingResume) {
+      const resume = pendingResume;
+      pendingResume = null;
+      if (Number.isFinite(resume.time) && resume.time > 0) {
+        const maxDuration = getSafeDuration(video);
+        video.currentTime = maxDuration > 0 ? Math.min(resume.time, maxDuration) : resume.time;
+        currentTime = video.currentTime;
+      }
+      if (resume.play) {
+        void video.play().catch(() => {});
+      }
     }
   };
 
@@ -684,31 +707,42 @@
     }
     const curTime = videoPlayer.currentTime;
     const wasPlaying = !videoPlayer.paused;
+    const wasUsingHls = useHls;
+    const prevMode = selectedQualityMode;
 
     switch (quality.id) {
       case 'original': {
+        if (prevMode !== 'original') {
+          pendingResume = { time: curTime, play: wasPlaying };
+        }
         selectedQualityMode = 'original';
         isLiveTranscoding = false;
-
         break;
       }
       case 'transcoded': {
+        if (prevMode !== 'transcoded') {
+          pendingResume = { time: curTime, play: wasPlaying };
+        }
         selectedQualityMode = 'transcoded';
         isLiveTranscoding = false;
-
         break;
       }
       case 'auto': {
+        if (!wasUsingHls) {
+          pendingResume = { time: curTime, play: wasPlaying };
+        }
         selectedQualityMode = 'auto';
         isLiveTranscoding = true;
         if (isHlsElement(videoPlayer) && videoPlayer.api) {
           videoPlayer.api.currentLevel = -1;
         }
-
         break;
       }
       default: {
         if (quality.isHls && quality.levelIndex !== undefined) {
+          if (!wasUsingHls) {
+            pendingResume = { time: curTime, play: wasPlaying };
+          }
           selectedQualityMode = quality.levelIndex;
           isLiveTranscoding = true;
           if (isHlsElement(videoPlayer) && videoPlayer.api) {
@@ -717,15 +751,6 @@
         }
       }
     }
-
-    queueMicrotask(() => {
-      if (videoPlayer) {
-        videoPlayer.currentTime = curTime;
-        if (wasPlaying) {
-          void videoPlayer.play();
-        }
-      }
-    });
 
     resetHideControlsTimer();
   };
@@ -770,6 +795,9 @@
   };
 
   const toggleLiveTranscoding = () => {
+    if (videoPlayer) {
+      pendingResume = { time: videoPlayer.currentTime, play: !videoPlayer.paused };
+    }
     isLiveTranscoding = !isLiveTranscoding;
     selectedQualityMode = isLiveTranscoding ? 'auto' : 'transcoded';
     resetHideControlsTimer();
@@ -851,10 +879,10 @@
   };
 
   const handleVideoEnded = () => {
-    if ($loopVideoPreference && loopVideo) {
+    if (effectiveLoop) {
       if (videoPlayer) {
         videoPlayer.currentTime = 0;
-        void videoPlayer.play();
+        void videoPlayer.play().catch(() => {});
       }
       return;
     }
@@ -1030,14 +1058,14 @@
         {#if useHls}
           <hls-video
             bind:this={videoPlayer}
-            loop={$loopVideoPreference && loopVideo}
+            loop={effectiveLoop}
             autoplay={$autoPlayVideo}
             disablePictureInPicture={!extendedControls}
             playsinline
             {...useSwipe(onSwipe)}
             style:--media-object-fit={fitMode}
             class="size-full {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
-            onloadedmetadata={() => (hasLoadedMetadata = true)}
+            onloadedmetadata={(e: Event) => handleLoadedMetadata(e.currentTarget as HTMLVideoElement)}
             oncanplay={(e: Event) => handleCanPlay(e.currentTarget as HTMLVideoElement)}
             onplay={() => (isPaused = false)}
             onpause={() => (isPaused = true)}
@@ -1062,13 +1090,13 @@
           <video
             bind:this={videoPlayer}
             src={assetFileUrl}
-            loop={$loopVideoPreference && loopVideo}
+            loop={effectiveLoop}
             autoplay={$autoPlayVideo}
             disablePictureInPicture={!extendedControls}
             playsinline
             {...useSwipe(onSwipe)}
             class="size-full {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
-            onloadedmetadata={() => (hasLoadedMetadata = true)}
+            onloadedmetadata={(e) => handleLoadedMetadata(e.currentTarget)}
             oncanplay={(e) => handleCanPlay(e.currentTarget)}
             onplay={() => (isPaused = false)}
             onpause={() => (isPaused = true)}
