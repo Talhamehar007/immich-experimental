@@ -127,9 +127,15 @@
 
   let showVideo = $state(true);
   let hasFocused = $state(false);
+  let hasAppliedInitialSettings = false;
+  let hasNotifiedVideoStarted = false;
+  let isLocalAutoplayMuted = false;
   let activeSession: { assetId: string; id: string } | undefined;
   let pendingResume: { time: number; play: boolean } | null = null;
   let rebuildCount = 0;
+
+  const clampVolume = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1);
+  let lastNonZeroVolume = clampVolume($videoViewerVolume) || 0.5;
   let statsUpdateTimer: ReturnType<typeof setInterval> | undefined;
 
   const MAX_REBUILDS = 1;
@@ -482,6 +488,9 @@
     if (el && assetFileUrl) {
       hasFocused = false;
       hasLoadedMetadata = false;
+      hasAppliedInitialSettings = false;
+      hasNotifiedVideoStarted = false;
+      isLocalAutoplayMuted = false;
       isLoading = true;
       rebuildCount = 0;
       releaseSession();
@@ -538,6 +547,14 @@
   const handleLoadedMetadata = (video: HTMLVideoElement) => {
     hasLoadedMetadata = true;
     duration = getSafeDuration(video);
+    if (!hasAppliedInitialSettings) {
+      hasAppliedInitialSettings = true;
+      video.volume = clampVolume($videoViewerVolume);
+      video.muted = $videoViewerMuted;
+      if (!isSpeedBoostActive) {
+        video.playbackRate = playbackRate;
+      }
+    }
     if (pendingResume) {
       const resume = pendingResume;
       pendingResume = null;
@@ -547,33 +564,59 @@
         currentTime = video.currentTime;
       }
       if (resume.play) {
-        void video.play().catch(() => {});
+        void video.play().catch(() => {
+          isPaused = true;
+        });
       }
     }
   };
 
   const handleCanPlay = async (video: HTMLVideoElement) => {
     try {
-      video.volume = $videoViewerVolume;
-      video.muted = $videoViewerMuted;
-      video.playbackRate = playbackRate;
+      if (!hasAppliedInitialSettings) {
+        hasAppliedInitialSettings = true;
+        video.volume = clampVolume($videoViewerVolume);
+        video.muted = $videoViewerMuted;
+        if (!isSpeedBoostActive) {
+          video.playbackRate = playbackRate;
+        }
+      }
       if (!video.paused) {
         await video.play();
-        onVideoStarted();
+        if (!hasNotifiedVideoStarted) {
+          hasNotifiedVideoStarted = true;
+          onVideoStarted();
+        }
       }
     } catch (error) {
       if (error instanceof DOMException && error.name === 'NotAllowedError') {
         try {
+          isLocalAutoplayMuted = true;
           video.muted = true;
-          $videoViewerMuted = true;
           await video.play();
-          onVideoStarted();
+          if (!hasNotifiedVideoStarted) {
+            hasNotifiedVideoStarted = true;
+            onVideoStarted();
+          }
         } catch {
-          // ignore auto-play failure
+          isPaused = true;
         }
       }
     } finally {
       isLoading = false;
+    }
+  };
+
+  const handleNativeVolumeChange = (video: HTMLVideoElement) => {
+    const safeVol = clampVolume(video.volume);
+    if (safeVol > 0) {
+      lastNonZeroVolume = safeVol;
+    }
+    if (safeVol !== $videoViewerVolume) {
+      $videoViewerVolume = safeVol;
+    }
+    if (!isLocalAutoplayMuted && video.muted !== $videoViewerMuted) {
+      $videoViewerMuted = video.muted;
     }
   };
 
@@ -583,9 +626,11 @@
       return;
     }
     if (videoPlayer.paused) {
-      void videoPlayer.play();
       isPaused = false;
       flashPlayIcon(false);
+      void videoPlayer.play().catch(() => {
+        isPaused = true;
+      });
     } else {
       videoPlayer.pause();
       isPaused = true;
@@ -643,8 +688,12 @@
     if (!videoPlayer) {
       return;
     }
-    const newVol = Math.max(0, Math.min(1, Math.round((videoPlayer.volume + delta) * 20) / 20));
+    const newVol = clampVolume(Math.round((videoPlayer.volume + delta) * 20) / 20);
+    isLocalAutoplayMuted = false;
     videoPlayer.volume = newVol;
+    if (newVol > 0) {
+      lastNonZeroVolume = newVol;
+    }
     $videoViewerVolume = newVol;
     if (newVol > 0 && videoPlayer.muted) {
       videoPlayer.muted = false;
@@ -666,9 +715,14 @@
     if (!videoPlayer) {
       return;
     }
-    videoPlayer.volume = newVol;
-    $videoViewerVolume = newVol;
-    if (newVol > 0 && videoPlayer.muted) {
+    const clamped = clampVolume(newVol);
+    isLocalAutoplayMuted = false;
+    videoPlayer.volume = clamped;
+    if (clamped > 0) {
+      lastNonZeroVolume = clamped;
+    }
+    $videoViewerVolume = clamped;
+    if (clamped > 0 && videoPlayer.muted) {
       videoPlayer.muted = false;
       $videoViewerMuted = false;
     }
@@ -679,8 +733,19 @@
     if (!videoPlayer) {
       return;
     }
-    videoPlayer.muted = !videoPlayer.muted;
-    $videoViewerMuted = videoPlayer.muted;
+    isLocalAutoplayMuted = false;
+    if (videoPlayer.muted || videoPlayer.volume === 0) {
+      const restored = lastNonZeroVolume > 0 ? lastNonZeroVolume : 0.5;
+      if (videoPlayer.volume === 0) {
+        videoPlayer.volume = restored;
+        $videoViewerVolume = restored;
+      }
+      videoPlayer.muted = false;
+      $videoViewerMuted = false;
+    } else {
+      videoPlayer.muted = true;
+      $videoViewerMuted = true;
+    }
 
     volumeFeedback = { volume: videoPlayer.volume, muted: videoPlayer.muted };
     if (volumeFeedbackTimer) {
@@ -1059,6 +1124,7 @@
           <hls-video
             bind:this={videoPlayer}
             loop={effectiveLoop}
+            muted={$videoViewerMuted}
             autoplay={$autoPlayVideo}
             disablePictureInPicture={!extendedControls}
             playsinline
@@ -1067,6 +1133,7 @@
             class="size-full {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
             onloadedmetadata={(e: Event) => handleLoadedMetadata(e.currentTarget as HTMLVideoElement)}
             oncanplay={(e: Event) => handleCanPlay(e.currentTarget as HTMLVideoElement)}
+            onvolumechange={(e: Event) => handleNativeVolumeChange(e.currentTarget as HTMLVideoElement)}
             onplay={() => (isPaused = false)}
             onpause={() => (isPaused = true)}
             ontimeupdate={() => {
@@ -1091,6 +1158,7 @@
             bind:this={videoPlayer}
             src={assetFileUrl}
             loop={effectiveLoop}
+            muted={$videoViewerMuted}
             autoplay={$autoPlayVideo}
             disablePictureInPicture={!extendedControls}
             playsinline
@@ -1098,6 +1166,7 @@
             class="size-full {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
             onloadedmetadata={(e) => handleLoadedMetadata(e.currentTarget)}
             oncanplay={(e) => handleCanPlay(e.currentTarget)}
+            onvolumechange={(e) => handleNativeVolumeChange(e.currentTarget)}
             onplay={() => (isPaused = false)}
             onpause={() => (isPaused = true)}
             ontimeupdate={() => {
