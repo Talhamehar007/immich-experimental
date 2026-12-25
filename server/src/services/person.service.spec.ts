@@ -1789,6 +1789,65 @@ describe(PersonService.name, () => {
         ],
       );
     });
+
+    it('should separate two distinct people alternating across video frames without centroid drift', async () => {
+      const assetId = newUuid();
+      const faceId1 = newUuid();
+      const faceId2 = newUuid();
+      const asset = AssetFactory.from({
+        id: assetId,
+        type: AssetType.Video,
+        originalPath: '/videos/interview.mp4',
+        duration: 10_000,
+      })
+        .file({ type: AssetFileType.Preview })
+        .exif()
+        .build();
+      const sampledFrames = ['/tmp/immich-video-frames-alt/f1.jpg', '/tmp/immich-video-frames-alt/f2.jpg', '/tmp/immich-video-frames-alt/f3.jpg', '/tmp/immich-video-frames-alt/f4.jpg'];
+
+      mocks.assetJob.getForDetectFacesJob.mockResolvedValue(getForDetectedFaces(asset));
+      mocks.media.withVideoSampleFrames.mockImplementation(async (_input, _maxFrames, _duration, fn) =>
+        fn(sampledFrames),
+      );
+      mocks.crypto.randomUUID.mockReturnValueOnce(faceId1).mockReturnValueOnce(faceId2);
+      mocks.person.refreshFaces.mockResolvedValue();
+
+      mocks.machineLearning.detectFaces
+        .mockResolvedValueOnce({
+          imageHeight: 1080,
+          imageWidth: 1920,
+          faces: [{ boundingBox: { x1: 100, y1: 100, x2: 200, y2: 200 }, embedding: '[1, 0, 0, 0]', score: 0.9 }],
+        })
+        .mockResolvedValueOnce({
+          imageHeight: 1080,
+          imageWidth: 1920,
+          faces: [{ boundingBox: { x1: 300, y1: 100, x2: 400, y2: 200 }, embedding: '[0, 1, 0, 0]', score: 0.92 }],
+        })
+        .mockResolvedValueOnce({
+          imageHeight: 1080,
+          imageWidth: 1920,
+          faces: [{ boundingBox: { x1: 105, y1: 102, x2: 205, y2: 202 }, embedding: '[0.95, 0.05, 0, 0]', score: 0.85 }],
+        })
+        .mockResolvedValueOnce({
+          imageHeight: 1080,
+          imageWidth: 1920,
+          faces: [{ boundingBox: { x1: 305, y1: 102, x2: 405, y2: 202 }, embedding: '[0.05, 0.95, 0, 0]', score: 0.88 }],
+        });
+
+      await expect(sut.handleDetectFaces({ id: asset.id })).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.person.refreshFaces).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({ id: faceId1, boundingBoxX1: 100 }),
+          expect.objectContaining({ id: faceId2, boundingBoxX1: 300 }),
+        ],
+        [],
+        [
+          { faceId: faceId1, embedding: expect.any(String) },
+          { faceId: faceId2, embedding: expect.any(String) },
+        ],
+      );
+    });
   });
 
   describe('handleRecognizeFaces', () => {

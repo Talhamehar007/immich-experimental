@@ -501,14 +501,16 @@ export class PersonService extends BaseService {
           if (sampleFrames.length === 0) {
             return;
           }
-          const minSimilarity = Math.max(0.45, 1 - (machineLearning.facialRecognition.maxDistance ?? 0.5));
+          const maxDistance = machineLearning.facialRecognition.maxDistance ?? 0.5;
+          const maxClusters = 50;
           const clusters: Array<{
             bestFace: Face;
             bestFramePath: string;
             imageHeight: number;
             imageWidth: number;
             embeddings: string[];
-            centroid: number[] | null;
+            anchorVector: number[] | null;
+            sumVector: number[] | null;
           }> = [];
           let firstHeight = 0;
           let firstWidth = 0;
@@ -529,16 +531,18 @@ export class PersonService extends BaseService {
               for (const face of frameRes.faces) {
                 const vec = parseEmbeddingVector(face.embedding);
                 let bestClusterIndex = -1;
-                let bestSim = -1;
+                let bestDistance = Number.POSITIVE_INFINITY;
 
                 if (vec) {
                   for (const [idx, cluster] of clusters.entries()) {
-                    if (!cluster.centroid) {
+                    if (!cluster.sumVector || !cluster.anchorVector) {
                       continue;
                     }
-                    const sim = cosineSimilarity(vec, cluster.centroid);
-                    if (sim >= minSimilarity && sim > bestSim) {
-                      bestSim = sim;
+                    const meanDistance = 1 - cosineSimilarity(vec, cluster.sumVector);
+                    const anchorDistance = 1 - cosineSimilarity(vec, cluster.anchorVector);
+                    const distance = Math.max(meanDistance, anchorDistance);
+                    if (distance <= maxDistance && distance < bestDistance) {
+                      bestDistance = distance;
                       bestClusterIndex = idx;
                     }
                   }
@@ -547,26 +551,29 @@ export class PersonService extends BaseService {
                 if (bestClusterIndex !== -1) {
                   const cluster = clusters[bestClusterIndex];
                   cluster.embeddings.push(face.embedding);
-                  const combined = combineEmbeddings(cluster.embeddings, (warning) => {
-                    this.logger.warn(
-                      `Dropped face embeddings while updating video cluster for asset ${asset.id}: valid=${warning.validCount}/${warning.totalCount}, expectedDim=${warning.expectedDim}, mismatchedDims=[${warning.mismatchedDims.join(',')}], invalid=${warning.invalidCount}`,
-                    );
-                  });
-                  cluster.centroid = combined ? parseEmbeddingVector(combined) : cluster.centroid;
+                  if (vec && cluster.sumVector && vec.length === cluster.sumVector.length) {
+                    for (let i = 0; i < vec.length; i++) {
+                      cluster.sumVector[i] += vec[i];
+                    }
+                  }
                   if ((face.score ?? 0) > (cluster.bestFace.score ?? 0)) {
                     cluster.bestFace = face;
                     cluster.bestFramePath = framePath;
                     cluster.imageHeight = frameRes.imageHeight;
                     cluster.imageWidth = frameRes.imageWidth;
+                    if (vec) {
+                      cluster.anchorVector = vec;
+                    }
                   }
-                } else {
+                } else if (clusters.length < maxClusters) {
                   clusters.push({
                     bestFace: face,
                     bestFramePath: framePath,
                     imageHeight: frameRes.imageHeight,
                     imageWidth: frameRes.imageWidth,
                     embeddings: [face.embedding],
-                    centroid: vec,
+                    anchorVector: vec,
+                    sumVector: vec ? [...vec] : null,
                   });
                 }
               }
