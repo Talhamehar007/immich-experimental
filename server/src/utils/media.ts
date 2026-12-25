@@ -1123,6 +1123,10 @@ export class VideotoolboxSwDecodeConfig extends BaseHWConfig {
     return options;
   }
 
+  isFrameVertical(videoStream: VideoStreamInfo) {
+    return isVideoVertical(videoStream);
+  }
+
   getFilterOptions(videoStream: VideoStreamInfo): string[] {
     const options: string[] = [];
     if (this.shouldScale(videoStream)) {
