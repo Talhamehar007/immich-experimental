@@ -303,10 +303,11 @@
         const height = level.height;
         const resName =
           height >= 2160 ? '4K 2160p' : height >= 1440 ? '2K 1440p' : height >= 720 ? `${height}p HD` : `${height}p`;
+        const resBadge = height >= 2160 ? '4K' : height >= 1440 ? '2K' : height >= 720 ? 'HD' : undefined;
         list.push({
           id: `hls-${index}`,
           label: resName,
-          resolutionLabel: height >= 720 ? 'HD' : undefined,
+          resolutionLabel: resBadge,
           height: level.height,
           width: level.width,
           bitrate: level.bitrate,
@@ -317,10 +318,20 @@
       }
     }
 
-    // Direct stream options
-    const origHeight = asset.height || 1080;
+    const origShortSide =
+      asset.width && asset.height ? Math.min(asset.width, asset.height) : (asset.height ?? 1080);
+    const origLongSide =
+      asset.width && asset.height ? Math.max(asset.width, asset.height) : (asset.height ?? 1080);
     const origLabel =
-      origHeight >= 2160 ? 'Original (4K)' : origHeight >= 1080 ? 'Original (1080p)' : 'Original (Source)';
+      origShortSide >= 4320 || origLongSide >= 7680
+        ? 'Original (8K)'
+        : origShortSide >= 2160 || origLongSide >= 3840
+          ? 'Original (4K)'
+          : origShortSide >= 1440
+            ? 'Original (2K)'
+            : origShortSide >= 1080
+              ? 'Original (1080p)'
+              : 'Original (Source)';
     list.push(
       {
         id: 'original',
