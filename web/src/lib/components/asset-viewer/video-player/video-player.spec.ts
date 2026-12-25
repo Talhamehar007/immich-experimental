@@ -206,5 +206,66 @@ describe('YouTube Video Player Components', () => {
       await tick();
       expect(onToggleFullscreen).toHaveBeenCalledTimes(1);
     });
+
+    it.each([
+      {
+        quality: { id: 'original', label: 'Original (4K)', width: 3840, height: 2160 },
+        expected: '4K',
+      },
+      {
+        quality: { id: 'original', label: 'Original (4K)', width: 2160, height: 3840 },
+        expected: '4K',
+      },
+      {
+        quality: { id: 'hls-2k', label: '2K 1440p', width: 2560, height: 1440 },
+        expected: '2K',
+      },
+      {
+        quality: { id: 'hls-1080', label: '1080p HD', width: 1920, height: 1080 },
+        expected: 'HD',
+      },
+      {
+        quality: { id: 'hls-480', label: '480p', width: 854, height: 480 },
+        expected: '',
+      },
+    ])('shows "$expected" badge on settings gear for $quality.label', async ({ quality, expected }) => {
+      const { container } = await render(VideoControlsBar, {
+        isPaused: true,
+        currentTime: 0,
+        duration: 60,
+        buffered: null,
+        volume: 1,
+        isMuted: false,
+        playbackRate: 1,
+        fitMode: 'contain',
+        isAutoplayNext: false,
+        isFullscreen: false,
+        isSettingsOpen: false,
+        qualities: [quality],
+        activeQualityId: quality.id,
+        isLooping: false,
+        isLiveTranscoding: false,
+        canLiveTranscode: true,
+        showStatsForNerds: false,
+        onTogglePlay: vi.fn(),
+        onSeek: vi.fn(),
+        onVolumeChange: vi.fn(),
+        onToggleMute: vi.fn(),
+        onToggleAutoplayNext: vi.fn(),
+        onTogglePiP: vi.fn(),
+        onToggleFitMode: vi.fn(),
+        onToggleSettings: vi.fn(),
+        onCloseSettings: vi.fn(),
+        onToggleFullscreen: vi.fn(),
+        onSelectSpeed: vi.fn(),
+        onSelectQuality: vi.fn(),
+        onToggleLoop: vi.fn(),
+        onToggleLiveTranscoding: vi.fn(),
+        onToggleStatsForNerds: vi.fn(),
+      });
+
+      const settingsBtn = container.querySelector('[aria-label="Settings"]') as HTMLElement;
+      expect(settingsBtn.textContent?.trim() ?? '').toBe(expected);
+    });
   });
 });

@@ -131,15 +131,51 @@
 
   const activeQuality = $derived(qualities.find((q) => q.id === activeQualityId) || qualities[0]);
 
-  const isHdOrBetter = $derived.by(() => {
+  const qualityBadge = $derived.by(() => {
     if (!activeQuality) {
-      return false;
+      return null;
     }
-    return (
-      (activeQuality.height && activeQuality.height >= 720) ||
+    const shortSide =
+      activeQuality.width && activeQuality.height
+        ? Math.min(activeQuality.width, activeQuality.height)
+        : activeQuality.height;
+    const longSide =
+      activeQuality.width && activeQuality.height
+        ? Math.max(activeQuality.width, activeQuality.height)
+        : activeQuality.height;
+
+    if (
+      (shortSide && shortSide >= 4320) ||
+      (longSide && longSide >= 7680) ||
+      activeQuality.label.includes('8K') ||
+      activeQuality.label.includes('4320p')
+    ) {
+      return '8K';
+    }
+    if (
+      (shortSide && shortSide >= 2160) ||
+      (longSide && longSide >= 3840) ||
+      activeQuality.label.includes('4K') ||
+      activeQuality.label.includes('2160p')
+    ) {
+      return '4K';
+    }
+    if (
+      (shortSide && shortSide >= 1440) ||
+      activeQuality.label.includes('2K') ||
+      activeQuality.label.includes('1440p')
+    ) {
+      return '2K';
+    }
+    if (
+      (shortSide && shortSide >= 720) ||
       activeQuality.label.includes('HD') ||
-      activeQuality.label.includes('4K')
-    );
+      activeQuality.label.includes('1080p') ||
+      activeQuality.label.includes('720p')
+    ) {
+      return 'HD';
+    }
+    return null;
   });
 
   const volumeIcon = $derived.by(() => {
@@ -326,12 +362,11 @@
             size="22"
             class="transition-transform duration-300 {isSettingsOpen ? 'rotate-45' : 'hover:rotate-30'}"
           />
-          <!-- YouTube HD Badge on Gear Icon -->
-          {#if isHdOrBetter}
+          {#if qualityBadge}
             <span
               class="px-0.8 py-0.2 absolute -top-0.5 -right-0.5 rounded-sm bg-sky-500 text-[8px] font-black tracking-tight text-white uppercase shadow-sm"
             >
-              HD
+              {qualityBadge}
             </span>
           {/if}
         </button>
