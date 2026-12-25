@@ -1,15 +1,19 @@
 <script lang="ts">
   import LuminaLogo from '#lib/components/LuminaLogo.svelte';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { uploadManager } from '#lib/managers/upload-manager.svelte.ts';
   import { dragAndDropFilesStore } from '#lib/stores/drag-and-drop-files.store.ts';
+  import { uploadAssetsStore } from '#lib/stores/upload.ts';
   import {
     captureDataTransferSnapshot,
     hasDraggedFiles,
     resolveSnapshotFiles,
+    streamFileBatchesFromSnapshot,
+    type DragTransferSnapshot,
   } from '#lib/utils/drag-drop-files.ts';
   import { fileUploadHandler } from '#lib/utils/file-uploader.ts';
   import { isAlbumsRoute, isLockedFolderRoute } from '#lib/utils/navigation.ts';
-  import { shouldIgnoreEvent } from '@immich/ui';
+  import { shouldIgnoreEvent, toastManager } from '@immich/ui';
   import { t } from 'svelte-i18n';
   import { fade } from 'svelte/transition';
   import { page } from '$app/state';
@@ -26,15 +30,36 @@
     isDraggingFiles = false;
   };
 
-  const handleFiles = async (files: File[]) => {
-    if (files.length === 0) {
+  const handleSnapshot = async (snapshot: DragTransferSnapshot) => {
+    if (authManager.isSharedLink) {
+      const files = await resolveSnapshotFiles(snapshot);
+      if (files.length > 0) {
+        dragAndDropFilesStore.set({ isDragging: true, files });
+      }
       return;
     }
 
-    if (authManager.isSharedLink) {
-      dragAndDropFilesStore.set({ isDragging: true, files });
-    } else {
-      await fileUploadHandler({ files, albumId, isLockedAssets: isInLockedFolder });
+    const extensions = uploadManager.getExtensions();
+    const targetAlbumId = albumId;
+    const targetIsLocked = isInLockedFolder;
+
+    uploadAssetsStore.beginSession();
+    try {
+      for await (const batch of streamFileBatchesFromSnapshot(snapshot, {
+        extensions,
+        batchSize: 20,
+        onUnsupported: (count, sampleName) => {
+          const message =
+            count === 1 && sampleName
+              ? $t('unsupported_file_type', { values: { file: sampleName, type: '' } })
+              : `Skipped ${count.toLocaleString()} unsupported files${sampleName ? ` (e.g. ${sampleName})` : ''}`;
+          toastManager.warning(message, { timeout: 10_000 });
+        },
+      })) {
+        await fileUploadHandler({ files: batch, albumId: targetAlbumId, isLockedAssets: targetIsLocked });
+      }
+    } finally {
+      uploadAssetsStore.endSession();
     }
   };
 
@@ -44,7 +69,7 @@
     }
 
     const snapshot = captureDataTransferSnapshot(event.clipboardData);
-    void resolveSnapshotFiles(snapshot).then(handleFiles);
+    void handleSnapshot(snapshot);
   };
 
   const ondragstart = () => {
@@ -115,8 +140,7 @@
     resetDragState();
 
     const snapshot = captureDataTransferSnapshot(e.dataTransfer);
-    const files = await resolveSnapshotFiles(snapshot);
-    await handleFiles(files);
+    await handleSnapshot(snapshot);
   };
 
   const onblur = () => {
