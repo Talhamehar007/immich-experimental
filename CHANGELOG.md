@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 13
-- **Total Git Commits Created Across All Entries:** 13
+- **Total Separate Work Sessions Logged:** 14
+- **Total Git Commits Created Across All Entries:** 14
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #14 | 2026-12-25T14:02:25Z | Sync fork with upstream main (85f70ad87) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`f61dc0d53`) | [Jump to Entry #14](#entry-14) |
 | Entry #13 | 2026-12-08T07:06:53Z | Shorten the GitHub About summary and promote the fork explainer to the top of the README | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`83744f338`) | [Jump to Entry #13](#entry-13) |
 | Entry #12 | 2026-12-08T07:05:07Z | Document the fork: README About rewrite and GitHub repository metadata | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`17ff20b7e`) | [Jump to Entry #12](#entry-12) |
 | Entry #11 | 2026-12-08T06:54:10Z | Sync fork with upstream v4.0.0-rc.0 and resolve 25 merge conflicts | Codex (codex) (deepseek-v4.1-flash:cloud) | 1 Commit (`c06872e02`) | [Jump to Entry #11](#entry-11) |
@@ -665,5 +666,53 @@ heading rather than as text immediately following an inline HTML tag.
   - `gh repo view --json description` — returns the 116-character summary, confirming the write landed.
   - Markdown table integrity re-checked after the move: all rows still parse (2-column status table and demo-credentials table are intentionally 2-column).
 - **Breaking Changes / Side Effects:** None (README and repo metadata only). GitHub may serve a cached About card for a short period after the update.
+
+---
+
+<a id="entry-14"></a>
+## [Entry #14] 2026-12-25T14:02:25Z — Sync fork with upstream main (85f70ad87)
+
+- **Date & Exact Timestamp:** `2026-12-25T14:02:25Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Changed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`f61dc0d53`)`
+  - Commit `f61dc0d53` (`2026-12-25T14:02:25Z`): `merge: sync fork with upstream main (85f70ad87)`
+- **Files Touched Summary:** `476 files changed, 13379 insertions(+), 6280 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Synchronized `immich-experimental` (`main`) with upstream `immich-app/immich` (`upstream/main` @ `85f70ad87`, 171 commits ahead of the previous merge-base `b3039cc2d` from v4.0.0-rc.0). This brings in upstream security fixes (restricted CSP on asset file downloads `#34466`), hardware-decoded video rotation fixes (`#34374`), album editor asset removal (`#34452`), web navigation/UI fixes, ML sRGB ICC profile normalization, and Rust/TypeScript/Python dependency updates while preserving every fork-specific feature (Apple Silicon VideoToolbox/CoreML acceleration, multi-frame video CLIP & facial recognition, custom video player suite, chunk-load recovery, and upload hardening).
+
+Two merge-integration adjustments were required so the merged tree compiles cleanly across server, web, and machine-learning:
+1. Resolved the single merge conflict in `machine-learning/immich_ml/models/transforms.py`, preserving both upstream's `ImageCms` sRGB transform import and the fork's `ImageFile` import used for `ImageFile.LOAD_TRUNCATED_IMAGES = True`.
+2. Removed the stale `this.getInputThreadOptions()` spread from `VideotoolboxHwDecodeConfig.getBaseInputOptions()` in `server/src/utils/media.ts`, because upstream commit `793f79355` (`#34374`) removed `getInputThreadOptions()` from `BaseConfig`.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`machine-learning/immich_ml/models/transforms.py`** (conflict resolution):
+  - **Functions / Classes / Symbols Modified:** top-level `PIL` import (`Image`, `ImageCms`, `ImageFile`).
+  - **Detailed Breakdown of Changes:** Merged `from PIL import Image, ImageFile` (fork) and `from PIL import Image, ImageCms` (upstream) into `from PIL import Image, ImageCms, ImageFile`.
+  - **Reason & Technical Impact:** Retains upstream ICC-to-sRGB profile conversion in `decode_pil` alongside the fork's `ImageFile.LOAD_TRUNCATED_IMAGES = True` tolerance for truncated JPEGs.
+- **`server/src/utils/media.ts`** (`+1 / -1` merge-fix):
+  - **Functions / Classes / Symbols Modified:** `VideotoolboxHwDecodeConfig.getBaseInputOptions`.
+  - **Detailed Breakdown of Changes:** Changed `return ['-hwaccel', 'videotoolbox', ...this.getInputThreadOptions()];` to `return ['-hwaccel', 'videotoolbox'];`.
+  - **Reason & Technical Impact:** Restores TypeScript compilation (`TS2551`) after upstream `#34374` deleted `BaseConfig.getInputThreadOptions()`.
+- **Upstream merge (`b3039cc2d..85f70ad87`, 476 files total):**
+  - **Detailed Breakdown of Changes:** Incorporated 171 upstream commits spanning `server/`, `web/`, `mobile/`, `native/`, `machine-learning/`, `packages/`, `open-api/`, `docker/`, `e2e/`, `docs/`, and CI/devcontainer definitions; auto-merged 20 overlapping fork files cleanly.
+  - **Reason & Technical Impact:** Keeps the experimental fork current with upstream v4 development prior to deep auditing and per-issue bug fixing.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter @immich/native-core build` — built native Rust N-API addon (`native_core_node`, release profile) cleanly.
+  - `server`: `tsc --noEmit` — passed with 0 errors.
+  - `server`: `vitest --config test/vitest.config.mjs run src/utils/misc.spec.ts src/services/person.service.spec.ts src/services/smart-info.service.spec.ts src/services/media.service.spec.ts src/services/api.service.spec.ts` — 5/5 files, 367/367 tests passed.
+  - `web`: `pnpm run check:typescript` & `pnpm run check:svelte` — 0 errors, 0 warnings.
+  - `web`: `pnpm exec vitest run src/lib/components/asset-viewer/video-player/video-player.spec.ts src/lib/utils/file-uploader.spec.ts src/lib/components/Image.spec.ts` — 3/3 files, 25/25 tests passed in headless Chromium.
+  - `machine-learning`: `uv run mypy immich_ml` — 0 issues across 32 files.
+  - `machine-learning`: `uv run pytest test_main.py -q` — 205 passed, 5 skipped, 1 pre-existing Apple Silicon fork failure (`TestPreparedGraphs.test_compiles_where_the_provider_keeps_the_result`, tracked for deep-audit issue filing).
+- **Breaking Changes / Side Effects:** None to fork APIs; upstream v4 changes (e.g. `BaseHWConfig.isFrameVertical` rotation semantics and Postgres mount path updates) are evaluated in the post-merge deep audit.
 
 ---

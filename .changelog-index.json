@@ -1,0 +1,193 @@
+{
+  "schema": 2,
+  "file": "CHANGELOG.md",
+  "generated_at": "2026-12-25T14:02:26Z",
+  "totals": {
+    "entries": 14,
+    "commits": 14
+  },
+  "entries": [
+    {
+      "number": 10,
+      "title": "2026-10-16 05:40:48 +0100 \u2014 fix(isolated): refine compose environment loading, shm size, and e2e test assertions",
+      "timestamp": "2026-10-16 05:40:48 +0100",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)",
+      "status": "",
+      "tier": "full",
+      "commits": [
+        "345d8a36e"
+      ],
+      "files": "3 files changed, +24 insertions, -22 deletions"
+    },
+    {
+      "number": 9,
+      "title": "2026-10-16 05:18:48 +0100 \u2014 fix(upload): resolve web upload issues, add heic decode fallback and e2e test suite",
+      "timestamp": "2026-10-16 05:18:48 +0100",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)",
+      "status": "",
+      "tier": "full",
+      "commits": [
+        "c3769d265"
+      ],
+      "files": "5 files changed, +393 insertions, -2 deletions"
+    },
+    {
+      "number": 8,
+      "title": "2026-10-16 04:54:35 +0100 \u2014 fix(web): gracefully handle dynamic module chunk errors and return 404 for missing assets",
+      "timestamp": "2026-10-16 04:54:35 +0100",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)",
+      "status": "",
+      "tier": "full",
+      "commits": [
+        "b317ec781"
+      ],
+      "files": "5 files changed, +47 insertions, -1 deletion"
+    },
+    {
+      "number": 7,
+      "title": "2026-10-16 04:41:52 +0100 \u2014 fix(web): eliminate flicker and blank frame glitches when switching assets",
+      "timestamp": "2026-10-16 04:41:52 +0100",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)",
+      "status": "",
+      "tier": "full",
+      "commits": [
+        "016a17612"
+      ],
+      "files": "5 files changed, +91 insertions, -22 deletions"
+    },
+    {
+      "number": 6,
+      "title": "2026-10-16 04:27:24 +0100 \u2014 fix(ml): normalize asset duration milliseconds in video frame extraction",
+      "timestamp": "2026-10-16 04:27:24 +0100",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)",
+      "status": "",
+      "tier": "full",
+      "commits": [
+        "b79bf500a"
+      ],
+      "files": "3 files changed, +43 insertions, -3 deletions"
+    },
+    {
+      "number": 5,
+      "title": "2026-10-16 04:14:12 +0100 \u2014 feat(video-player): add YouTube-style circular volume knob and harden video ML pipelines",
+      "timestamp": "2026-10-16 04:14:12 +0100",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)",
+      "status": "",
+      "tier": "full",
+      "commits": [
+        "7e5012c15"
+      ],
+      "files": "4 files changed, +67 insertions, -18 deletions"
+    },
+    {
+      "number": 4,
+      "title": "2026-10-16 03:52:52 +0100 \u2014 feat(release): sync upstream v3.3.3, document fork in README, and fix macOS WebP/HDR video thumbnails",
+      "timestamp": "2026-10-16 03:52:52 +0100",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)",
+      "status": "",
+      "tier": "full",
+      "commits": [
+        "94c65a73c"
+      ],
+      "files": "16 files changed, +109 insertions, -18 deletions"
+    },
+    {
+      "number": 3,
+      "title": "2026-10-16 03:36:47 +0100 \u2014 Merge remote-tracking branch 'upstream/main'",
+      "timestamp": "2026-10-16 03:36:47 +0100",
+      "agent": "Backfilled by Antigravity",
+      "model": "agy) \u2014 Model: Gemini 3.8 Flash (High) from Git History (Abu Talha",
+      "status": "",
+      "tier": "full",
+      "commits": [
+        "8dd5425ec"
+      ],
+      "files": "3 files changed, +118 insertions, -34 deletions"
+    },
+    {
+      "number": 2,
+      "title": "2026-10-16 03:30:22 +0100 \u2014 fix(macos): detach native services with setsid, bind dual-stack, and fallback on RAW decode",
+      "timestamp": "2026-10-16 03:30:22 +0100",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)",
+      "status": "",
+      "tier": "full",
+      "commits": [
+        "666137ff1"
+      ],
+      "files": "2 files changed, +30 insertions, -16 deletions"
+    },
+    {
+      "number": 1,
+      "title": "2026-10-16 03:18:06 +0100 \u2014 feat(video): add multi-frame video face recognition, CLIP embeddings, and player fixes",
+      "timestamp": "2026-10-16 03:18:06 +0100",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini 3.8 Flash (High)` (Committed by Antigravity; Author: `Abu Talha <talha.ccet@gmail.com>`)",
+      "status": "",
+      "tier": "full",
+      "commits": [
+        "af13a662f"
+      ],
+      "files": "26 files changed, +765 insertions, -120 deletions"
+    },
+    {
+      "number": 11,
+      "title": "Sync fork with upstream v4.0.0-rc.0 and resolve 25 merge conflicts",
+      "timestamp": "2026-12-08T06:54:10Z",
+      "agent": "Codex (codex)",
+      "model": "deepseek-v4.1-flash:cloud",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "c06872e02"
+      ],
+      "files": "2102 files changed, 104488 insertions(+), 50204 deletions(-)"
+    },
+    {
+      "number": 12,
+      "title": "Document the fork: README About rewrite and GitHub repository metadata",
+      "timestamp": "2026-12-08T07:05:07Z",
+      "agent": "Codex (codex)",
+      "model": "deepseek-v4.1-flash:cloud",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "17ff20b7e"
+      ],
+      "files": "1 file changed, 52 insertions(+), 15 deletions(-)"
+    },
+    {
+      "number": 13,
+      "title": "Shorten the GitHub About summary and promote the fork explainer to the top of the README",
+      "timestamp": "2026-12-08T07:06:53Z",
+      "agent": "Codex (codex)",
+      "model": "deepseek-v4.1-flash:cloud",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "83744f338"
+      ],
+      "files": "1 file changed, 5 insertions(+), 4 deletions(-)"
+    },
+    {
+      "number": 14,
+      "title": "Sync fork with upstream main (85f70ad87)",
+      "timestamp": "2026-12-25T14:02:25Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "f61dc0d53"
+      ],
+      "files": "476 files changed, 13379 insertions(+), 6280 deletions(-)"
+    }
+  ]
+}
