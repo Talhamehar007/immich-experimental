@@ -547,7 +547,12 @@ export class PersonService extends BaseService {
                 if (bestClusterIndex !== -1) {
                   const cluster = clusters[bestClusterIndex];
                   cluster.embeddings.push(face.embedding);
-                  cluster.centroid = parseEmbeddingVector(combineEmbeddings(cluster.embeddings));
+                  const combined = combineEmbeddings(cluster.embeddings, (warning) => {
+                    this.logger.warn(
+                      `Dropped face embeddings while updating video cluster for asset ${asset.id}: valid=${warning.validCount}/${warning.totalCount}, expectedDim=${warning.expectedDim}, mismatchedDims=[${warning.mismatchedDims.join(',')}], invalid=${warning.invalidCount}`,
+                    );
+                  });
+                  cluster.centroid = combined ? parseEmbeddingVector(combined) : cluster.centroid;
                   if ((face.score ?? 0) > (cluster.bestFace.score ?? 0)) {
                     cluster.bestFace = face;
                     cluster.bestFramePath = framePath;
@@ -585,7 +590,12 @@ export class PersonService extends BaseService {
             const faces: Face[] = clusters.map((cluster) => ({
               boundingBox: cluster.bestFace.boundingBox,
               score: cluster.bestFace.score,
-              embedding: combineEmbeddings(cluster.embeddings),
+              embedding:
+                combineEmbeddings(cluster.embeddings, (warning) => {
+                  this.logger.warn(
+                    `Dropped face embeddings while finalizing video cluster for asset ${asset.id}: valid=${warning.validCount}/${warning.totalCount}, expectedDim=${warning.expectedDim}, mismatchedDims=[${warning.mismatchedDims.join(',')}], invalid=${warning.invalidCount}`,
+                  );
+                }) ?? cluster.bestFace.embedding,
             }));
             detectionResult = { imageHeight, imageWidth, faces };
             this.logger.debug(

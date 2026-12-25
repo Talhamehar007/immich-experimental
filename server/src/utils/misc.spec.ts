@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { getKeysDeep, parseDurationToSeconds, unsetDeep } from 'src/utils/misc.js';
+import { describe, expect, it, vi } from 'vitest';
+import { combineEmbeddings, getKeysDeep, parseDurationToSeconds, unsetDeep } from 'src/utils/misc.js';
 
 describe('getKeysDeep', () => {
   it('should handle an empty object', () => {
@@ -76,6 +76,34 @@ describe('parseDurationToSeconds', () => {
     expect(parseDurationToSeconds('0:00:15.000000')).toBe(15);
     expect(parseDurationToSeconds('0:01:30')).toBe(90);
     expect(parseDurationToSeconds('1:00:00')).toBe(3600);
+  });
+});
+
+describe('combineEmbeddings', () => {
+  it('should return null for empty or invalid embeddings and invoke warning callback', () => {
+    const onWarning = vi.fn();
+    expect(combineEmbeddings([], onWarning)).toBeNull();
+    expect(combineEmbeddings(['not-json', '[]'], onWarning)).toBeNull();
+    expect(onWarning).toHaveBeenCalledWith({
+      expectedDim: 0,
+      mismatchedDims: [],
+      invalidCount: 2,
+      validCount: 0,
+      totalCount: 2,
+    });
+  });
+
+  it('should warn when dropping mismatched-dimension or invalid vectors', () => {
+    const onWarning = vi.fn();
+    const result = combineEmbeddings(['[1, 0]', '[0, 1, 0]', 'bad', '[0, 1]'], onWarning);
+    expect(result).toBe('[0.70710678,0.70710678]');
+    expect(onWarning).toHaveBeenCalledWith({
+      expectedDim: 2,
+      mismatchedDims: [3],
+      invalidCount: 1,
+      validCount: 2,
+      totalCount: 4,
+    });
   });
 });
 
