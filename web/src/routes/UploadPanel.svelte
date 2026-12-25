@@ -26,21 +26,25 @@
     if (items.length <= MAX_VISIBLE_UPLOADS) {
       return items;
     }
-    const prioritized = items.filter(
-      (item) =>
+    const prioritized = [];
+    const rest = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (
         item.state === UploadState.STARTED ||
         item.state === UploadState.ERROR ||
-        item.state === UploadState.DUPLICATED,
-    );
-    if (prioritized.length >= MAX_VISIBLE_UPLOADS) {
-      return prioritized.slice(0, MAX_VISIBLE_UPLOADS);
+        item.state === UploadState.DUPLICATED
+      ) {
+        if (prioritized.length < MAX_VISIBLE_UPLOADS) {
+          prioritized.push(item);
+        }
+      } else if (rest.length < MAX_VISIBLE_UPLOADS) {
+        rest.push(item);
+      }
+      if (prioritized.length >= MAX_VISIBLE_UPLOADS) {
+        return prioritized;
+      }
     }
-    const rest = items.filter(
-      (item) =>
-        item.state !== UploadState.STARTED &&
-        item.state !== UploadState.ERROR &&
-        item.state !== UploadState.DUPLICATED,
-    );
     return [...prioritized, ...rest.slice(0, MAX_VISIBLE_UPLOADS - prioritized.length)];
   });
 

@@ -1,4 +1,21 @@
-const TRAVERSAL_YIELD_INTERVAL = 50;
+const TRAVERSAL_YIELD_INTERVAL = 25;
+const MAX_DIRECTORY_DEPTH = 32;
+const DEFAULT_STREAM_BATCH_SIZE = 20;
+
+const IGNORED_FILE_NAMES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
+
+export const isIgnoredSystemFile = (name: string): boolean => {
+  const lower = name.toLowerCase();
+  return IGNORED_FILE_NAMES.has(lower) || lower.startsWith('._');
+};
+
+export const isSupportedFileName = (name: string, extensions?: string[]): boolean => {
+  if (!extensions || extensions.length === 0) {
+    return true;
+  }
+  const lower = name.toLowerCase();
+  return extensions.some((extension) => lower.endsWith(extension));
+};
 
 const isFileSystemDirectoryEntry = (entry?: FileSystemEntry | null): entry is FileSystemDirectoryEntry =>
   !!entry && entry.isDirectory;
@@ -24,59 +41,165 @@ const readEntriesAsync = (reader: FileSystemDirectoryReader): Promise<FileSystem
     }
   });
 
-const getContentsFromFileSystemDirectoryEntry = async (
-  fileSystemDirectoryEntry: FileSystemDirectoryEntry,
-): Promise<FileSystemEntry[]> => {
+type TraversalWorkItem =
+  | { kind: 'entry'; entry: FileSystemEntry; depth: number }
+  | { kind: 'reader'; reader: FileSystemDirectoryReader; depth: number };
+
+const createDirectoryReaderSafe = (dirEntry: FileSystemDirectoryEntry): FileSystemDirectoryReader | null => {
   try {
-    const reader = fileSystemDirectoryEntry.createReader();
-    const collected: FileSystemEntry[] = [];
-    let entries: FileSystemEntry[];
-
-    do {
-      entries = await readEntriesAsync(reader);
-      if (entries.length > 0) {
-        collected.push(...entries);
-      }
-    } while (entries.length > 0);
-
-    return collected;
+    return dirEntry.createReader();
   } catch {
-    return [];
+    return null;
   }
 };
 
-export const collectFilesFromEntries = async (transferEntries: FileSystemEntry[]): Promise<File[]> => {
-  const allFiles: File[] = [];
-  const stack: FileSystemEntry[] = [...transferEntries];
-  let processed = 0;
-
-  while (stack.length > 0) {
-    const currentEntry = stack.pop();
-    if (isFileSystemDirectoryEntry(currentEntry)) {
-      const children = await getContentsFromFileSystemDirectoryEntry(currentEntry);
-      for (let i = children.length - 1; i >= 0; i--) {
-        stack.push(children[i]);
-      }
-    } else if (isFileSystemFileEntry(currentEntry)) {
-      const file = await getFileFromFileSystemEntry(currentEntry);
-      if (file) {
-        allFiles.push(file);
-      }
-    }
-
-    processed++;
-    if (processed % TRAVERSAL_YIELD_INTERVAL === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-  }
-
-  return allFiles;
-};
+const yieldToEventLoop = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 export type DragTransferSnapshot = {
   entries: FileSystemEntry[];
   directFiles: File[];
   fallbackFiles: File[];
+};
+
+export type StreamFileBatchOptions = {
+  extensions?: string[];
+  batchSize?: number;
+  onUnsupported?: (count: number, sampleName?: string) => void;
+};
+
+export async function* streamFileBatchesFromSnapshot(
+  snapshot: DragTransferSnapshot,
+  options: StreamFileBatchOptions = {},
+): AsyncGenerator<File[]> {
+  const { extensions, batchSize = DEFAULT_STREAM_BATCH_SIZE, onUnsupported } = options;
+  let unsupportedCount = 0;
+  let sampleUnsupported: string | undefined;
+  let yieldedAny = false;
+  let batch: File[] = [];
+
+  const recordUnsupported = (name: string) => {
+    unsupportedCount += 1;
+    sampleUnsupported ??= name;
+  };
+
+  for (const file of snapshot.directFiles) {
+    if (isIgnoredSystemFile(file.name)) {
+      continue;
+    }
+    if (!isSupportedFileName(file.name, extensions)) {
+      recordUnsupported(file.name);
+      continue;
+    }
+    batch.push(file);
+    if (batch.length >= batchSize) {
+      yieldedAny = true;
+      yield batch;
+      batch = [];
+      await yieldToEventLoop();
+    }
+  }
+
+  const stack: TraversalWorkItem[] = [];
+  for (let i = snapshot.entries.length - 1; i >= 0; i--) {
+    stack.push({ kind: 'entry', entry: snapshot.entries[i], depth: 0 });
+  }
+
+  const visitedDirs = new Set<string>();
+  let processed = 0;
+
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current) {
+      continue;
+    }
+
+    if (current.kind === 'reader') {
+      const children = await readEntriesAsync(current.reader);
+      if (children.length > 0) {
+        stack.push(current);
+        for (let i = children.length - 1; i >= 0; i--) {
+          stack.push({ kind: 'entry', entry: children[i], depth: current.depth });
+        }
+      }
+    } else {
+      const { entry, depth } = current;
+      if (isFileSystemDirectoryEntry(entry)) {
+        const dirKey = entry.fullPath || `${depth}:${entry.name}`;
+        if (depth < MAX_DIRECTORY_DEPTH && !visitedDirs.has(dirKey)) {
+          visitedDirs.add(dirKey);
+          const reader = createDirectoryReaderSafe(entry);
+          if (reader) {
+            stack.push({ kind: 'reader', reader, depth: depth + 1 });
+          }
+        }
+      } else if (isFileSystemFileEntry(entry)) {
+        if (isIgnoredSystemFile(entry.name)) {
+          continue;
+        }
+        if (!isSupportedFileName(entry.name, extensions)) {
+          recordUnsupported(entry.name);
+        } else {
+          const file = await getFileFromFileSystemEntry(entry);
+          if (file) {
+            batch.push(file);
+            if (batch.length >= batchSize) {
+              yieldedAny = true;
+              yield batch;
+              batch = [];
+              await yieldToEventLoop();
+            }
+          }
+        }
+      }
+    }
+
+    processed += 1;
+    if (processed % TRAVERSAL_YIELD_INTERVAL === 0) {
+      await yieldToEventLoop();
+    }
+  }
+
+  if (batch.length > 0) {
+    yieldedAny = true;
+    yield batch;
+    batch = [];
+  }
+
+  if (!yieldedAny && unsupportedCount === 0 && snapshot.fallbackFiles.length > 0) {
+    for (const file of snapshot.fallbackFiles) {
+      if (isIgnoredSystemFile(file.name)) {
+        continue;
+      }
+      if (!isSupportedFileName(file.name, extensions)) {
+        recordUnsupported(file.name);
+        continue;
+      }
+      batch.push(file);
+      if (batch.length >= batchSize) {
+        yield batch;
+        batch = [];
+        await yieldToEventLoop();
+      }
+    }
+    if (batch.length > 0) {
+      yield batch;
+    }
+  }
+
+  if (unsupportedCount > 0) {
+    onUnsupported?.(unsupportedCount, sampleUnsupported);
+  }
+}
+
+export const collectFilesFromEntries = async (transferEntries: FileSystemEntry[]): Promise<File[]> => {
+  const allFiles: File[] = [];
+  for await (const batch of streamFileBatchesFromSnapshot(
+    { entries: transferEntries, directFiles: [], fallbackFiles: [] },
+    { batchSize: 100 },
+  )) {
+    allFiles.push(...batch);
+  }
+  return allFiles;
 };
 
 export const captureDataTransferSnapshot = (dataTransfer?: DataTransfer | null): DragTransferSnapshot => {
@@ -116,12 +239,11 @@ export const captureDataTransferSnapshot = (dataTransfer?: DataTransfer | null):
 };
 
 export const resolveSnapshotFiles = async (snapshot: DragTransferSnapshot): Promise<File[]> => {
-  const directoryFiles = snapshot.entries.length > 0 ? await collectFilesFromEntries(snapshot.entries) : [];
-  const combined = [...snapshot.directFiles, ...directoryFiles];
-  if (combined.length > 0) {
-    return combined;
+  const collected: File[] = [];
+  for await (const batch of streamFileBatchesFromSnapshot(snapshot, { batchSize: 100 })) {
+    collected.push(...batch);
   }
-  return snapshot.fallbackFiles;
+  return collected;
 };
 
 export const hasDraggedFiles = (dataTransfer?: DataTransfer | null): boolean => {

@@ -1,18 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   captureDataTransferSnapshot,
   collectFilesFromEntries,
   hasDraggedFiles,
   resolveSnapshotFiles,
+  streamFileBatchesFromSnapshot,
 } from './drag-drop-files';
 
-const createFileEntry = (file: File): FileSystemFileEntry =>
+const createFileEntry = (file: File, onOpen?: () => void): FileSystemFileEntry =>
   ({
     isFile: true,
     isDirectory: false,
     name: file.name,
     fullPath: `/${file.name}`,
-    file: (success: (f: File) => void) => success(file),
+    file: (success: (f: File) => void) => {
+      onOpen?.();
+      success(file);
+    },
   }) as unknown as FileSystemFileEntry;
 
 const createFailingFileEntry = (name: string): FileSystemFileEntry =>
@@ -25,22 +29,28 @@ const createFailingFileEntry = (name: string): FileSystemFileEntry =>
       error?.(new DOMException('Unreadable', 'NotReadableError')),
   }) as unknown as FileSystemFileEntry;
 
-const createDirectoryEntry = (name: string, children: FileSystemEntry[]): FileSystemDirectoryEntry =>
+const createDirectoryEntry = (
+  name: string,
+  children: FileSystemEntry[],
+  fullPath = `/${name}`,
+  chunkSize = children.length || 1,
+): FileSystemDirectoryEntry =>
   ({
     isFile: false,
     isDirectory: true,
     name,
-    fullPath: `/${name}`,
+    fullPath,
     createReader: () => {
-      let read = false;
+      let offset = 0;
       return {
         readEntries: (success: (entries: FileSystemEntry[]) => void) => {
-          if (read) {
+          if (offset >= children.length) {
             success([]);
             return;
           }
-          read = true;
-          success(children);
+          const slice = children.slice(offset, offset + chunkSize);
+          offset += slice.length;
+          success(slice);
         },
       };
     },
@@ -59,7 +69,7 @@ describe('drag-drop-files', () => {
     const rootDir = createDirectoryEntry('trip', [
       createFileEntry(fileA),
       createFailingFileEntry('broken-symlink'),
-      createDirectoryEntry('nested', [createFileEntry(fileB)]),
+      createDirectoryEntry('nested', [createFileEntry(fileB)], '/trip/nested'),
     ]);
 
     const files = await collectFilesFromEntries([rootDir]);
@@ -82,5 +92,45 @@ describe('drag-drop-files', () => {
     const snapshot = captureDataTransferSnapshot(dt);
     const resolved = await resolveSnapshotFiles(snapshot);
     expect(resolved).toEqual([fallback]);
+  });
+
+  it('streams large directories lazily in bounded batches without opening unsupported or macOS junk files', async () => {
+    const openedUnsupported = vi.fn();
+    const unsupportedCallback = vi.fn();
+
+    const entries: FileSystemEntry[] = [
+      createFileEntry(new File(['junk'], '.DS_Store'), openedUnsupported),
+      createFileEntry(new File(['fork'], '._IMG_001.jpg'), openedUnsupported),
+      createFileEntry(new File(['meta'], 'sidecar.json'), openedUnsupported),
+      ...Array.from({ length: 7 }, (_, i) =>
+        createFileEntry(new File([`img-${i}`], `img_${i}.jpg`, { type: 'image/jpeg' })),
+      ),
+    ];
+
+    const dir = createDirectoryEntry('large-album', entries, '/large-album', 4);
+    const batchSizes: number[] = [];
+    const seenNames: string[] = [];
+
+    for await (const batch of streamFileBatchesFromSnapshot(
+      { entries: [dir], directFiles: [], fallbackFiles: [] },
+      { extensions: ['.jpg'], batchSize: 3, onUnsupported: unsupportedCallback },
+    )) {
+      batchSizes.push(batch.length);
+      seenNames.push(...batch.map((f) => f.name));
+    }
+
+    expect(batchSizes).toEqual([3, 3, 1]);
+    expect(seenNames).toEqual(['img_0.jpg', 'img_1.jpg', 'img_2.jpg', 'img_3.jpg', 'img_4.jpg', 'img_5.jpg', 'img_6.jpg']);
+    expect(openedUnsupported).not.toHaveBeenCalled();
+    expect(unsupportedCallback).toHaveBeenCalledWith(1, 'sidecar.json');
+  });
+
+  it('stops directory traversal on cyclic fullPath references', async () => {
+    const children: FileSystemEntry[] = [createFileEntry(new File(['a'], 'ok.jpg'))];
+    const cyclic = createDirectoryEntry('loop', children, '/loop');
+    children.push(cyclic);
+
+    const files = await collectFilesFromEntries([cyclic]);
+    expect(files.map((f) => f.name)).toEqual(['ok.jpg']);
   });
 });

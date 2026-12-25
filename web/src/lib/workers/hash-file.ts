@@ -57,8 +57,17 @@ export async function hashFile(file: File, onProgress?: (bytesHashed: number) =>
   }
 }
 
+const PROGRESS_POST_INTERVAL_MS = 250;
+
 addEventListener('message', (event: MessageEvent<File>) => {
-  void hashFile(event.data, (bytesHashed) => postMessage({ progress: bytesHashed }))
+  let lastProgressAt = 0;
+  void hashFile(event.data, (bytesHashed) => {
+    const now = Date.now();
+    if (now - lastProgressAt >= PROGRESS_POST_INTERVAL_MS) {
+      lastProgressAt = now;
+      postMessage({ progress: bytesHashed });
+    }
+  })
     .then((result) => postMessage({ result }))
     .catch((error: unknown) => postMessage({ error: error instanceof Error ? error.message : String(error) }));
 });

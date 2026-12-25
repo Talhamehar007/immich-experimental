@@ -2,9 +2,12 @@ import { UploadState, type UploadAsset } from '#lib/types.ts';
 import { derived, writable } from 'svelte/store';
 
 const PROGRESS_THROTTLE_MS = 100;
+const MAX_RETAINED_DUPLICATES = 50;
+const MAX_RETAINED_ERRORS = 100;
 
 function createUploadStore() {
   const uploadAssets = writable<Array<UploadAsset>>([]);
+  const activeSessions = writable(0);
   const stats = writable<{ errors: number; duplicates: number; success: number; total: number }>({
     errors: 0,
     duplicates: 0,
@@ -15,14 +18,71 @@ function createUploadStore() {
 
   const { subscribe } = uploadAssets;
 
-  const isUploading = derived(uploadAssets, (items) => items.length > 0);
-  const isDismissible = derived(uploadAssets, (items) =>
-    items.some((item) => item.state === UploadState.ERROR || item.state === UploadState.DUPLICATED),
-  );
-  const remainingUploads = derived(
-    uploadAssets,
-    (values) => values.filter((a) => a.state === UploadState.PENDING || a.state === UploadState.STARTED).length,
-  );
+  const isUploading = derived([uploadAssets, activeSessions], ([items, sessions]) => items.length > 0 || sessions > 0);
+  const isDismissible = derived(uploadAssets, (items) => {
+    for (let i = 0; i < items.length; i++) {
+      const state = items[i].state;
+      if (state === UploadState.ERROR || state === UploadState.DUPLICATED) {
+        return true;
+      }
+    }
+    return false;
+  });
+  const remainingUploads = derived(uploadAssets, (values) => {
+    let count = 0;
+    for (let i = 0; i < values.length; i++) {
+      const state = values[i].state;
+      if (state === UploadState.PENDING || state === UploadState.STARTED) {
+        count += 1;
+      }
+    }
+    return count;
+  });
+
+  const beginSession = () => {
+    activeSessions.update((n) => n + 1);
+  };
+
+  const endSession = () => {
+    activeSessions.update((n) => Math.max(0, n - 1));
+  };
+
+  const pruneRetainedTerminalItems = (items: UploadAsset[]): UploadAsset[] => {
+    let duplicates = 0;
+    let errors = 0;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].state === UploadState.DUPLICATED) {
+        duplicates += 1;
+      } else if (items[i].state === UploadState.ERROR) {
+        errors += 1;
+      }
+    }
+
+    if (duplicates <= MAX_RETAINED_DUPLICATES && errors <= MAX_RETAINED_ERRORS) {
+      return items;
+    }
+
+    let dupToDrop = Math.max(0, duplicates - MAX_RETAINED_DUPLICATES);
+    let errToDrop = Math.max(0, errors - MAX_RETAINED_ERRORS);
+    const pruned: UploadAsset[] = [];
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.state === UploadState.DUPLICATED && dupToDrop > 0) {
+        dupToDrop -= 1;
+        lastProgressUpdate.delete(item.id);
+        continue;
+      }
+      if (item.state === UploadState.ERROR && errToDrop > 0) {
+        errToDrop -= 1;
+        lastProgressUpdate.delete(item.id);
+        continue;
+      }
+      pruned.push(item);
+    }
+
+    return pruned;
+  };
 
   const normalizePending = (asset: UploadAsset): UploadAsset => ({
     ...asset,
@@ -122,7 +182,7 @@ function createUploadStore() {
       }
       const next = [...uploadingAssets];
       next[index] = mapper(uploadingAssets[index]);
-      return next;
+      return pruneRetainedTerminalItems(next);
     });
   };
 
@@ -176,6 +236,7 @@ function createUploadStore() {
 
   const reset = () => {
     lastProgressUpdate.clear();
+    activeSessions.set(0);
     uploadAssets.set([]);
     stats.set({ errors: 0, duplicates: 0, success: 0, total: 0 });
   };
@@ -203,6 +264,8 @@ function createUploadStore() {
     remainingUploads,
     isDismissible,
     isUploading,
+    beginSession,
+    endSession,
     track,
     dismissErrors,
     reset,

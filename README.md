@@ -1,7 +1,7 @@
 <p align="center">
   <br/>
   <a href="https://opensource.org/license/agpl-v3"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg?color=3F51B5&style=for-the-badge&label=License&logoColor=000000&labelColor=ececec" alt="License: AGPLv3"></a>
-  <img src="https://img.shields.io/badge/Lumina-v0.2.1-38BDF8?style=for-the-badge&logoColor=white&labelColor=0F172A" alt="Lumina v0.2.1">
+  <img src="https://img.shields.io/badge/Lumina-v0.2.2-38BDF8?style=for-the-badge&logoColor=white&labelColor=0F172A" alt="Lumina v0.2.2">
   <img src="https://img.shields.io/badge/Apple_Silicon-CoreML_%2B_VideoToolbox-F59E0B?style=for-the-badge&logoColor=white&labelColor=0F172A" alt="Apple Silicon Accelerated">
   <br/>
   <br/>
@@ -14,7 +14,7 @@
     width="120"
   />
 </p>
-<h1 align="center">Lumina <small>(<code>v0.2.1</code>)</small></h1>
+<h1 align="center">Lumina <small>(<code>v0.2.2</code>)</small></h1>
 <h3 align="center">High-performance self-hosted photo &amp; video platform — Apple Silicon, Rust Faststart &amp; Instant 4K Playback Edition</h3>
 <br/>
 
@@ -30,7 +30,7 @@ It is not affiliated with, endorsed by, or supported by the Immich team. Please 
 
 | | |
 | :--- | :--- |
-| **Lumina version** | `v0.2.1` (independent semantic versioning; preserves upstream protocol compatibility for mobile/SDK clients) |
+| **Lumina version** | `v0.2.2` (independent semantic versioning; preserves upstream protocol compatibility for mobile/SDK clients) |
 | **Upstream core base** | `immich-app/immich` `main` @ `v4.0.0-rc.0` (`85f70ad87`, 2026-12-24) |
 | **Divergence** | **0 behind** upstream `main` (tracked in [`CHANGELOG.md`](CHANGELOG.md)) |
 | **Primary target** | macOS on Apple Silicon (M-series with CoreML / ANE / Metal GPU / VideoToolbox) |
@@ -49,11 +49,12 @@ It is not affiliated with, endorsed by, or supported by the Immich team. Please 
 | **Apple Silicon Native ML** | Docker container runs ONNX Runtime on CPU emulation without ANE or Metal GPU. | **Native outside-Docker ML (`127.0.0.1:3004`):** `CoreMLExecutionProvider` (ANE + Metal GPU), in-process Uvicorn avoiding macOS `fork()` Mach-port crashes, and dedicated data-volume `TMPDIR` preventing boot-disk `ENOSPC`. |
 | **Apple Silicon VideoToolbox** | Assumes Linux `/dev/dri`; WebP thumbnails and `tonemapx` filters fail on Homebrew FFmpeg. | **Native `h264_videotoolbox` / `hevc_videotoolbox`** with loop-safe `bin/ffmpeg` shim + `ffmpeg-videotoolbox.sh` (`cwebp` fallback, `tonemapx` translation, and single-frame PNG thumbnail stability). |
 | **Timeline & Thumbnail Reliability** | Scroll-driven prop updates and negative SW caching could leave tiles stuck on blurry thumbhashes. | Fixed Service Worker 5-min negative caching and stale cancel races, added `Image.svelte` `complete` fast-path & bounded retries, and guarded `Thumbnail.svelte`/`ImageThumbnail.svelte` `$effect.pre` resets against unchanged asset references. |
-| **Branding, Sidebar & Admin UX** | Upstream Immich branding, `New update!` banner, always-visible Backups link, and JSON config import failing on env-locked fields. | Custom **Lumina `v0.2.1`** geometric aperture logo & PWA icons, clean server status without upstream update nags, **opt-in Backups sidebar toggle** (hidden by default; configurable in User Settings), and **env-lock-aware Admin JSON config import**. |
+| **Branding, Sidebar & Admin UX** | Upstream Immich branding, `New update!` banner, always-visible Backups link, and JSON config import failing on env-locked fields. | Custom **Lumina `v0.2.2`** geometric aperture logo & PWA icons, clean server status without upstream update nags, **opt-in Backups sidebar toggle** (hidden by default; configurable in User Settings), and **env-lock-aware Admin JSON config import**. |
 | **Side-by-Side Isolated Deployment** | Default ports (`2283`, `5432`, `6379`, `3003`) collide with an existing production Immich server. | **Zero-interference isolated stack:** `docker/docker-compose.isolated.yml` + `scripts/apple-silicon/immich-macos.sh` on loopback ports `3283` (Server), `3004` (Native ML), `5433` (Postgres), `6380` (Redis), and isolated `immich_exp_network`. |
 
 ### Additional Hardening & Reliability Fixes
 
+- **Large-directory streaming uploads (`v0.2.2`):** Replaced eager whole-tree file materialization with lazy `FileSystemDirectoryReader` streaming in 20-file batches with symlink-cycle/depth guards (`32` max) and pre-open extension filtering (skipping `.DS_Store`, `._*`, and unsupported files without opening Chromium `File`/Mojo handles), summarized unsupported-file warnings to prevent toast floods, chunked direct multi-file uploads (`25`/batch) with session-aware `UploadPanel` persistence, O(1) `ExecutorQueue` head-pointer dequeue, capped retained duplicate/error rows (`50`/`100`), and 250 ms throttled hash-worker progress posts.
 - **Drag-and-drop & crash hardening (`v0.2.1`):** Fixed Chromium `Error code: 5` (V8/WASM OOM) by reusing a single `createSHA1()` WASM instance per pooled hash Worker with 2 MB chunks; fixed dropped/stuck drag-and-drop overlays by handling `dragover`/`dragleave`/`drop`/`blur`/`Escape` on `window` with synchronous `DataTransfer` snapshot capture and yielding fault-tolerant folder traversal; disabled forced `animate:flip` & `out:scale|global` timeline thrashing during `$isUploading`; deferred `FormData` allocation past duplicate checks; bounded Service Worker cached responses (`100` max, `30s` TTL).
 - **Web performance & upload reliability (`v0.2.0`):** Guarded `GalleryViewer` against `viewport.width === 0` mount-time thundering-herd freezes on `/search`, removed per-tile permanent `document` listeners and `getBoundingClientRect()` forced layout reflows in `Thumbnail`, batched & throttled upload progress updates (`100ms`, EMA speed, GPU `scaleX` bars, capped 30 visible rows), pooled reusable SHA-1 WASM hash Workers, wired XHR `abort`/`timeout`, and added automatic retries for transient upload errors.
 - **Background job resilience (`v0.2.0`):** Fixed `DatabaseRepository.releaseLock` closed-connection handling, raised BullMQ `lockDuration` (`120s`) / `maxStalledCount` (`3`) + graceful worker `teardown()`, and redirected Metal/XDG ML caches (`MTL_SHADER_CACHE_DIR`, `XDG_CACHE_HOME`) onto the data volume.

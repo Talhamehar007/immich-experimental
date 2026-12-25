@@ -164,6 +164,21 @@ describe('fileUploader error handling', () => {
     expect(get(uploadAssetsStore)[0].progress).toBe(100);
     unsubscribe();
   });
+
+  test('prunes retained duplicate entries past the cap while keeping stats accurate', () => {
+    const items = Array.from({ length: 60 }, (_, i) => ({
+      id: `dup-${i}`,
+      file: new File(['x'], `d${i}.jpg`, { type: 'image/jpeg' }),
+    }));
+    uploadAssetsStore.addItems(items);
+    for (const item of items) {
+      uploadAssetsStore.track('duplicate');
+      uploadAssetsStore.updateItem(item.id, { state: UploadState.DUPLICATED, assetId: item.id });
+    }
+
+    expect(get(uploadAssetsStore).length).toBe(50);
+    expect(get(uploadAssetsStore.stats).duplicates).toBe(60);
+  });
 });
 
 describe('openFilePicker', () => {

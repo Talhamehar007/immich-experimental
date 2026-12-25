@@ -6,6 +6,7 @@ import { executeMutation } from '#lib/queries/client.ts';
 import { uploadAssetsStore } from '#lib/stores/upload.ts';
 import { UploadState } from '#lib/types.ts';
 import { ApiError, uploadRequest } from '#lib/utils.ts';
+import { isIgnoredSystemFile, isSupportedFileName } from '#lib/utils/drag-drop-files.ts';
 import { ExecutorQueue } from '#lib/utils/executor-queue.ts';
 import { asQueryString } from '#lib/utils/shared-links.ts';
 import {
@@ -84,6 +85,9 @@ type FileUploadHandlerParams = Omit<FileUploaderParams, 'deviceAssetId' | 'asset
   files: File[];
 };
 
+const UPLOAD_CHUNK_SIZE = 25;
+const MAX_INDIVIDUAL_UNSUPPORTED_TOASTS = 3;
+
 export const fileUploadHandler = async ({
   files,
   albumId,
@@ -91,25 +95,59 @@ export const fileUploadHandler = async ({
 }: FileUploadHandlerParams): Promise<string[]> => {
   const extensions = uploadManager.getExtensions();
   const accepted: Array<{ id: string; file: File; albumId?: string }> = [];
+  const unsupported: File[] = [];
+
   for (const file of files) {
-    const name = file.name.toLowerCase();
-    if (extensions.some((extension) => name.endsWith(extension))) {
+    if (isIgnoredSystemFile(file.name)) {
+      continue;
+    }
+    if (isSupportedFileName(file.name, extensions)) {
       accepted.push({ id: getDeviceAssetId(file), file, albumId });
     } else {
+      unsupported.push(file);
+    }
+  }
+
+  if (unsupported.length > 0 && unsupported.length <= MAX_INDIVIDUAL_UNSUPPORTED_TOASTS) {
+    for (const file of unsupported) {
       toastManager.warning(get(t)('unsupported_file_type', { values: { file: file.name, type: file.type } }), {
         timeout: 10_000,
       });
     }
+  } else if (unsupported.length > MAX_INDIVIDUAL_UNSUPPORTED_TOASTS) {
+    toastManager.warning(
+      `Skipped ${unsupported.length.toLocaleString()} unsupported files (e.g. ${unsupported[0].name})`,
+      { timeout: 10_000 },
+    );
   }
 
-  uploadAssetsStore.addItems(accepted);
+  if (accepted.length === 0) {
+    return [];
+  }
 
-  const promises = accepted.map(({ id: deviceAssetId, file }) =>
-    uploadExecutionQueue.addTask(() => fileUploader({ deviceAssetId, assetFile: file, albumId, isLockedAssets })),
-  );
+  const uploadedIds: string[] = [];
+  uploadAssetsStore.beginSession();
+  try {
+    for (let offset = 0; offset < accepted.length; offset += UPLOAD_CHUNK_SIZE) {
+      const chunk = accepted.slice(offset, offset + UPLOAD_CHUNK_SIZE);
+      uploadAssetsStore.addItems(chunk);
 
-  const results = await Promise.all(promises);
-  return results.filter((result): result is string => !!result);
+      const promises = chunk.map(({ id: deviceAssetId, file }) =>
+        uploadExecutionQueue.addTask(() => fileUploader({ deviceAssetId, assetFile: file, albumId, isLockedAssets })),
+      );
+
+      const results = await Promise.all(promises);
+      for (const result of results) {
+        if (result) {
+          uploadedIds.push(result);
+        }
+      }
+    }
+  } finally {
+    uploadAssetsStore.endSession();
+  }
+
+  return uploadedIds;
 };
 
 function getDeviceAssetId(asset: File) {
