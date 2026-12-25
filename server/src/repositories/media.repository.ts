@@ -554,6 +554,22 @@ export class MediaRepository {
     }
   }
 
+  async withVideoSampleFrames<T>(
+    input: string,
+    maxFrames: number,
+    durationSeconds: number | undefined,
+    fn: (framePaths: string[]) => Promise<T>,
+  ): Promise<T> {
+    const framePaths = await this.extractVideoSampleFrames(input, maxFrames, durationSeconds);
+    try {
+      return await fn(framePaths);
+    } finally {
+      if (framePaths.length > 0) {
+        await this.cleanupVideoSampleFrames(framePaths);
+      }
+    }
+  }
+
   async cleanupVideoSampleFrames(framePaths: string[]): Promise<void> {
     if (!framePaths || framePaths.length === 0) {
       return;

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { isUndefined, omitBy } from 'lodash-es';
 import { DateTime, Duration } from 'luxon';
+import { basename, dirname, join } from 'node:path';
 import { ASSET_VISIBILITY_DEPENDENT_PATHS } from 'src/constants.js';
 import type { AssetFile } from 'src/database.js';
 import { OnJob } from 'src/decorators.js';
@@ -403,6 +404,26 @@ export class AssetService extends BaseService {
 
     if (deleteOnDisk) {
       files.push(assetFiles.sidecarFile?.path, asset.originalPath);
+    }
+
+    const previewPaths = [assetFiles.previewFile?.path, assetFiles.editedPreviewFile?.path].filter(
+      (path): path is string => Boolean(path),
+    );
+    for (const previewPath of previewPaths) {
+      const dir = dirname(previewPath);
+      const prefix = `${basename(previewPath)}.face-`;
+      try {
+        const entries = (await this.storageRepository.readdir(dir)) ?? [];
+        for (const entry of entries) {
+          if (entry.startsWith(prefix) && entry.endsWith('.jpg')) {
+            files.push(join(dir, entry));
+          }
+        }
+      } catch (error: any) {
+        if (error?.code !== 'ENOENT') {
+          this.logger.debug(`Could not list face frame sidecars for ${previewPath}: ${error?.message ?? error}`);
+        }
+      }
     }
 
     await this.jobRepository.queue({ name: JobName.FileDelete, data: { files: files.filter(Boolean) } });

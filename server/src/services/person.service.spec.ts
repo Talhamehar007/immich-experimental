@@ -1717,7 +1717,9 @@ describe(PersonService.name, () => {
       const sampledFrames = ['/tmp/immich-video-frames-abc/frame_001.jpg', '/tmp/immich-video-frames-abc/frame_002.jpg'];
 
       mocks.assetJob.getForDetectFacesJob.mockResolvedValue(getForDetectedFaces(asset));
-      mocks.media.extractVideoSampleFrames.mockResolvedValue(sampledFrames);
+      mocks.media.withVideoSampleFrames.mockImplementation(async (_input, _maxFrames, _duration, fn) =>
+        fn(sampledFrames),
+      );
       mocks.crypto.randomUUID.mockReturnValueOnce(faceId1).mockReturnValueOnce(faceId2);
       mocks.person.refreshFaces.mockResolvedValue();
 
@@ -1754,7 +1756,12 @@ describe(PersonService.name, () => {
 
       await expect(sut.handleDetectFaces({ id: asset.id })).resolves.toBe(JobStatus.Success);
 
-      expect(mocks.media.extractVideoSampleFrames).toHaveBeenCalledWith('/videos/clip.mp4', 30, 20);
+      expect(mocks.media.withVideoSampleFrames).toHaveBeenCalledWith(
+        '/videos/clip.mp4',
+        30,
+        20,
+        expect.any(Function),
+      );
       expect(mocks.machineLearning.detectFaces).toHaveBeenCalledTimes(2);
       expect(mocks.person.refreshFaces).toHaveBeenCalledWith(
         [
@@ -1781,7 +1788,6 @@ describe(PersonService.name, () => {
           { faceId: faceId2, embedding: '[0, 1, 0, 0]' },
         ],
       );
-      expect(mocks.media.cleanupVideoSampleFrames).toHaveBeenCalledWith(sampledFrames);
     });
   });
 

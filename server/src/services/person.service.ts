@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Insertable } from 'kysely';
 import { isUndefined, omitBy } from 'lodash-es';
+import { basename, dirname, join } from 'node:path';
 import { Chunked, OnJob } from 'src/decorators.js';
 import { BulkIdErrorReason, BulkIdResponseDto } from 'src/dtos/asset-ids.response.dto.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
@@ -492,15 +493,14 @@ export class PersonService extends BaseService {
 
     if (asset.type === AssetType.Video && asset.originalPath) {
       const durationSeconds = parseDurationToSeconds(asset.duration);
-      const sampleFrames =
-        (await this.mediaRepository.extractVideoSampleFrames(
-          asset.originalPath,
-          VIDEO_SAMPLE_FRAMES,
-          durationSeconds,
-        )) ?? [];
-
-      try {
-        if (sampleFrames.length > 0) {
+      await this.mediaRepository.withVideoSampleFrames(
+        asset.originalPath,
+        VIDEO_SAMPLE_FRAMES,
+        durationSeconds,
+        async (sampleFrames) => {
+          if (sampleFrames.length === 0) {
+            return;
+          }
           const minSimilarity = Math.max(0.45, 1 - (machineLearning.facialRecognition.maxDistance ?? 0.5));
           const clusters: Array<{
             bestFace: Face;
@@ -576,13 +576,18 @@ export class PersonService extends BaseService {
           }
 
           if (processedFrames > 0) {
+            await this.cleanupFaceFrameSidecars(previewFile.path);
             for (const cluster of clusters) {
               const { x1, y1, x2, y2 } = cluster.bestFace.boundingBox;
               const faceFrameTarget = `${previewFile.path}.face-${x1}-${y1}-${x2}-${y2}.jpg`;
               try {
                 await this.storageRepository.copyFile(cluster.bestFramePath, faceFrameTarget);
-              } catch {
-                // ignore if previewFile path does not exist on disk in unit tests
+              } catch (error: any) {
+                if (error?.code === 'ENOENT') {
+                  this.logger.debug(`Skipped copying video face frame sidecar ${faceFrameTarget}: ${error.message}`);
+                } else {
+                  this.logger.warn(`Failed to copy video face frame sidecar ${faceFrameTarget}: ${error?.message ?? error}`);
+                }
               }
             }
             const imageHeight = clusters[0]?.imageHeight || firstHeight || 1;
@@ -602,12 +607,8 @@ export class PersonService extends BaseService {
               `${faces.length} unique face(s) clustered across ${processedFrames} sampled frames for video ${asset.id}`,
             );
           }
-        }
-      } finally {
-        if (sampleFrames.length > 0) {
-          await this.mediaRepository.cleanupVideoSampleFrames(sampleFrames);
-        }
-      }
+        },
+      );
     }
 
     if (!detectionResult) {
@@ -1155,6 +1156,23 @@ export class PersonService extends BaseService {
         userIds: [auth.user.id, ...removedUserIds],
         changed: [Resource.people(), Resource.searchPerson()],
       });
+    }
+  }
+
+  private async cleanupFaceFrameSidecars(previewPath: string): Promise<void> {
+    const dir = dirname(previewPath);
+    const prefix = `${basename(previewPath)}.face-`;
+    try {
+      const entries = (await this.storageRepository.readdir(dir)) ?? [];
+      await Promise.all(
+        entries
+          .filter((entry) => entry.startsWith(prefix) && entry.endsWith('.jpg'))
+          .map((entry) => this.storageRepository.unlink(join(dir, entry))),
+      );
+    } catch (error: any) {
+      if (error?.code !== 'ENOENT') {
+        this.logger.debug(`Could not clean up face frame sidecars for ${previewPath}: ${error?.message ?? error}`);
+      }
     }
   }
 

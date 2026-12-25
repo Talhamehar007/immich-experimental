@@ -112,15 +112,14 @@ export class SmartInfoService extends BaseService {
 
     if (asset.type === AssetType.Video && asset.originalPath) {
       const durationSeconds = parseDurationToSeconds(asset.duration);
-      const sampleFrames =
-        (await this.mediaRepository.extractVideoSampleFrames(
-          asset.originalPath,
-          VIDEO_SAMPLE_FRAMES,
-          durationSeconds,
-        )) ?? [];
-
-      try {
-        if (sampleFrames.length > 0) {
+      await this.mediaRepository.withVideoSampleFrames(
+        asset.originalPath,
+        VIDEO_SAMPLE_FRAMES,
+        durationSeconds,
+        async (sampleFrames) => {
+          if (sampleFrames.length === 0) {
+            return;
+          }
           const frameEmbeddings: string[] = [];
           for (const framePath of sampleFrames) {
             try {
@@ -144,12 +143,8 @@ export class SmartInfoService extends BaseService {
               this.logger.debug(`Combined ${frameEmbeddings.length} video frame embeddings for asset ${asset.id}`);
             }
           }
-        }
-      } finally {
-        if (sampleFrames.length > 0) {
-          await this.mediaRepository.cleanupVideoSampleFrames(sampleFrames);
-        }
-      }
+        },
+      );
     }
 
     if (!embedding) {
