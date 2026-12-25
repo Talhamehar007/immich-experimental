@@ -4,8 +4,8 @@
 # Provides hardware acceleration for VideoToolbox transcoding, CoreML, and ANE
 #
 # GUARANTEED ZERO-INTERFERENCE ISOLATION ARCHITECTURE:
-# - Production Ports: 2283 (Server), 5432 (Postgres), 6379 (Redis), 8901 (Power Tools)
-# - Isolated Ports:   3283 (Server), 5433 (Postgres), 6380 (Redis), 3004 (ML)
+# - Production Ports: 2283 (Server), 3003 (ML), 5432 (Postgres), 6379 (Redis), 8901 (Power Tools)
+# - Isolated Ports:   3283 (Server), 3004 (ML), 5433 (Postgres), 6380 (Redis)
 # - Isolated Docker Network: immich_exp_network (disjoint from immich_default)
 # - Host Bindings:    127.0.0.1 (Loopback only, zero LAN exposure)
 # ==============================================================================
@@ -14,6 +14,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+SHIM_BIN_DIR="${SCRIPT_DIR}/bin"
 COMPOSE_FILE="${REPO_ROOT}/docker/docker-compose.isolated.yml"
 PID_DIR="${REPO_ROOT}/.immich-native-run"
 mkdir -p "$PID_DIR"
@@ -29,19 +30,17 @@ if [ -f "${REPO_ROOT}/.env.isolated" ]; then
   set +a
 fi
 
-# Fallback isolated defaults (strictly segregated from production 2283 / 5432 / 6379)
+# Fallback isolated defaults (strictly segregated from production 2283 / 3003 / 5432 / 6379 / 8901)
 export IMMICH_HOST="${IMMICH_HOST:-127.0.0.1}"
-export IMMICH_SERVER_PORT="${IMMICH_PORT:-${SERVER_PORT:-3283}}"
+export IMMICH_SERVER_PORT="${IMMICH_PORT:-3283}"
 export IMMICH_PORT="${IMMICH_SERVER_PORT}"
-export SERVER_PORT="${IMMICH_SERVER_PORT}"
 export IMMICH_ML_PORT="${IMMICH_ML_PORT:-3004}"
-export MACHINE_LEARNING_PORT="${MACHINE_LEARNING_PORT:-$IMMICH_ML_PORT}"
-export IMMICH_MACHINE_LEARNING_URL="${IMMICH_MACHINE_LEARNING_URL:-http://127.0.0.1:$IMMICH_ML_PORT}"
+export IMMICH_CONFIG_MACHINE_LEARNING_URLS="${IMMICH_CONFIG_MACHINE_LEARNING_URLS:-${IMMICH_MACHINE_LEARNING_URL:-http://127.0.0.1:${IMMICH_ML_PORT}}}"
 export DB_HOSTNAME="${DB_HOSTNAME:-127.0.0.1}"
 export DB_PORT="${DB_PORT:-5433}"
 export DB_USERNAME="${DB_USERNAME:-postgres}"
 export DB_PASSWORD="${DB_PASSWORD:-postgres}"
-export DB_DATABASE_NAME="${DB_DATABASE_NAME:-immich_exp}"
+export DB_DATABASE_NAME="${ISOLATED_DB_NAME:-${DB_DATABASE_NAME:-immich_exp}}"
 export DB_VECTOR_EXTENSION="${DB_VECTOR_EXTENSION:-vectorchord}"
 export REDIS_HOSTNAME="${REDIS_HOSTNAME:-127.0.0.1}"
 export REDIS_PORT="${REDIS_PORT:-6380}"
@@ -67,22 +66,50 @@ log_error() { echo -e "${RED}[ERROR]${NC} $*" >&2; }
 assert_port_available() {
   local port="$1"
   local desc="$2"
-  if python3 -c "import socket; s = socket.socket(); sys_exit = s.connect_ex(('127.0.0.1', $port)) == 0; s.close(); exit(0 if sys_exit else 1)" 2>/dev/null; then
+  if python3 -c "import socket, sys; s = socket.socket(); busy = s.connect_ex(('127.0.0.1', int(sys.argv[1]))) == 0; s.close(); sys.exit(0 if busy else 1)" "$port" 2>/dev/null; then
     log_warn "Port ${port} (${desc}) is currently in use."
     return 1
   fi
   return 0
 }
 
+assert_no_prod_port_collision() {
+  local prod_ports=(2283 3003 5432 6379 8901)
+  local p
+  for p in "${prod_ports[@]}"; do
+    if [ "$IMMICH_SERVER_PORT" = "$p" ] || [ "$IMMICH_ML_PORT" = "$p" ] || [ "$DB_PORT" = "$p" ] || [ "$REDIS_PORT" = "$p" ]; then
+      log_error "FATAL: Port collision detected on port ${p}! Isolated ports must NEVER equal production ports (2283, 3003, 5432, 6379, 8901)."
+      exit 1
+    fi
+  done
+}
+
+stop_pid_group() {
+  local pid="$1"
+  local label="$2"
+  if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+    return 0
+  fi
+  kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+  local waited=0
+  while kill -0 "$pid" 2>/dev/null && [ $waited -lt 20 ]; do
+    sleep 0.5
+    waited=$((waited + 1))
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+  fi
+  log_success "Stopped ${label} (PID ${pid})."
+}
+
 cmd_doctor() {
   echo -e "\n${BOLD}${CYAN}=== Immich Apple Silicon & Isolation Environment Doctor ===${NC}\n"
 
-  # 1. Hardware & OS
   ARCH="$(uname -m)"
   OS_NAME="$(uname -s)"
   CHIP_NAME="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo 'Unknown')"
   HW_CORES="$(sysctl -n hw.ncpu 2>/dev/null || echo 'Unknown')"
-  
+
   log_info "Architecture: ${BOLD}${ARCH}${NC}"
   log_info "OS: ${BOLD}${OS_NAME} $(sw_vers -productVersion 2>/dev/null || true)${NC}"
   log_info "Processor: ${BOLD}${CHIP_NAME}${NC} (${HW_CORES} cores)"
@@ -93,7 +120,6 @@ cmd_doctor() {
     log_warn "Non-Apple Silicon environment detected."
   fi
 
-  # 2. VideoToolbox Support in FFmpeg
   FFMPEG_BIN="$(command -v ffmpeg || echo '')"
   if [ -n "$FFMPEG_BIN" ]; then
     log_info "FFmpeg binary: ${FFMPEG_BIN}"
@@ -114,7 +140,6 @@ cmd_doctor() {
     log_error "FFmpeg not installed. Run 'brew install ffmpeg' to enable VideoToolbox."
   fi
 
-  # 3. Python & Machine Learning (CoreML)
   if command -v uv >/dev/null 2>&1; then
     UV_VER="$(uv --version)"
     log_success "UV package manager found: ${UV_VER}"
@@ -129,36 +154,36 @@ cmd_doctor() {
     log_error "uv not found. Install uv to manage machine learning environments."
   fi
 
-  # 4. Port & Network Isolation Audit
   echo -e "\n${BOLD}--- Port & Network Isolation Audit ---${NC}"
   log_info "Active Production Check:"
-  if python3 -c "import socket; s = socket.socket(); sys_exit = s.connect_ex(('127.0.0.1', 2283)) == 0; s.close(); exit(0 if sys_exit else 1)" 2>/dev/null; then
+  if ! assert_port_available 2283 "Production Immich" 2>/dev/null; then
     log_success "Production Immich server detected running safely on port 2283 (PROTECTED - NOT TOUCHED)."
   else
     log_info "No production server listening on 2283."
   fi
 
   log_info "Isolated Ports Assignment:"
-  echo "  - Isolated Immich Server Port : ${IMMICH_PORT} (Production uses 2283)"
+  echo "  - Isolated Immich Server Port : ${IMMICH_SERVER_PORT} (Production uses 2283)"
   echo "  - Isolated Machine Learning   : ${IMMICH_ML_PORT} (Production uses 3003)"
   echo "  - Isolated PostgreSQL Port    : ${DB_PORT} (Production uses 5432)"
   echo "  - Isolated Redis Port         : ${REDIS_PORT} (Production uses 6379)"
   echo "  - Host Binding Address        : ${IMMICH_HOST} (Strict loopback)"
   echo "  - Isolated Docker Network     : immich_exp_network (Disjoint from immich_default)"
 
-  # Check that experimental ports don't conflict with production
-  if [ "$IMMICH_PORT" = "2283" ] || [ "$DB_PORT" = "5432" ] || [ "$REDIS_PORT" = "6379" ]; then
-    log_error "FATAL: Port collision detected! Isolated ports must NEVER equal production ports."
-    exit 1
-  fi
+  assert_no_prod_port_collision
   log_success "Zero port collisions with production configuration."
 
   echo -e "\n${GREEN}${BOLD}Doctor checks completed successfully.${NC}\n"
 }
 
 cmd_start_deps() {
-  log_info "Starting isolated backend dependencies (PostgreSQL 14 VectorChord & Valkey/Redis)..."
-  docker compose --env-file "${REPO_ROOT}/.env.isolated" -f "$COMPOSE_FILE" -p immich_exp up -d immich-exp-database immich-exp-redis
+  assert_no_prod_port_collision
+  log_info "Starting isolated backend dependencies (PostgreSQL 19 VectorChord & Valkey/Redis)..."
+  local compose_args=(-f "$COMPOSE_FILE" -p immich_exp)
+  if [ -f "${REPO_ROOT}/.env.isolated" ]; then
+    compose_args=(--env-file "${REPO_ROOT}/.env.isolated" "${compose_args[@]}")
+  fi
+  docker compose "${compose_args[@]}" up -d immich-exp-database immich-exp-redis
 
   log_info "Waiting for isolated database to report healthy on 127.0.0.1:${DB_PORT}..."
   local attempts=0
@@ -185,15 +210,12 @@ cmd_stop_deps() {
 cmd_status() {
   echo -e "\n${BOLD}${CYAN}=== Immich Isolation & Runtime Status ===${NC}\n"
 
-  # 1. Production Status
   echo -e "${BOLD}1. Production Status (Safety Verification):${NC}"
   docker ps --filter "name=immich_" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Networks}}" | grep -E "immich_server|immich_postgres|immich_redis|immich_machine_learning|immich_power_tools" || echo "  No production containers matching filter."
 
-  # 2. Isolated Containers Status
   echo -e "\n${BOLD}2. Isolated Containers Status:${NC}"
   docker ps -a --filter "name=immich_exp_" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Networks}}"
 
-  # 3. Native Background Processes
   echo -e "\n${BOLD}3. Native Outside-Docker Processes:${NC}"
   if [ -f "${PID_DIR}/ml.pid" ] && kill -0 "$(cat "${PID_DIR}/ml.pid")" 2>/dev/null; then
     echo -e "  - Native ML:     ${GREEN}RUNNING${NC} (PID: $(cat "${PID_DIR}/ml.pid"), Port: ${IMMICH_ML_PORT})"
@@ -202,7 +224,7 @@ cmd_status() {
   fi
 
   if [ -f "${PID_DIR}/server.pid" ] && kill -0 "$(cat "${PID_DIR}/server.pid")" 2>/dev/null; then
-    echo -e "  - Native Server: ${GREEN}RUNNING${NC} (PID: $(cat "${PID_DIR}/server.pid"), Port: ${IMMICH_PORT})"
+    echo -e "  - Native Server: ${GREEN}RUNNING${NC} (PID: $(cat "${PID_DIR}/server.pid"), Port: ${IMMICH_SERVER_PORT})"
   else
     echo -e "  - Native Server: ${YELLOW}STOPPED${NC}"
   fi
@@ -210,12 +232,12 @@ cmd_status() {
 }
 
 cmd_start_ml() {
+  assert_no_prod_port_collision
   log_info "Starting Machine Learning service natively outside Docker on ${IMMICH_HOST}:${IMMICH_ML_PORT}..."
   mkdir -p "${IMMICH_MEDIA_LOCATION}" "${MACHINE_LEARNING_CACHE_FOLDER}"
 
   export IMMICH_HOST="${IMMICH_HOST}"
   export IMMICH_PORT="${IMMICH_ML_PORT}"
-  export MACHINE_LEARNING_PORT="${IMMICH_ML_PORT}"
   export MACHINE_LEARNING_CACHE_FOLDER="${MACHINE_LEARNING_CACHE_FOLDER}"
   export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
   export MACHINE_LEARNING_MODEL_TTL="${MACHINE_LEARNING_MODEL_TTL}"
@@ -225,13 +247,13 @@ cmd_start_ml() {
 }
 
 cmd_start_server() {
-  log_info "Starting Immich Server natively outside Docker on ${IMMICH_HOST}:${IMMICH_PORT}..."
+  assert_no_prod_port_collision
+  log_info "Starting Immich Server natively outside Docker on ${IMMICH_HOST}:${IMMICH_SERVER_PORT}..."
   mkdir -p "${IMMICH_MEDIA_LOCATION}"
 
   export IMMICH_HOST="${IMMICH_HOST}"
-  export IMMICH_PORT="${IMMICH_PORT}"
-  export SERVER_PORT="${IMMICH_PORT}"
-  export IMMICH_MACHINE_LEARNING_URL="${IMMICH_MACHINE_LEARNING_URL}"
+  export IMMICH_PORT="${IMMICH_SERVER_PORT}"
+  export IMMICH_CONFIG_MACHINE_LEARNING_URLS="${IMMICH_CONFIG_MACHINE_LEARNING_URLS}"
   export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
   export DB_HOSTNAME="${DB_HOSTNAME}"
   export DB_PORT="${DB_PORT}"
@@ -243,11 +265,11 @@ cmd_start_server() {
   export REDIS_DBINDEX="${REDIS_DBINDEX}"
   export IMMICH_BUILD_DATA="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
   export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
-  export PATH="${SCRIPT_DIR}:${PATH}"
+  export PATH="${SHIM_BIN_DIR}:${PATH}"
 
   if [ ! -f "${REPO_ROOT}/server/dist/main.js" ]; then
     log_info "Building server..."
-    pnpm --filter immich run build
+    (cd "${REPO_ROOT}" && pnpm --filter immich run build)
   fi
 
   cd "${REPO_ROOT}/server"
@@ -260,16 +282,15 @@ cmd_test() {
 }
 
 cmd_start() {
+  assert_no_prod_port_collision
   log_info "Starting full isolated Immich stack (Dependencies + Native Apple Silicon ML + Server)..."
 
-  # 1. Start dependencies if not healthy
   if ! docker inspect --format='{{.State.Health.Status}}' immich_exp_postgres 2>/dev/null | grep -q "healthy"; then
     cmd_start_deps
   else
     log_success "Isolated Postgres container immich_exp_postgres is already healthy."
   fi
 
-  # 2. Start Native ML
   if [ -f "${PID_DIR}/ml.pid" ] && kill -0 "$(cat "${PID_DIR}/ml.pid")" 2>/dev/null; then
     log_info "Native ML is already running (PID: $(cat "${PID_DIR}/ml.pid"))."
   else
@@ -277,40 +298,37 @@ cmd_start() {
     mkdir -p "${IMMICH_MEDIA_LOCATION}" "${MACHINE_LEARNING_CACHE_FOLDER}"
     export IMMICH_HOST="${IMMICH_HOST}"
     export IMMICH_PORT="${IMMICH_ML_PORT}"
-    export MACHINE_LEARNING_PORT="${IMMICH_ML_PORT}"
     export MACHINE_LEARNING_CACHE_FOLDER="${MACHINE_LEARNING_CACHE_FOLDER}"
     export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
     export MACHINE_LEARNING_MODEL_TTL="${MACHINE_LEARNING_MODEL_TTL}"
     local ml_pid
-    ml_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[2:], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/ml.log" uv run --project "${REPO_ROOT}/machine-learning" python -m immich_ml)"
+    ml_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/ml.log" "${REPO_ROOT}/machine-learning" uv run --project "${REPO_ROOT}/machine-learning" python -m immich_ml)"
     echo "$ml_pid" > "${PID_DIR}/ml.pid"
     log_info "Spawned ML service (PID: $ml_pid). Waiting for readiness..."
     local attempts=0
-    until curl -s "http://127.0.0.1:${IMMICH_ML_PORT}/ping" 2>/dev/null | grep -q "pong" || [ $attempts -ge 20 ]; do
+    until curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_ML_PORT}/ping" 2>/dev/null | grep -q "pong" || [ $attempts -ge 20 ]; do
       sleep 1
       attempts=$((attempts + 1))
     done
-    if curl -s "http://127.0.0.1:${IMMICH_ML_PORT}/ping" 2>/dev/null | grep -q "pong"; then
+    if curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_ML_PORT}/ping" 2>/dev/null | grep -q "pong"; then
       log_success "Native ML service is ready at http://127.0.0.1:${IMMICH_ML_PORT}"
     else
       log_warn "ML service did not report ready within timeout. Check ${PID_DIR}/ml.log."
     fi
   fi
 
-  # 3. Start Native Immich Server
   if [ -f "${PID_DIR}/server.pid" ] && kill -0 "$(cat "${PID_DIR}/server.pid")" 2>/dev/null; then
     log_info "Native Server is already running (PID: $(cat "${PID_DIR}/server.pid"))."
   else
-    log_info "Starting Immich Server natively outside Docker on port ${IMMICH_SERVER_PORT} (IPv4 127.0.0.1 & IPv6 localhost)..."
+    log_info "Starting Immich Server natively outside Docker on ${IMMICH_HOST}:${IMMICH_SERVER_PORT}..."
     mkdir -p "${IMMICH_MEDIA_LOCATION}"
     if [ ! -f "${REPO_ROOT}/server/dist/main.js" ]; then
       log_info "Building server..."
-      pnpm --filter immich run build
+      (cd "${REPO_ROOT}" && pnpm --filter immich run build)
     fi
-    export IMMICH_HOST="::"
+    export IMMICH_HOST="${IMMICH_HOST}"
     export IMMICH_PORT="${IMMICH_SERVER_PORT}"
-    export SERVER_PORT="${IMMICH_SERVER_PORT}"
-    export IMMICH_MACHINE_LEARNING_URL="${IMMICH_MACHINE_LEARNING_URL}"
+    export IMMICH_CONFIG_MACHINE_LEARNING_URLS="${IMMICH_CONFIG_MACHINE_LEARNING_URLS}"
     export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
     export DB_HOSTNAME="${DB_HOSTNAME}"
     export DB_PORT="${DB_PORT}"
@@ -322,20 +340,20 @@ cmd_start() {
     export REDIS_DBINDEX="${REDIS_DBINDEX}"
     export IMMICH_BUILD_DATA="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
     export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
-    export PATH="${SCRIPT_DIR}:${PATH}"
+    export PATH="${SHIM_BIN_DIR}:${PATH}"
     local server_pid
-    server_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[2:], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/server.log" node "${REPO_ROOT}/server/dist/main.js")"
+    server_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/server.log" "${REPO_ROOT}/server" node "${REPO_ROOT}/server/dist/main.js")"
     echo "$server_pid" > "${PID_DIR}/server.pid"
-    log_info "Spawned Immich server (PID: $(cat "${PID_DIR}/server.pid")). Waiting for HTTP 200..."
+    log_info "Spawned Immich server (PID: $(cat "${PID_DIR}/server.pid")). Waiting for /api/server/ping..."
     local attempts=0
-    until curl -s -f "http://127.0.0.1:${IMMICH_SERVER_PORT}/api/server/config" >/dev/null 2>&1 || [ $attempts -ge 30 ]; do
+    until curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_SERVER_PORT}/api/server/ping" >/dev/null 2>&1 || [ $attempts -ge 30 ]; do
       sleep 1
       attempts=$((attempts + 1))
     done
-    if curl -s -f "http://127.0.0.1:${IMMICH_SERVER_PORT}/api/server/config" >/dev/null 2>&1; then
-      log_success "Immich Server is UP and responding at http://127.0.0.1:${IMMICH_SERVER_PORT} and http://localhost:${IMMICH_SERVER_PORT}!"
+    if curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_SERVER_PORT}/api/server/ping" >/dev/null 2>&1; then
+      log_success "Immich Server is UP and responding at http://${IMMICH_HOST}:${IMMICH_SERVER_PORT}!"
     else
-      log_warn "Server did not respond with 200 within timeout. Check ${PID_DIR}/server.log."
+      log_warn "Server did not respond within timeout. Check ${PID_DIR}/server.log."
     fi
   fi
 }
@@ -345,27 +363,20 @@ cmd_stop() {
   if [ -f "${PID_DIR}/server.pid" ]; then
     local spid
     spid="$(cat "${PID_DIR}/server.pid" 2>/dev/null || echo '')"
-    if [ -n "$spid" ] && kill -0 "$spid" 2>/dev/null; then
-      kill -TERM -- "-$spid" 2>/dev/null || kill "$spid" 2>/dev/null || true
-      log_success "Stopped Native Server (PID $spid)."
-    fi
+    stop_pid_group "$spid" "Native Server"
     rm -f "${PID_DIR}/server.pid"
   fi
 
-  pkill -f "immich-experimental/server/dist" 2>/dev/null || true
-  pkill -f "node dist/main.js" 2>/dev/null || true
+  pkill -f "${REPO_ROOT}/server/dist/main.js" 2>/dev/null || true
 
   if [ -f "${PID_DIR}/ml.pid" ]; then
     local mpid
     mpid="$(cat "${PID_DIR}/ml.pid" 2>/dev/null || echo '')"
-    if [ -n "$mpid" ] && kill -0 "$mpid" 2>/dev/null; then
-      kill -TERM -- "-$mpid" 2>/dev/null || kill "$mpid" 2>/dev/null || true
-      log_success "Stopped Native ML (PID $mpid)."
-    fi
+    stop_pid_group "$mpid" "Native ML"
     rm -f "${PID_DIR}/ml.pid"
   fi
 
-  pkill -f "immich_ml" 2>/dev/null || true
+  pkill -f "${REPO_ROOT}/machine-learning.*immich_ml" 2>/dev/null || true
 
   if [ "${1:-}" = "--all" ]; then
     cmd_stop_deps
@@ -374,7 +385,6 @@ cmd_stop() {
 
 cmd_restart() {
   cmd_stop
-  sleep 1
   cmd_start
 }
 
@@ -406,11 +416,11 @@ cmd_help() {
   echo "  start-deps     Start isolated Postgres (${DB_PORT}) and Redis (${REDIS_PORT}) containers"
   echo "  stop-deps      Stop isolated dependency containers safely without touching production"
   echo "  start-ml       Start native ML service with CoreML in foreground on ${IMMICH_HOST}:${IMMICH_ML_PORT}"
-  echo "  start-server   Start native Immich server in foreground on ${IMMICH_HOST}:${IMMICH_PORT}"
+  echo "  start-server   Start native Immich server in foreground on ${IMMICH_HOST}:${IMMICH_SERVER_PORT}"
   echo "  test           Execute Apple Silicon hardware acceleration & network isolation test suite"
   echo ""
   echo "Port Configuration Matrix:"
-  echo "  - Immich Server:      ${IMMICH_PORT} (Production: 2283)"
+  echo "  - Immich Server:      ${IMMICH_SERVER_PORT} (Production: 2283)"
   echo "  - Machine Learning:   ${IMMICH_ML_PORT} (Production: 3003)"
   echo "  - Postgres Database:  ${DB_PORT} (Production: 5432)"
   echo "  - Redis Cache:        ${REDIS_PORT} (Production: 6379)"
