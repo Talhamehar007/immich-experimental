@@ -288,7 +288,15 @@
     availableQualities = list;
   };
 
-  const wireHlsListeners = (el: HlsVideoElement, currentAssetId: string, resumeTime?: number) => {
+  const wireHlsListeners = (
+    el: HlsVideoElement,
+    currentAssetId: string,
+    isAborted: () => boolean,
+    resumeTime?: number,
+  ) => {
+    if (isAborted()) {
+      return;
+    }
     const api = el.api;
     if (!api) {
       return;
@@ -304,6 +312,9 @@
 
     // eslint-disable-next-line @typescript-eslint/no-misused-promises
     api.on(Hls.Events.MANIFEST_PARSED, async () => {
+      if (isAborted()) {
+        return;
+      }
       api.stopLoad();
       const id = api.levels[0]?.url[0]?.match(SESSION_ID_REGEX)?.[1];
       if (id) {
@@ -311,6 +322,10 @@
       }
 
       const keep = await mediaCapabilitiesManager.efficientLevels(api.levels);
+      if (isAborted()) {
+        releaseSession();
+        return;
+      }
       for (let i = api.levels.length - 1; i >= 0; i--) {
         if (!keep.has(i)) {
           api.removeLevel(i);
@@ -319,17 +334,19 @@
 
       updateQualitiesList(api);
 
-      // If user selected a specific HLS level previously
-      if (typeof selectedQualityMode === 'number') {
+      if (typeof selectedQualityMode === 'number' && selectedQualityMode < api.levels.length) {
         api.currentLevel = selectedQualityMode;
       } else {
-        api.currentLevel = -1; // Auto
+        api.currentLevel = -1;
       }
 
       api.startLoad(resumeTime);
     });
 
     api.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
+      if (isAborted()) {
+        return;
+      }
       const level = api.levels[data.level];
       if (level) {
         currentResolutionLabel = `${level.height}p`;
@@ -337,16 +354,22 @@
       }
     });
 
-    api.on(Hls.Events.FRAG_LOADED, () => (rebuildCount = 0));
+    api.on(Hls.Events.FRAG_LOADED, () => {
+      if (!isAborted()) {
+        rebuildCount = 0;
+      }
+    });
 
     api.on(Hls.Events.ERROR, (_, data) => {
+      if (isAborted()) {
+        return;
+      }
       if (
         !data.fatal ||
         data.details !== Hls.ErrorDetails.FRAG_LOAD_ERROR ||
         data.response?.code !== 404 ||
         rebuildCount++ >= MAX_REBUILDS
       ) {
-        // Fallback gracefully to direct playback if HLS fails completely
         if (data.fatal && isLiveTranscoding) {
           console.warn('HLS stream fatal error, falling back to direct video stream');
           isLiveTranscoding = false;
@@ -358,7 +381,7 @@
       activeSession = undefined;
       resumeTime = el.currentTime;
       el.load();
-      queueMicrotask(() => wireHlsListeners(el, currentAssetId, resumeTime));
+      queueMicrotask(() => wireHlsListeners(el, currentAssetId, isAborted, resumeTime));
     });
   };
 
@@ -414,22 +437,29 @@
   });
 
   $effect(() => {
-    // When URL or source changes
-    if (videoPlayer && assetFileUrl) {
+    let aborted = false;
+    const el = videoPlayer;
+    if (el && assetFileUrl) {
       hasFocused = false;
       hasLoadedMetadata = false;
       rebuildCount = 0;
       releaseSession();
-      if (isHlsElement(videoPlayer)) {
-        videoPlayer.config = hlsConfig;
-        videoPlayer.src = assetFileUrl;
-        const el = videoPlayer;
-        queueMicrotask(() => wireHlsListeners(el, assetId));
+      if (isHlsElement(el)) {
+        el.config = hlsConfig;
+        el.src = assetFileUrl;
+        queueMicrotask(() => wireHlsListeners(el, assetId, () => aborted));
       } else {
-        videoPlayer.load();
+        el.load();
       }
     }
-    return releaseSession;
+    return () => {
+      aborted = true;
+      if (el && isHlsElement(el)) {
+        el.api?.destroy();
+        el.src = '';
+      }
+      releaseSession();
+    };
   });
 
   const onPagehide = (event: PageTransitionEvent) => {
