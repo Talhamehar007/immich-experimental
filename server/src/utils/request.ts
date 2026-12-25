@@ -1,3 +1,4 @@
+import { Response } from 'express';
 import { IncomingHttpHeaders } from 'node:http';
 import { UAParser } from 'ua-parser-js';
 import { ImmichQuery } from 'src/enum.js';
@@ -54,3 +55,14 @@ export const redactUrl = (url: string) =>
 const SENSITIVE_KEYS = ['password', 'pincode', 'secret', 'token', 'verifier', 'licensekey', 'activationkey'];
 
 export const isSensitiveKey = (key: string) => SENSITIVE_KEYS.some((item) => key.toLowerCase().includes(item));
+
+const IMMUTABLE_BUILD_ASSET_REGEX = /^\/_app\/immutable\/.+[.-][a-zA-Z0-9_-]{6,}\.[a-z0-9]+$/i;
+
+export const isMissingBuildAsset = (path: string) => IMMUTABLE_BUILD_ASSET_REGEX.test(path);
+
+export const sendMissingBuildAssetResponse = (res: Response, path: string) =>
+  res.status(404).json({
+    message: `Cannot GET ${path}`,
+    error: 'Not Found',
+    statusCode: 404,
+  });

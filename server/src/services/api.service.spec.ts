@@ -1,4 +1,5 @@
 import { ApiService, render } from 'src/services/api.service.js';
+import { isMissingBuildAsset } from 'src/utils/request.js';
 
 describe(ApiService.name, () => {
   describe('render', () => {
@@ -31,6 +32,16 @@ describe(ApiService.name, () => {
           description: 'description',
         }),
       ).toContain('<meta property="og:title" content="0;url=https://example.com&quot; http-equiv=&quot;refresh" />');
+    });
+  });
+
+  describe('isMissingBuildAsset', () => {
+    it('should match hashed immutable SvelteKit assets only', () => {
+      expect(isMissingBuildAsset('/_app/immutable/nodes/15.DN9apBIS.js')).toBe(true);
+      expect(isMissingBuildAsset('/_app/immutable/chunks/entry-aB12cD34.css')).toBe(true);
+      expect(isMissingBuildAsset('/_app/version.json')).toBe(false);
+      expect(isMissingBuildAsset('/_app/custom-route')).toBe(false);
+      expect(isMissingBuildAsset('/photos')).toBe(false);
     });
   });
 });

@@ -37,7 +37,7 @@ import type { MaintenanceModeState } from 'src/types.js';
 import { getConfig } from 'src/utils/config.js';
 import { createMaintenanceLoginUrl, detectPriorInstall } from 'src/utils/maintenance.js';
 import { getExternalDomain } from 'src/utils/misc.js';
-import { isCrossOriginRequest } from 'src/utils/request.js';
+import { isCrossOriginRequest, isMissingBuildAsset, sendMissingBuildAssetResponse } from 'src/utils/request.js';
 import { detectMediaLocation } from 'src/utils/storage.js';
 
 /** This service is available inside of maintenance mode to manage maintenance mode */
@@ -151,8 +151,8 @@ export class MaintenanceWorkerService {
         return next();
       }
 
-      if (request.path.startsWith('/_app/')) {
-        return res.status(404).type('text/plain').send('Not Found');
+      if (isMissingBuildAsset(request.path)) {
+        return sendMissingBuildAssetResponse(res, request.path);
       }
 
       const maintenancePath = '/maintenance';
