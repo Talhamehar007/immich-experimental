@@ -114,24 +114,41 @@ function getDeviceAssetId(asset: File) {
   return 'web-' + asset.name + '-' + asset.lastModified;
 }
 
+const HASH_STALL_TIMEOUT_MS = 30_000;
+
 function hashFile(file: File): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     const worker = new Worker(new URL('../workers/hash-file.ts', import.meta.url), { type: 'module' });
-    const timer = setTimeout(() => {
-      worker.terminate();
-      reject(new Error('Hashing timed out'));
-    }, 15000);
+    let timer: ReturnType<typeof setTimeout>;
 
-    worker.addEventListener('message', ({ data }: MessageEvent<{ result?: string; error?: string }>) => {
+    const resetStallTimer = () => {
       clearTimeout(timer);
-      worker.terminate();
+      timer = setTimeout(() => {
+        worker.terminate();
+        reject(new Error('Hashing stalled'));
+      }, HASH_STALL_TIMEOUT_MS);
+    };
 
-      if (data.error) {
-        reject(new Error(data.error));
-      } else {
-        resolve(data.result!);
-      }
-    });
+    resetStallTimer();
+
+    worker.addEventListener(
+      'message',
+      ({ data }: MessageEvent<{ result?: string; error?: string; progress?: number }>) => {
+        if (typeof data.progress === 'number') {
+          resetStallTimer();
+          return;
+        }
+
+        clearTimeout(timer);
+        worker.terminate();
+
+        if (data.error) {
+          reject(new Error(data.error));
+        } else {
+          resolve(data.result!);
+        }
+      },
+    );
 
     worker.addEventListener('error', (event) => {
       clearTimeout(timer);
