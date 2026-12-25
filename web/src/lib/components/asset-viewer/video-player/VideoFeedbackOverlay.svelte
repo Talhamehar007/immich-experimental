@@ -25,6 +25,15 @@
   }
 
   let { showPlayFlash, isPaused, seekFeedback, isSpeedBoostActive, volumeFeedback }: Props = $props();
+
+  const formatSeekLabel = (seconds: number, signedPrefix: string): string => {
+    if (seconds < 0.5) {
+      const frames = Math.max(1, Math.round(seconds * 30));
+      return `${signedPrefix}${frames} ${frames === 1 ? 'frame' : 'frames'}`;
+    }
+    const rounded = Number(seconds.toFixed(1));
+    return `${signedPrefix}${rounded} ${rounded === 1 ? 'second' : 'seconds'}`;
+  };
 </script>
 
 <div class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center overflow-hidden">
@@ -79,7 +88,7 @@
       <div class="flex flex-col items-center gap-1 text-white">
         <Icon icon={mdiRewind10} size="42" />
         <span class="text-xs font-bold tabular-nums">
-          {seekFeedback.seconds} seconds
+          {formatSeekLabel(seekFeedback.seconds, '-')}
         </span>
       </div>
     </div>
@@ -93,7 +102,7 @@
       <div class="flex flex-col items-center gap-1 text-white">
         <Icon icon={mdiFastForward10} size="42" />
         <span class="text-xs font-bold tabular-nums">
-          +{seekFeedback.seconds} seconds
+          {formatSeekLabel(seekFeedback.seconds, '+')}
         </span>
       </div>
     </div>
