@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isFirefox } from '#lib/utils/asset-utils.ts';
-  import { acquireImageUrl, cancelImageUrl } from '#lib/utils/sw-messaging.ts';
+  import { acquireImageUrl, cancelImageUrl, releaseImageUrl } from '#lib/utils/sw-messaging.ts';
   import { onDestroy, untrack } from 'svelte';
   import type { HTMLImgAttributes } from 'svelte/elements';
 
@@ -20,10 +20,22 @@
   let lastStartedSource: string | undefined;
   let acquiredSource: string | undefined;
 
+  const completeLoad = () => {
+    if (destroyed || loaded) {
+      return;
+    }
+    loaded = true;
+    onLoad?.();
+  };
+
   $effect.pre(() => {
     if (src !== capturedSource) {
       if (acquiredSource !== undefined) {
-        cancelImageUrl(acquiredSource);
+        if (loaded) {
+          releaseImageUrl(acquiredSource);
+        } else {
+          cancelImageUrl(acquiredSource);
+        }
         acquiredSource = undefined;
       }
       capturedSource = src;
@@ -43,21 +55,27 @@
     }
   });
 
-  onDestroy(() => {
-    destroyed = true;
-    if (acquiredSource !== undefined) {
-      cancelImageUrl(acquiredSource);
-      acquiredSource = undefined;
+  $effect(() => {
+    const img = ref;
+    void capturedSource;
+    if (img && img.complete && img.naturalWidth > 0 && !loaded) {
+      untrack(() => {
+        completeLoad();
+      });
     }
   });
 
-  const completeLoad = () => {
-    if (destroyed) {
-      return;
+  onDestroy(() => {
+    destroyed = true;
+    if (acquiredSource !== undefined) {
+      if (loaded) {
+        releaseImageUrl(acquiredSource);
+      } else {
+        cancelImageUrl(acquiredSource);
+      }
+      acquiredSource = undefined;
     }
-    loaded = true;
-    onLoad?.();
-  };
+  });
 
   const handleLoad = () => {
     if (destroyed || !src) {

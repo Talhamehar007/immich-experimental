@@ -1,11 +1,12 @@
 import Image from '#lib/components/Image.svelte';
-import { cancelImageUrl } from '#lib/utils/sw-messaging.ts';
+import { cancelImageUrl, releaseImageUrl } from '#lib/utils/sw-messaging.ts';
 import { expect } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
-vi.mock('#lib/utils/sw-messaging.js', () => ({
+vi.mock('#lib/utils/sw-messaging.ts', () => ({
   acquireImageUrl: vi.fn(),
   cancelImageUrl: vi.fn(),
+  releaseImageUrl: vi.fn(),
 }));
 
 describe('Image component', () => {
@@ -50,11 +51,21 @@ describe('Image component', () => {
     expect(onError.mock.calls[0][0].message).toBe('Failed to load image: /test.jpg');
   });
 
-  it('calls cancelImageUrl on unmount', async () => {
+  it('calls cancelImageUrl on unmount while still loading', async () => {
     const { unmount } = await render(Image, { src: '/test.jpg' });
     expect(cancelImageUrl).not.toHaveBeenCalled();
     await unmount();
     expect(cancelImageUrl).toHaveBeenCalledWith('/test.jpg');
+    expect(releaseImageUrl).not.toHaveBeenCalled();
+  });
+
+  it('calls releaseImageUrl instead of cancelImageUrl on unmount after load completes', async () => {
+    const { baseElement, unmount } = await render(Image, { src: '/test.jpg' });
+    const img = baseElement.querySelector('img')!;
+    img.dispatchEvent(new Event('load'));
+    await unmount();
+    expect(releaseImageUrl).toHaveBeenCalledWith('/test.jpg');
+    expect(cancelImageUrl).not.toHaveBeenCalled();
   });
 
   it('does not call onLoad after unmount', async () => {

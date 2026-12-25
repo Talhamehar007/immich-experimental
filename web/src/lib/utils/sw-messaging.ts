@@ -11,7 +11,22 @@ export function acquireImageUrl(url: string | undefined | null) {
   activeImageUrlRefs.set(url, (activeImageUrlRefs.get(url) ?? 0) + 1);
 }
 
-export function cancelImageUrl(url: string | undefined | null, sendCancel: (url: string) => void = (u) => messenger?.send('cancel', { url: u })) {
+export function releaseImageUrl(url: string | undefined | null) {
+  if (!url) {
+    return;
+  }
+  const current = activeImageUrlRefs.get(url) ?? 0;
+  if (current > 1) {
+    activeImageUrlRefs.set(url, current - 1);
+    return;
+  }
+  activeImageUrlRefs.delete(url);
+}
+
+export function cancelImageUrl(
+  url: string | undefined | null,
+  sendCancel: (url: string) => void = (u) => messenger?.send('cancel', { url: u, canceledAt: Date.now() }),
+) {
   if (!url) {
     return;
   }
