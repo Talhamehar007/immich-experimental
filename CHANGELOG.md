@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 26
-- **Total Git Commits Created Across All Entries:** 65
+- **Total Separate Work Sessions Logged:** 27
+- **Total Git Commits Created Across All Entries:** 66
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #27 | 2026-12-25T18:46:40Z | Web Performance & Upload Reliability: Fix Search Freeze, Thumbnail Lag & Upload UI Flicker | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`c752ad361`) | [Jump to Entry #27](#entry-27) |
 | Entry #26 | 2026-12-25T18:37:32Z | Fix Failed FacialRecognition & Stalled SmartSearch Jobs + CoreML Cache Path | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`22dfbdfdf`) | [Jump to Entry #26](#entry-26) |
 | Entry #25 | 2026-12-25T18:32:32Z | Update README.md for Lumina v0.1.0 and Recent Platform Enhancements | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`840450f98`) | [Jump to Entry #25](#entry-25) |
 | Entry #24 | 2026-12-25T18:30:30Z | Fix Admin JSON Config Import Failing on Env-Locked Fields | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`e572d6dd6`) | [Jump to Entry #24](#entry-24) |
@@ -1366,6 +1367,67 @@ All three were fixed, verified, deployed, and all 5 previously unfinished video 
   - `pnpm --filter immich run build` && `bash -n scripts/apple-silicon/immich-macos.sh` — clean build and valid syntax.
   - Restarted isolated stack (`./scripts/apple-silicon/immich-macos.sh restart`), cleared the 2 historical failed jobs, and re-queued missing `smartSearch`, `faceDetection`, and `facialRecognition` assets (`force: false`).
   - Verified live: **0 server errors**, **`failed=0`** across all BullMQ queues, `meta: 146/146`, `faces: 146/146`, `ocr: 146/146`, `smart_search: 146/146` (draining final MKV cleanly).
+- **Breaking Changes / Side Effects:** None. Production containers untouched.
+
+---
+
+<a id="entry-27"></a>
+## [Entry #27] 2026-12-25T18:46:40Z — Web Performance & Upload Reliability: Fix Search Freeze, Thumbnail Lag & Upload UI Flicker
+
+- **Date & Exact Timestamp:** `2026-12-25T18:46:40Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Changed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`c752ad361`)`
+  - Commit `c752ad361` (`2026-12-25T18:46:40Z`): `perf(web): eliminate Search/Gallery freeze, Thumbnail listener storm, and Upload UI flicker`
+- **Files Touched Summary:** `9 files changed, 401 insertions(+), 151 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Profiling and auditing the web SPA against user-reported **Search page freezes (`Page Unresponsive`)**, **general UI lag**, **flickering/hanging Upload UI**, and **intermittent upload failures** identified seven concrete bottlenecks across gallery virtualization, thumbnail event handling, and the upload pipeline:
+
+1. **Search/Gallery initial mount freeze (`GalleryViewer.svelte`)** — before `ResizeObserver` measured `viewport.width`, `viewport.width === 0` produced `top: 0, height: 0` for every asset so `isInOrNearViewport(index)` returned `true` for all 250+ assets at once, mounting hundreds of `<Thumbnail>` instances + `<Thumbhash>` canvases + concurrent SW fetches and firing `onEndReached()` immediately on mount.
+2. **Per-tile global document listener storm & forced reflows (`Thumbnail.svelte`)** — every mounted thumbnail permanently attached 4 `document.addEventListener` listeners (`pointermove`, `scroll`, `wheel`, `contextmenu`) so mouse movement and scrolling ran O(N) synchronous callbacks, and every `onload` called `element.getBoundingClientRect()` synchronously causing layout thrashing.
+3. **Unthrottled upload progress storm, batch O(N²) adds, unbounded DOM rows, and overlay flicker (`upload.ts`, `UploadPanel.svelte`, `UploadAssetPreview.svelte`, `DragAndDropUploadOverlay.svelte`)** — XHR progress events mutated `uploadAssetsStore` 100–300×/s with unguarded `Infinity`/`NaN` speed/ETA and `transition-all` restarts; batch drops fired N separate store updates and mounted N animated cards at once; `onoutroend` could wipe concurrent uploads; drag overlay flickered across child elements.
+4. **Upload worker thrashing & transient upload errors (`file-uploader.ts`, `utils.ts`)** — hashing spawned a brand-new WASM Worker per file, `deviceAssetId` collided across folders, `uploadRequest` lacked `abort`/`timeout` handlers, and transient network/5xx upload errors failed without retrying.
+
+All bottlenecks were fixed cleanly with regression tests and verified in headless Chromium.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/lib/components/shared-components/gallery-viewer/GalleryViewer.svelte`** (`+49 / -13`):
+  - **Functions / Classes / Symbols Modified:** `timelineAssets`, `geometry`, `effectiveViewportHeight`, `updateSlidingWindow`, `debouncedOnEndReached`, `onDestroy`, `$effect`.
+  - **Detailed Breakdown of Changes:** Guarded layout computation, tile rendering, and `onEndReached` on `viewport.width > 0`; throttled `onscroll` updates via `requestAnimationFrame` with cleanup in `onDestroy`; fixed inverted `debounce(..., 750, { maxWait: 100 })` to `debounce(..., 150, { maxWait: 500, leading: true })` and canceled on destroy; precomputed `timelineAssets` once per `assets` change instead of calling `toTimelineAsset` inside `{#each}`.
+  - **Reason & Technical Impact:** Eliminates the mount-time thundering herd freeze (`Page Unresponsive`) on `/search` and reduces per-frame scroll overhead.
+- **`web/src/lib/components/assets/thumbnail/Thumbnail.svelte`** (`+30 / -22`):
+  - **Functions / Classes / Symbols Modified:** `attachGlobalLongPressListeners`, `detachGlobalLongPressListeners`, `clearLongPressTimer`, `onComplete`.
+  - **Detailed Breakdown of Changes:** Attached `scroll`/`wheel`/`contextmenu`/`pointermove` document listeners only while a pointer long-press is active (detaching immediately on release/cancel/destroy), and removed synchronous `element.getBoundingClientRect()` forced layout reads inside `ImageThumbnail`'s `onComplete` callback.
+  - **Reason & Technical Impact:** Drops idle global listener count from `4 × N` mounted tiles to `0` and eliminates forced layout thrashing during thumbnail load bursts.
+- **`web/src/lib/stores/upload.ts`** (`+104 / -39`):
+  - **Functions / Classes / Symbols Modified:** `addItems`, `addItem`, `updateProgress`, `markStarted`, `removeItem`, `dismissErrors`, `reset`.
+  - **Detailed Breakdown of Changes:** Added single-transaction `addItems(newAssets[])` batch enqueueing; throttled `updateProgress` per item to `100ms` (always flushing 100% immediately) with EMA-smoothed speed and finite/non-zero guards against `NaN`/`Infinity`; updated `updateAssetMap` to copy and mutate only the target index; cleaned up per-item throttle entries on removal/reset.
+  - **Reason & Technical Impact:** Eliminates main-thread freeze and store thrashing during high-speed localhost and multi-file uploads.
+- **`web/src/lib/utils.ts`** (`+11 / -1`):
+  - **Functions / Classes / Symbols Modified:** `ApiError` (exported), `uploadRequest`.
+  - **Detailed Breakdown of Changes:** Exported `ApiError` and attached `abort` and `timeout` event listeners on `XMLHttpRequest` so aborted/timed-out uploads reject cleanly instead of leaking pending promises.
+  - **Reason & Technical Impact:** Prevents hung `ExecutorQueue` upload slots on aborted or stalled transfers.
+- **`web/src/lib/utils/file-uploader.ts`, `file-uploader.spec.ts`** (`+156 / -48`):
+  - **Functions / Classes / Symbols Modified:** `fileUploadHandler`, `getDeviceAssetId`, `acquireHashWorker`, `releaseHashWorker`, `hashFile`, `isRetryableUploadError`, `uploadWithRetry`.
+  - **Detailed Breakdown of Changes:** Batched file additions via `uploadAssetsStore.addItems`; included file size and `webkitRelativePath` in `deviceAssetId`; pooled up to 4 idle SHA-1 WASM hash Workers (30s idle eviction) instead of spawning a new Worker per file; added bounded automatic retry (2 retries, 600ms / 1800ms backoff) for transient `ProgressEvent` network errors and HTTP `408`/`429`/`502`/`503`/`504`. Added Chromium unit tests covering 503 retry, batch `addItems`, and progress throttling.
+  - **Reason & Technical Impact:** Cuts per-file hashing startup overhead, prevents cross-folder ID collisions, and recovers automatically from transient upload errors.
+- **`web/src/routes/UploadPanel.svelte`, `UploadAssetPreview.svelte`, `web/src/routes/(user)/DragAndDropUploadOverlay.svelte`** (`+67 / -29`):
+  - **Functions / Classes / Symbols Modified:** `visibleUploads`, `hiddenUploadCount`, `onoutroend`, progress bar rendering, `dragDepth`.
+  - **Detailed Breakdown of Changes:** Capped `UploadPanel` to at most 30 visible DOM rows (prioritizing active/error/duplicate items + `+{hiddenUploadCount} more queued` summary) and guarded `onoutroend` against resetting when a new upload has already started; removed per-row fade transitions in `UploadAssetPreview` and switched progress bar to GPU-composited `transform: scaleX(...)` with `tabular-nums`; replaced `dragStartTarget === e.target` in `DragAndDropUploadOverlay` with a `dragDepth` counter and `pointer-events-none` child wrapper.
+  - **Reason & Technical Impact:** Eliminates upload UI flickering, layout jumps, and multi-hundred-card DOM freezes.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich-web run check:typescript` — **0 errors**.
+  - `pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings** (`--fail-on-warnings`).
+  - `pnpm --filter immich-web exec vitest run src/lib/utils/file-uploader.spec.ts "src/routes/(user)/search/[[photos=photos]]/[[assetId=id]]/page.spec.ts" src/lib/components/Image.spec.ts` — **3/3 files, 54/54 passed** in headless Chromium (`11/11` file-uploader + `34/34` search + `9/9` Image).
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built SPA + service worker cleanly (`9.93s`) and restarted isolated stack (`{"res":"pong"}`).
 - **Breaking Changes / Side Effects:** None. Production containers untouched.
 
 ---

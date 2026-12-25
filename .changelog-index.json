@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T18:37:32Z",
+  "generated_at": "2026-12-25T18:46:41Z",
   "totals": {
-    "entries": 26,
-    "commits": 65
+    "entries": 27,
+    "commits": 66
   },
   "entries": [
     {
@@ -383,6 +383,19 @@
         "22dfbdfdf"
       ],
       "files": "3 files changed, 43 insertions(+), 6 deletions(-)"
+    },
+    {
+      "number": 27,
+      "title": "Web Performance & Upload Reliability: Fix Search Freeze, Thumbnail Lag & Upload UI Flicker",
+      "timestamp": "2026-12-25T18:46:40Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "c752ad361"
+      ],
+      "files": "9 files changed, 401 insertions(+), 151 deletions(-)"
     }
   ]
 }
