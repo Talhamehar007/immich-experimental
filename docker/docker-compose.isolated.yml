@@ -1,9 +1,12 @@
 # ==============================================================================
-# Immich Isolated Development & Native Environment Backing Services
+# Immich Isolated Development & Native Environment Backing Services (v4)
 # ==============================================================================
 # Fully isolated from production Immich containers, networks, and host ports.
-# - Production Immich uses: default network, ports 2283, 5432, 6379, 8901
-# - Isolated Immich uses:   network 'immich_exp_network', ports 3283, 5433, 6380, 3004
+# - Production Immich uses: default network, ports 2283, 3003, 5432, 6379, 8901
+# - Isolated Immich uses:   network 'immich_exp_network', ports 3283, 3004, 5433, 6380
+#
+# Note: Upgrading from an older PG14 isolated volume requires removing the old
+# immich_exp_pgdata volume (docker volume rm immich_exp_pgdata) or migrating data.
 #
 # Usage:
 #   docker compose -f docker/docker-compose.isolated.yml up -d
@@ -24,19 +27,21 @@ volumes:
     name: immich_exp_redisdata
   immich_exp_model_cache:
     name: immich_exp_model_cache
+  immich_exp_server_cache:
+    name: immich_exp_server_cache
 
 services:
-  # Isolated PostgreSQL Database with VectorChord / pgvector
+  # Isolated PostgreSQL 19 Database with VectorChord
   immich-exp-database:
     container_name: immich_exp_postgres
-    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
     environment:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
       POSTGRES_USER: ${DB_USERNAME:-postgres}
       POSTGRES_DB: ${ISOLATED_DB_NAME:-${DB_DATABASE_NAME:-immich_exp}}
       POSTGRES_INITDB_ARGS: '--data-checksums'
     volumes:
-      - immich_exp_pgdata:/var/lib/postgresql/data
+      - immich_exp_pgdata:/var/lib/postgresql
     ports:
       # Bound strictly to 127.0.0.1 on port 5433 (never conflicts with default 5432)
       - '127.0.0.1:${DB_PORT:-5433}:5432'
@@ -53,7 +58,7 @@ services:
   # Isolated Redis/Valkey Cache
   immich-exp-redis:
     container_name: immich_exp_redis
-    image: docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
+    image: docker.io/valkey/valkey:9@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
     volumes:
       - immich_exp_redisdata:/data
     ports:
@@ -71,21 +76,22 @@ services:
   # Optional: Containerized Server for Isolated Stack (runs when profile 'containers' is specified)
   immich-exp-server:
     container_name: immich_exp_server
-    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-v4}
     profiles:
       - containers
     volumes:
-      - ${UPLOAD_LOCATION:-~/.immich-exp-data}:/data
+      - ${UPLOAD_LOCATION:-${HOME}/immich-experimental-data}:/data
+      - immich_exp_server_cache:/cache
       - /etc/localtime:/etc/localtime:ro
     environment:
       - DB_HOSTNAME=immich-exp-database
       - DB_PORT=5432
       - DB_USERNAME=${DB_USERNAME:-postgres}
       - DB_PASSWORD=${DB_PASSWORD:-postgres}
-      - DB_DATABASE_NAME=${DB_DATABASE_NAME:-immich_exp}
+      - DB_DATABASE_NAME=${ISOLATED_DB_NAME:-${DB_DATABASE_NAME:-immich_exp}}
       - REDIS_HOSTNAME=immich-exp-redis
       - REDIS_PORT=6379
-      - IMMICH_MACHINE_LEARNING_URL=http://immich-exp-machine-learning:3003
+      - IMMICH_CONFIG_MACHINE_LEARNING_URLS=http://immich-exp-machine-learning:3003
       - IMMICH_PORT=2283
     ports:
       # Exposes server to 127.0.0.1:3283 on host (never conflicts with production 2283)
@@ -102,7 +108,7 @@ services:
   # Optional: Containerized ML for Isolated Stack (runs when profile 'containers' is specified)
   immich-exp-machine-learning:
     container_name: immich_exp_machine_learning
-    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-v4}
     profiles:
       - containers
     volumes:
