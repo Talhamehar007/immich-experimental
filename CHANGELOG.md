@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 17
-- **Total Git Commits Created Across All Entries:** 55
+- **Total Separate Work Sessions Logged:** 18
+- **Total Git Commits Created Across All Entries:** 56
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #18 | 2026-12-25T17:31:40Z | Show dynamic 4K/2K/8K/HD quality badge on video player settings gear | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`08e0ad3fd`) | [Jump to Entry #18](#entry-18) |
 | Entry #17 | 2026-12-25T17:28:13Z | Fix fluent-ffmpeg Output stream closed race on 4K video thumbnail generation | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`e059f8e3a`) | [Jump to Entry #17](#entry-17) |
 | Entry #16 | 2026-12-25T17:20:09Z | Fix infinite exec loop in Apple Silicon ffmpeg PATH shim that blocked login | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`4476ffbbb`) | [Jump to Entry #16](#entry-16) |
 | Entry #15 | 2026-12-25T17:05:46Z | Fix all 39 audited fork issues (#1-#39) across ML, Server, Web, Video Player, and Apple Silicon infra | Antigravity (agy) (Gemini Neon (High)) | 39 Commits (`fb9559e71`, `2d0d8c6a0`, `8b39bc7d5`, `5d76eda05`, `ba5c4490f`, `cf3ee22bb`, `93bfdb5bf`, `75b768a6f`, `8205697bc`, `223264ed8`, `f090649e3`, `98a55d1a3`, `ad2026fb2`, `bee7e523e`, `36f72ffcb`, `4748ea296`, `fffbab3b6`, `cdc0b1e58`, `1839314f0`, `29900be84`, `73fc6dd2b`, `483f69da8`, `268e8ab85`, `77710942c`, `1112dba4a`, `8edf6205b`, `6292541e8`, `f6b3c711f`, `145c2ca50`, `598744540`, `63b460400`, `e5a982cb3`, `66ccd6c5f`, `4a14b058f`, `121a149f8`, `fa0925299`, `aae001037`, `5f9a62f11`, `3655ae8e5`) | [Jump to Entry #15](#entry-15) |
@@ -914,5 +915,49 @@ Setting `autoDestroy: false` on the `Writable` in `MediaRepository.getVideoFrame
   - `pnpm --filter immich run build` && `./scripts/apple-silicon/immich-macos.sh restart` — rebuilt server cleanly and restarted isolated native stack.
   - Re-queued `AssetGenerateThumbnails` on the 3 previously failed 4K HEVC DJI assets in the isolated `immich_exp` database/Redis stack — all 3 generated `preview` and `thumbnail` files within 4s with zero errors in server logs.
 - **Breaking Changes / Side Effects:** None. Production containers remained untouched and healthy.
+
+---
+
+<a id="entry-18"></a>
+## [Entry #18] 2026-12-25T17:31:40Z — Show dynamic 4K/2K/8K/HD quality badge on video player settings gear
+
+- **Date & Exact Timestamp:** `2026-12-25T17:31:40Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`08e0ad3fd`)`
+  - Commit `08e0ad3fd` (`2026-12-25T17:31:40Z`): `fix(web): show 4K/2K/8K quality badge on video settings gear instead of hardcoded HD`
+- **Files Touched Summary:** `3 files changed, 120 insertions(+), 13 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+When playing a 4K video (such as `Original (4K)`), the blue badge rendered on top of the settings gear icon in the custom video player always displayed `HD` instead of `4K`. `VideoControlsBar.svelte` computed a boolean `isHdOrBetter` (`height >= 720`, `label.includes('HD')`, or `label.includes('4K')`) and hardcoded the literal text `HD` inside the badge span. Similarly, `VideoNativeViewer.svelte` tagged all HLS levels `>= 720p` with `resolutionLabel: 'HD'` and checked only raw `asset.height` when labeling `Original` options.
+
+Replaced the boolean `isHdOrBetter` with an orientation-aware `qualityBadge` derived state returning `'8K'`, `'4K'`, `'2K'`, `'HD'`, or `null` (for sub-720p), updated `VideoNativeViewer.svelte`'s HLS and `Original` resolution badges/labels to match, and added Chromium browser unit tests covering 4K landscape, 4K vertical, 2K, 1080p HD, and 480p cases.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/lib/components/asset-viewer/video-player/VideoControlsBar.svelte`** (`+45 / -10`):
+  - **Functions / Classes / Symbols Modified:** Replaced `isHdOrBetter` with `qualityBadge` `$derived.by(...)` and rendered `{qualityBadge}` in the settings gear badge span.
+  - **Detailed Breakdown of Changes:** Computed `shortSide` (`min(width, height)`) and `longSide` (`max(width, height)`) when both dimensions exist, falling back to `height` and label patterns (`8K`/`4320p`, `4K`/`2160p`, `2K`/`1440p`, `HD`/`1080p`/`720p`), returning `'8K'`, `'4K'`, `'2K'`, `'HD'`, or `null`.
+  - **Reason & Technical Impact:** Settings gear icon badge now accurately displays `4K` for landscape, vertical, and ultrawide 4K sources (including `Original (4K)` and `Auto (2160p)`), `2K` for 1440p, `8K` for 4320p+, `HD` for 720p–1080p, and hides for SD.
+- **`web/src/lib/components/asset-viewer/VideoNativeViewer.svelte`** (`+15 / -4`):
+  - **Functions / Classes / Symbols Modified:** `updateQualitiesList`.
+  - **Detailed Breakdown of Changes:** Updated HLS level `resolutionLabel` to emit `'4K'` (`>= 2160`), `'2K'` (`>= 1440`), or `'HD'` (`>= 720`), and made the `Original (...)` label orientation-aware using `origShortSide`/`origLongSide` (`Original (8K)`, `Original (4K)`, `Original (2K)`, `Original (1080p)`, `Original (Source)`).
+  - **Reason & Technical Impact:** Keeps the Quality submenu pills and `Original` label consistent with the gear icon badge across landscape and portrait videos.
+- **`web/src/lib/components/asset-viewer/video-player/video-player.spec.ts`** (`+61 / -0`):
+  - **Functions / Classes / Symbols Modified:** `describe('VideoControlsBar')`.
+  - **Detailed Breakdown of Changes:** Added parameterized `it.each` browser tests verifying the Settings button renders `'4K'` (landscape `3840x2160` and vertical `2160x3840`), `'2K'` (`2560x1440`), `'HD'` (`1920x1080`), and `''` (`854x480`).
+  - **Reason & Technical Impact:** Prevents regressions in gear badge resolution mapping.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich-web run check:typescript` — 0 errors.
+  - `pnpm --filter immich-web run check:svelte` — `svelte-check found 0 errors and 0 warnings`.
+  - `pnpm --filter immich-web exec vitest run src/lib/components/asset-viewer/video-player/video-player.spec.ts` — 1/1 file, 13/13 tests passed in headless Chromium.
+  - `pnpm --filter immich-web run build` && `./scripts/apple-silicon/immich-macos.sh restart` — rebuilt static SPA (`web/build`) and restarted isolated server (`http://127.0.0.1:3283`) so CSP hashes updated cleanly.
+- **Breaking Changes / Side Effects:** None. Production containers untouched.
 
 ---

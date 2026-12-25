@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T17:28:13Z",
+  "generated_at": "2026-12-25T17:31:40Z",
   "totals": {
-    "entries": 17,
-    "commits": 55
+    "entries": 18,
+    "commits": 56
   },
   "entries": [
     {
@@ -265,6 +265,19 @@
         "e059f8e3a"
       ],
       "files": "3 files changed, 50 insertions(+), 3 deletions(-)"
+    },
+    {
+      "number": 18,
+      "title": "Show dynamic 4K/2K/8K/HD quality badge on video player settings gear",
+      "timestamp": "2026-12-25T17:31:40Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "08e0ad3fd"
+      ],
+      "files": "3 files changed, 120 insertions(+), 13 deletions(-)"
     }
   ]
 }
