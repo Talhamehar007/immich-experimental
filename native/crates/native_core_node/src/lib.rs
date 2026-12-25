@@ -4,6 +4,7 @@ use napi::bindgen_prelude::{
 use napi_derive::napi;
 use native_core::image::{self, Decode, Transform};
 use native_core::io::{Dimensions, Encode, Source};
+use native_core::mp4;
 use native_core::vips;
 
 #[napi]
@@ -121,6 +122,51 @@ pub fn decode_image(input: Either<String, Buffer>, options: Decode) -> AsyncTask
             &options,
         )?)))
     })
+}
+
+#[napi(object)]
+pub struct Mp4FaststartPlan {
+    pub moov: Buffer,
+    pub insert_offset: i64,
+    pub moov_offset: i64,
+    pub moov_size: i64,
+    pub file_size: i64,
+}
+
+pub struct Mp4FaststartTask(String);
+
+impl Task for Mp4FaststartTask {
+    type Output = Option<Mp4FaststartPlan>;
+    type JsValue = Option<Mp4FaststartPlan>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let plan = mp4::build_faststart_plan(&self.0)
+            .map_err(|err| Error::from_reason(err.to_string()))?;
+        match plan {
+            None => Ok(None),
+            Some(p) => {
+                let to_i64 = |v: u64| {
+                    i64::try_from(v).map_err(|_| Error::from_reason("mp4 offset overflow"))
+                };
+                Ok(Some(Mp4FaststartPlan {
+                    moov: p.moov.into(),
+                    insert_offset: to_i64(p.insert_offset)?,
+                    moov_offset: to_i64(p.moov_offset)?,
+                    moov_size: to_i64(p.moov_size)?,
+                    file_size: to_i64(p.file_size)?,
+                }))
+            }
+        }
+    }
+
+    fn resolve(&mut self, _: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output)
+    }
+}
+
+#[napi(ts_return_type = "Promise<Mp4FaststartPlan | null>")]
+pub fn mp4_faststart_plan(path: String) -> AsyncTask<Mp4FaststartTask> {
+    AsyncTask::new(Mp4FaststartTask(path))
 }
 
 #[napi(ts_return_type = "Promise<Dimensions>")]

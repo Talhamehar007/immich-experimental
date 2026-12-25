@@ -1,5 +1,5 @@
 import { NotFoundException, StreamableFile } from '@nestjs/common';
-import { NextFunction, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import { access, constants } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
 import { promisify } from 'node:util';
@@ -7,6 +7,7 @@ import sanitize from 'sanitize-filename';
 import { CacheControl } from 'src/enum.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { ImmichReadStream } from 'src/repositories/storage.repository.js';
+import { trySendFaststartVideo } from 'src/utils/faststart.js';
 import { onRouteError } from 'src/utils/logger.js';
 
 export function getFileNameWithoutExtension(path: string): string {
@@ -62,10 +63,10 @@ export const sendFile = async (
   next: NextFunction,
   handler: () => Promise<ImmichFileResponse> | ImmichFileResponse,
   logger: LoggingRepository,
+  options?: { faststart?: boolean; req?: Request },
 ): Promise<void> => {
-  // promisified version of 'res.sendFile' for cleaner async handling
-  const _sendFile = (path: string, options: SendFileOptions) =>
-    promisify<string, SendFileOptions>(res.sendFile).bind(res)(path, options);
+  const _sendFile = (path: string, sendOptions: SendFileOptions) =>
+    promisify<string, SendFileOptions>(res.sendFile).bind(res)(path, sendOptions);
 
   try {
     const file = await handler();
@@ -73,8 +74,14 @@ export const sendFile = async (
     await access(file.path, constants.R_OK);
 
     const cacheControlHeader = cacheControlHeaders[file.cacheControl];
+    if (options?.faststart && options.req) {
+      const sent = await trySendFaststartVideo(options.req, res, file, cacheControlHeader);
+      if (sent) {
+        return;
+      }
+    }
+
     if (cacheControlHeader) {
-      // set the header to Cache-Control
       res.header('Cache-Control', cacheControlHeader);
     }
 
