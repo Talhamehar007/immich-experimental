@@ -883,61 +883,74 @@
       isPaused = true;
     }
   });
+  const whenNotFaceEditing = (action: () => void) => () => {
+    if (!assetViewerManager.isFaceEditMode) {
+      action();
+    }
+  };
 </script>
 
 <svelte:body
   {@attach shortcuts([
     {
       shortcut: { key: ' ' },
-      onShortcut: togglePlay,
+      onShortcut: whenNotFaceEditing(togglePlay),
     },
     {
       shortcut: { key: 'k' },
-      onShortcut: togglePlay,
+      onShortcut: whenNotFaceEditing(togglePlay),
     },
     {
       shortcut: { key: 'j' },
-      onShortcut: () => seekRelative(-10),
+      onShortcut: whenNotFaceEditing(() => seekRelative(-10)),
     },
     {
       shortcut: { key: 'ArrowLeft', shift: true },
-      onShortcut: () => seekRelative(-5),
+      onShortcut: whenNotFaceEditing(() => seekRelative(-5)),
     },
     {
       shortcut: { key: 'ArrowRight', shift: true },
-      onShortcut: () => seekRelative(5),
+      onShortcut: whenNotFaceEditing(() => seekRelative(5)),
     },
     {
       shortcut: { key: 'ArrowUp', shift: true },
-      onShortcut: () => adjustVolume(0.05),
+      onShortcut: whenNotFaceEditing(() => adjustVolume(0.05)),
     },
     {
       shortcut: { key: 'ArrowDown', shift: true },
-      onShortcut: () => adjustVolume(-0.05),
+      onShortcut: whenNotFaceEditing(() => adjustVolume(-0.05)),
     },
     {
       shortcut: { key: 'm' },
-      onShortcut: toggleMute,
+      onShortcut: whenNotFaceEditing(toggleMute),
     },
     {
       shortcut: { key: 'F', shift: true },
-      onShortcut: toggleFullscreen,
+      onShortcut: whenNotFaceEditing(toggleFullscreen),
     },
     {
       shortcut: { key: '[' },
-      onShortcut: () => seekRelative(-1 / 30),
+      onShortcut: whenNotFaceEditing(() => seekRelative(-1 / 30)),
     },
     {
       shortcut: { key: ']' },
-      onShortcut: () => seekRelative(1 / 30),
+      onShortcut: whenNotFaceEditing(() => seekRelative(1 / 30)),
+    },
+    {
+      shortcut: { key: '<', shift: true },
+      onShortcut: whenNotFaceEditing(() => handleSelectSpeed(Math.max(0.25, playbackRate - 0.25))),
     },
     {
       shortcut: { key: '<' },
-      onShortcut: () => handleSelectSpeed(Math.max(0.25, playbackRate - 0.25)),
+      onShortcut: whenNotFaceEditing(() => handleSelectSpeed(Math.max(0.25, playbackRate - 0.25))),
+    },
+    {
+      shortcut: { key: '>', shift: true },
+      onShortcut: whenNotFaceEditing(() => handleSelectSpeed(Math.min(3, playbackRate + 0.25))),
     },
     {
       shortcut: { key: '>' },
-      onShortcut: () => handleSelectSpeed(Math.min(3, playbackRate + 0.25)),
+      onShortcut: whenNotFaceEditing(() => handleSelectSpeed(Math.min(3, playbackRate + 0.25))),
     },
   ])}
 />
