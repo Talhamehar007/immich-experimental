@@ -584,9 +584,15 @@ export class PersonService extends BaseService {
 
           if (processedFrames > 0) {
             await this.cleanupFaceFrameSidecars(previewFile.path);
-            for (const cluster of clusters) {
+            const writtenFaceSidecars = new Set<string>();
+            const clustersByScore = [...clusters].sort((a, b) => (b.bestFace.score ?? 0) - (a.bestFace.score ?? 0));
+            for (const cluster of clustersByScore) {
               const { x1, y1, x2, y2 } = cluster.bestFace.boundingBox;
               const faceFrameTarget = `${previewFile.path}.face-${x1}-${y1}-${x2}-${y2}.jpg`;
+              if (writtenFaceSidecars.has(faceFrameTarget)) {
+                continue;
+              }
+              writtenFaceSidecars.add(faceFrameTarget);
               try {
                 await this.storageRepository.copyFile(cluster.bestFramePath, faceFrameTarget);
               } catch (error: any) {
@@ -635,6 +641,7 @@ export class PersonService extends BaseService {
     const facesToAdd: (Insertable<AssetFaceTable> & { id: string })[] = [];
     const embeddings: FaceSearchTable[] = [];
     const mlFaceIds = new Set<string>();
+    const claimedFaceIds = new Set<string>();
 
     for (const face of asset.faces) {
       if (face.sourceType === SourceType.MachineLearning) {
@@ -655,13 +662,16 @@ export class PersonService extends BaseService {
         edits,
         { editedDimensions, originalDimensions },
       );
-      const matches = asset.faces.filter((face) => this.iou(face, box) > 0.5);
+      const matches = asset.faces.filter((face) => !claimedFaceIds.has(face.id) && this.iou(face, box) > 0.5);
       // prefer metadata faces over machine learning duplicates
       const match = matches.find((face) => face.sourceType !== SourceType.MachineLearning) ?? matches[0];
 
-      if (match && !mlFaceIds.delete(match.id)) {
-        embeddings.push({ faceId: match.id, embedding });
-      } else if (!match) {
+      if (match) {
+        claimedFaceIds.add(match.id);
+        if (!mlFaceIds.delete(match.id)) {
+          embeddings.push({ faceId: match.id, embedding });
+        }
+      } else {
         const faceId = this.cryptoRepository.randomUUID();
         facesToAdd.push({ ...box, id: faceId, assetId: asset.id });
         embeddings.push({ faceId, embedding });
