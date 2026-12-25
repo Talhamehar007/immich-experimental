@@ -4,6 +4,7 @@ import { expect } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
 vi.mock('#lib/utils/sw-messaging.js', () => ({
+  acquireImageUrl: vi.fn(),
   cancelImageUrl: vi.fn(),
 }));
 
