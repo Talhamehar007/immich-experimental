@@ -3,7 +3,11 @@
   import BrokenAsset from '#lib/components/assets/BrokenAsset.svelte';
   import { Icon } from '@immich/ui';
   import { mdiEyeOffOutline } from '@mdi/js';
+  import { onDestroy } from 'svelte';
   import type { ClassValue } from 'svelte/elements';
+
+  const MAX_RETRIES = 2;
+  const RETRY_DELAYS_MS = [400, 1200];
 
   interface Props {
     url: string;
@@ -45,19 +49,53 @@
 
   let loaded = $state(false);
   let errored = $state(false);
+  let retryCount = $state(0);
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const clearRetryTimer = () => {
+    if (retryTimer !== undefined) {
+      clearTimeout(retryTimer);
+      retryTimer = undefined;
+    }
+  };
 
   $effect.pre(() => {
     void url;
+    clearRetryTimer();
     loaded = false;
     errored = false;
+    retryCount = 0;
+  });
+
+  onDestroy(() => {
+    clearRetryTimer();
+  });
+
+  const effectiveUrl = $derived.by(() => {
+    if (retryCount === 0) {
+      return url;
+    }
+    const separator = url.includes('?') ? '&' : '?';
+    return `${url}${separator}r=${retryCount}`;
   });
 
   const setLoaded = () => {
+    clearRetryTimer();
     loaded = true;
+    errored = false;
     onComplete?.(false);
   };
 
   const setErrored = () => {
+    if (retryCount < MAX_RETRIES) {
+      const delay = RETRY_DELAYS_MS[retryCount] ?? 1200;
+      clearRetryTimer();
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        retryCount += 1;
+      }, delay);
+      return;
+    }
     errored = true;
     onComplete?.(true);
   };
@@ -79,9 +117,9 @@
 {#if errored}
   <BrokenAsset class={[sharedClasses, brokenAssetClass]} width={widthStyle} height={heightStyle} />
 {:else}
-  {#key url}
+  {#key `${url}:${retryCount}`}
     <Image
-      src={url}
+      src={effectiveUrl}
       onLoad={setLoaded}
       onError={setErrored}
       class={['bg-gray-300 object-cover dark:bg-gray-700', sharedClasses, imageClass]}

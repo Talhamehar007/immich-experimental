@@ -21,7 +21,8 @@ export const installMessageListener = () => {
           return;
         }
 
-        handleCancel(url);
+        const canceledAt = typeof event.data.canceledAt === 'number' ? event.data.canceledAt : undefined;
+        handleCancel(url, canceledAt);
         break;
       }
     }

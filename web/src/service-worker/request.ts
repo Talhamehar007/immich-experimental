@@ -2,6 +2,8 @@ type PendingRequest = {
   controller: AbortController;
   promise: Promise<Response>;
   cleanupTimeout?: ReturnType<typeof setTimeout>;
+  startedAt: number;
+  settled: boolean;
 };
 
 const pendingRequests = new Map<string, PendingRequest>();
@@ -9,15 +11,22 @@ const pendingRequests = new Map<string, PendingRequest>();
 const getRequestKey = (request: URL | Request): string => (request instanceof URL ? request.href : request.url);
 
 const CANCELATION_MESSAGE = 'Request canceled by application';
-const CLEANUP_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+const CLEANUP_TIMEOUT_MS = 5 * 60 * 1000;
+
+export const clearPendingRequests = () => {
+  for (const pending of pendingRequests.values()) {
+    if (pending.cleanupTimeout) {
+      clearTimeout(pending.cleanupTimeout);
+    }
+  }
+  pendingRequests.clear();
+};
 
 export const handleFetch = async (request: URL | Request): Promise<Response> => {
   const requestKey = getRequestKey(request);
   const existing = pendingRequests.get(requestKey);
 
   if (existing) {
-    // Clone the response since response bodies can only be read once
-    // Each caller gets an independent clone they can consume
     return existing.promise.then((response) => response.clone());
   }
 
@@ -25,40 +34,59 @@ export const handleFetch = async (request: URL | Request): Promise<Response> => 
     controller: new AbortController(),
     promise: undefined as unknown as Promise<Response>,
     cleanupTimeout: undefined,
+    startedAt: Date.now(),
+    settled: false,
   };
   pendingRequests.set(requestKey, pendingRequest);
 
-  // NOTE: fetch returns after headers received, not the body
   pendingRequest.promise = fetch(request, { signal: pendingRequest.controller.signal })
+    .then((response) => {
+      pendingRequest.settled = true;
+      if (!response.ok || response.status === 204) {
+        if (pendingRequests.get(requestKey) === pendingRequest) {
+          pendingRequests.delete(requestKey);
+        }
+      } else if (pendingRequests.get(requestKey) === pendingRequest) {
+        pendingRequest.cleanupTimeout = setTimeout(() => {
+          if (pendingRequests.get(requestKey) === pendingRequest) {
+            pendingRequests.delete(requestKey);
+          }
+        }, CLEANUP_TIMEOUT_MS);
+      }
+      return response;
+    })
     .catch((error: unknown) => {
+      pendingRequest.settled = true;
+      if (pendingRequests.get(requestKey) === pendingRequest) {
+        pendingRequests.delete(requestKey);
+      }
       const standardError = error instanceof Error ? error : new Error(String(error));
       if (standardError.name === 'AbortError' || standardError.message === CANCELATION_MESSAGE) {
-        // dummy response avoids network errors in the console for these requests
         return new Response(undefined, { status: 204 });
       }
       throw standardError;
-    })
-    .finally(() => {
-      // Schedule cleanup after timeout to allow response body streaming to complete
-      const cleanupTimeout = setTimeout(() => {
-        pendingRequests.delete(requestKey);
-      }, CLEANUP_TIMEOUT_MS);
-      pendingRequest.cleanupTimeout = cleanupTimeout;
     });
 
-  // Clone for the first caller to keep the original response unconsumed for future callers
   return pendingRequest.promise.then((response) => response.clone());
 };
 
-export const handleCancel = (url: URL) => {
+export const handleCancel = (url: URL, canceledAt?: number) => {
   const requestKey = getRequestKey(url);
 
   const pendingRequest = pendingRequests.get(requestKey);
-  if (pendingRequest) {
-    pendingRequest.controller.abort(CANCELATION_MESSAGE);
-    if (pendingRequest.cleanupTimeout) {
-      clearTimeout(pendingRequest.cleanupTimeout);
-    }
-    pendingRequests.delete(requestKey);
+  if (!pendingRequest) {
+    return;
   }
+  if (pendingRequest.settled) {
+    return;
+  }
+  if (canceledAt !== undefined && pendingRequest.startedAt > canceledAt) {
+    return;
+  }
+
+  pendingRequest.controller.abort(CANCELATION_MESSAGE);
+  if (pendingRequest.cleanupTimeout) {
+    clearTimeout(pendingRequest.cleanupTimeout);
+  }
+  pendingRequests.delete(requestKey);
 };
