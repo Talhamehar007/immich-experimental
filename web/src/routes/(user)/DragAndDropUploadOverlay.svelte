@@ -2,6 +2,11 @@
   import LuminaLogo from '#lib/components/LuminaLogo.svelte';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { dragAndDropFilesStore } from '#lib/stores/drag-and-drop-files.store.ts';
+  import {
+    captureDataTransferSnapshot,
+    hasDraggedFiles,
+    resolveSnapshotFiles,
+  } from '#lib/utils/drag-drop-files.ts';
   import { fileUploadHandler } from '#lib/utils/file-uploader.ts';
   import { isAlbumsRoute, isLockedFolderRoute } from '#lib/utils/navigation.ts';
   import { shouldIgnoreEvent } from '@immich/ui';
@@ -13,21 +18,24 @@
   let isInLockedFolder = $derived(isLockedFolderRoute(page.route.id));
 
   let dragDepth = $state(0);
+  let isDraggingFiles = $state(false);
   let isInternalDrag = false;
 
-  const onDragEnter = (e: DragEvent) => {
-    if (e.dataTransfer && e.dataTransfer.types.includes('Files')) {
-      dragDepth += 1;
-    }
-  };
-
-  const onDragLeave = () => {
-    dragDepth = Math.max(0, dragDepth - 1);
-  };
-
-  const onDrop = async (e: DragEvent) => {
+  const resetDragState = () => {
     dragDepth = 0;
-    await handleDataTransfer(e.dataTransfer);
+    isDraggingFiles = false;
+  };
+
+  const handleFiles = async (files: File[]) => {
+    if (files.length === 0) {
+      return;
+    }
+
+    if (authManager.isSharedLink) {
+      dragAndDropFilesStore.set({ isDragging: true, files });
+    } else {
+      await fileUploadHandler({ files, albumId, isLockedAssets: isInLockedFolder });
+    }
   };
 
   const onPaste = (event: ClipboardEvent) => {
@@ -35,117 +43,42 @@
       return;
     }
 
-    return handleDataTransfer(event.clipboardData);
-  };
-
-  const handleDataTransfer = async (dataTransfer?: DataTransfer | null) => {
-    if (!dataTransfer) {
-      return;
-    }
-
-    if (!browserSupportsDirectoryUpload()) {
-      return handleFiles(dataTransfer.files);
-    }
-
-    const entries: FileSystemEntry[] = [];
-    const files: File[] = [];
-    for (const item of dataTransfer.items) {
-      const entry = item.webkitGetAsEntry();
-      if (entry) {
-        entries.push(entry);
-        continue;
-      }
-
-      const file = item.getAsFile();
-      if (file) {
-        files.push(file);
-      }
-    }
-
-    const directoryFiles = await getAllFilesFromTransferEntries(entries);
-    return handleFiles([...files, ...directoryFiles]);
-  };
-
-  const browserSupportsDirectoryUpload = () => typeof DataTransferItem.prototype.webkitGetAsEntry === 'function';
-
-  const getAllFilesFromTransferEntries = async (transferEntries: FileSystemEntry[]): Promise<File[]> => {
-    const allFiles: File[] = [];
-    let entriesToCheckForSubDirectories = [...transferEntries];
-    while (entriesToCheckForSubDirectories.length > 0) {
-      const currentEntry = entriesToCheckForSubDirectories.pop();
-
-      if (isFileSystemDirectoryEntry(currentEntry)) {
-        entriesToCheckForSubDirectories = entriesToCheckForSubDirectories.concat(
-          await getContentsFromFileSystemDirectoryEntry(currentEntry),
-        );
-      } else if (isFileSystemFileEntry(currentEntry)) {
-        allFiles.push(await getFileFromFileSystemEntry(currentEntry));
-      }
-    }
-
-    return allFiles;
-  };
-
-  const isFileSystemDirectoryEntry = (entry?: FileSystemEntry): entry is FileSystemDirectoryEntry =>
-    !!entry && entry.isDirectory;
-  const isFileSystemFileEntry = (entry?: FileSystemEntry): entry is FileSystemFileEntry => !!entry && entry.isFile;
-
-  const getFileFromFileSystemEntry = async (fileSystemFileEntry: FileSystemFileEntry): Promise<File> => {
-    return new Promise((resolve, reject) => {
-      fileSystemFileEntry.file(resolve, reject);
-    });
-  };
-
-  const readEntriesAsync = (reader: FileSystemDirectoryReader) => {
-    return new Promise<FileSystemEntry[]>((resolve, reject) => {
-      reader.readEntries(resolve, reject);
-    });
-  };
-
-  const getContentsFromFileSystemDirectoryEntry = async (
-    fileSystemDirectoryEntry: FileSystemDirectoryEntry,
-  ): Promise<FileSystemEntry[]> => {
-    const reader = fileSystemDirectoryEntry.createReader();
-    const files: FileSystemEntry[] = [];
-    let entries: FileSystemEntry[];
-
-    do {
-      entries = await readEntriesAsync(reader);
-      files.push(...entries);
-    } while (entries.length > 0);
-
-    return files;
-  };
-
-  const handleFiles = async (files?: FileList | File[]) => {
-    if (!files) {
-      return;
-    }
-
-    const filesArray: File[] = Array.from<File>(files);
-    if (authManager.isSharedLink) {
-      dragAndDropFilesStore.set({ isDragging: true, files: filesArray });
-    } else {
-      await fileUploadHandler({ files: filesArray, albumId, isLockedAssets: isInLockedFolder });
-    }
+    const snapshot = captureDataTransferSnapshot(event.clipboardData);
+    void resolveSnapshotFiles(snapshot).then(handleFiles);
   };
 
   const ondragstart = () => {
     isInternalDrag = true;
+    resetDragState();
   };
 
   const ondragend = () => {
     isInternalDrag = false;
+    resetDragState();
   };
 
   const ondragenter = (e: DragEvent) => {
-    if (isInternalDrag) {
+    if (isInternalDrag || !hasDraggedFiles(e.dataTransfer)) {
       return;
     }
 
     e.preventDefault();
-    e.stopPropagation();
-    onDragEnter(e);
+    dragDepth += 1;
+    isDraggingFiles = true;
+  };
+
+  const ondragover = (e: DragEvent) => {
+    if (isInternalDrag || !hasDraggedFiles(e.dataTransfer)) {
+      return;
+    }
+
+    e.preventDefault();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+    if (!isDraggingFiles) {
+      isDraggingFiles = true;
+    }
   };
 
   const ondragleave = (e: DragEvent) => {
@@ -153,40 +86,70 @@
       return;
     }
 
-    e.preventDefault();
-    e.stopPropagation();
-    onDragLeave();
+    dragDepth = Math.max(0, dragDepth - 1);
+    const leftViewport =
+      e.relatedTarget === null ||
+      e.clientX <= 0 ||
+      e.clientY <= 0 ||
+      e.clientX >= window.innerWidth ||
+      e.clientY >= window.innerHeight;
+
+    if (dragDepth === 0 || leftViewport) {
+      resetDragState();
+    }
   };
 
   const ondrop = async (e: DragEvent) => {
     if (isInternalDrag) {
+      isInternalDrag = false;
+      resetDragState();
+      return;
+    }
+
+    if (!hasDraggedFiles(e.dataTransfer)) {
+      resetDragState();
       return;
     }
 
     e.preventDefault();
-    e.stopPropagation();
-    await onDrop(e);
+    resetDragState();
+
+    const snapshot = captureDataTransferSnapshot(e.dataTransfer);
+    const files = await resolveSnapshotFiles(snapshot);
+    await handleFiles(files);
   };
 
-  const onDragOver = (e: DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const onblur = () => {
+    isInternalDrag = false;
+    resetDragState();
+  };
+
+  const onkeydown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && isDraggingFiles) {
+      resetDragState();
+    }
   };
 </script>
 
-<svelte:window onpaste={onPaste} />
+<svelte:window
+  onpaste={onPaste}
+  {ondragstart}
+  {ondragend}
+  {ondragenter}
+  {ondragover}
+  {ondragleave}
+  {ondrop}
+  {onblur}
+  {onkeydown}
+/>
 
-<svelte:body {ondragstart} {ondragend} {ondragenter} {ondragleave} {ondrop} />
-
-{#if dragDepth > 0}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
+{#if isDraggingFiles}
   <div
-    class="fixed inset-0 z-50 flex size-full flex-col items-center justify-center bg-gray-100/90 text-immich-dark-gray dark:bg-immich-dark-bg/90 dark:text-immich-gray"
-    transition:fade={{ duration: 150 }}
-    ondragover={onDragOver}
+    class="pointer-events-none fixed inset-0 z-50 flex size-full flex-col items-center justify-center bg-gray-100/90 text-immich-dark-gray dark:bg-immich-dark-bg/90 dark:text-immich-gray"
+    transition:fade={{ duration: 100 }}
   >
     <div class="pointer-events-none flex flex-col items-center">
-      <LuminaLogo variant="icon" size="giant" class="m-16 animate-bounce" />
+      <LuminaLogo variant="icon" size="giant" class="m-12" />
       <div class="text-2xl">{$t('drop_files_to_upload')}</div>
     </div>
   </div>

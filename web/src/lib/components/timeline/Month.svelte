@@ -44,7 +44,8 @@
   let { isUploading } = uploadAssetsStore;
   let hoveredTimelineDay = $state<string | null>(null);
 
-  const transitionDuration = $derived(timelineMonth.timelineManager.suspendTransitions && !$isUploading ? 0 : 150);
+  const suppressTransitions = $derived(timelineMonth.timelineManager.suspendTransitions || $isUploading);
+  const transitionDuration = $derived(suppressTransitions ? 0 : 150);
 
   const getTimelineDayFullDate = (timelineDay: TimelineDay): string => {
     const { month, year } = timelineDay.timelineMonth.yearMonth;
@@ -60,8 +61,8 @@
 {#each filterIsInOrNearViewport(timelineMonth.timelineDays) as timelineDay, groupIndex (timelineDay.day)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <section
-    class={[{ 'transition-all': !timelineMonth.timelineManager.suspendTransitions }]}
-    style:transition-delay={timelineMonth.timelineManager.suspendTransitions ? undefined : `${transitionDuration}ms`}
+    class={[{ 'transition-all': !suppressTransitions }]}
+    style:transition-delay={suppressTransitions ? undefined : `${transitionDuration}ms`}
     data-testid="timeline-day"
     style:position="absolute"
     style:inset-inline-start={timelineDay.start + 'px'}
