@@ -134,8 +134,15 @@ export class SmartInfoService extends BaseService {
           }
 
           if (frameEmbeddings.length > 0) {
-            embedding = combineEmbeddings(frameEmbeddings);
-            this.logger.debug(`Combined ${frameEmbeddings.length} video frame embeddings for asset ${asset.id}`);
+            const combined = combineEmbeddings(frameEmbeddings, (warning) => {
+              this.logger.warn(
+                `Dropped embeddings while combining CLIP vectors for asset ${asset.id}: valid=${warning.validCount}/${warning.totalCount}, expectedDim=${warning.expectedDim}, mismatchedDims=[${warning.mismatchedDims.join(',')}], invalid=${warning.invalidCount}`,
+              );
+            });
+            if (combined) {
+              embedding = combined;
+              this.logger.debug(`Combined ${frameEmbeddings.length} video frame embeddings for asset ${asset.id}`);
+            }
           }
         }
       } finally {

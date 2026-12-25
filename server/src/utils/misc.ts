@@ -420,25 +420,56 @@ export function parseEmbeddingVector(embedding: string): number[] | null {
   return null;
 }
 
-export function combineEmbeddings(embeddings: string[]): string {
+export type CombineEmbeddingsWarning = {
+  expectedDim: number;
+  mismatchedDims: number[];
+  invalidCount: number;
+  validCount: number;
+  totalCount: number;
+};
+
+export function combineEmbeddings(
+  embeddings: string[],
+  onWarning?: (warning: CombineEmbeddingsWarning) => void,
+): string | null {
   if (embeddings.length === 0) {
-    return '[]';
-  }
-  if (embeddings.length === 1) {
-    return embeddings[0];
+    return null;
   }
 
-  const vectors = embeddings.map((emb) => parseEmbeddingVector(emb)).filter((v): v is number[] => v !== null);
+  const vectors: number[][] = [];
+  let invalidCount = 0;
+  for (const emb of embeddings) {
+    const vec = parseEmbeddingVector(emb);
+    if (vec) {
+      vectors.push(vec);
+    } else {
+      invalidCount++;
+    }
+  }
+
   if (vectors.length === 0) {
+    onWarning?.({
+      expectedDim: 0,
+      mismatchedDims: [],
+      invalidCount,
+      validCount: 0,
+      totalCount: embeddings.length,
+    });
+    return null;
+  }
+
+  if (embeddings.length === 1) {
     return embeddings[0];
   }
 
   const dim = vectors[0].length;
   const sum = Array.from({ length: dim }, () => 0);
+  const mismatchedDims: number[] = [];
   let validCount = 0;
 
   for (const vec of vectors) {
     if (vec.length !== dim) {
+      mismatchedDims.push(vec.length);
       continue;
     }
     for (let i = 0; i < dim; i++) {
@@ -447,8 +478,18 @@ export function combineEmbeddings(embeddings: string[]): string {
     validCount++;
   }
 
+  if (validCount !== embeddings.length) {
+    onWarning?.({
+      expectedDim: dim,
+      mismatchedDims,
+      invalidCount,
+      validCount,
+      totalCount: embeddings.length,
+    });
+  }
+
   if (validCount === 0) {
-    return embeddings[0];
+    return null;
   }
 
   let normSq = 0;
