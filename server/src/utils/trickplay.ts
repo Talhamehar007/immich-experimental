@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -200,6 +200,14 @@ const listSheets = async (dir: string): Promise<string[]> => {
 const formatFpsExpr = (interval: number): string =>
   interval < 1 ? String(Number((1 / interval).toFixed(4))) : `1/${interval}`;
 
+const buildVideoFilter = (plan: TrickplayPlan): string =>
+  [
+    `fps=${formatFpsExpr(plan.interval)}:round=down`,
+    `scale=${plan.width}:${plan.height}:force_original_aspect_ratio=decrease:flags=fast_bilinear`,
+    `pad=${plan.width}:${plan.height}:(ow-iw)/2:(oh-ih)/2:black`,
+    `tile=${plan.cols}x${plan.rows}`,
+  ].join(',');
+
 const runFfmpegTrickplay = async (
   originalPath: string,
   dir: string,
@@ -207,13 +215,7 @@ const runFfmpegTrickplay = async (
   skipNonKey: boolean,
   useVideoToolbox: boolean,
 ): Promise<string[]> => {
-  const vf = [
-    `fps=${formatFpsExpr(plan.interval)}:round=down`,
-    `scale=${plan.width}:${plan.height}:force_original_aspect_ratio=decrease:flags=fast_bilinear`,
-    `pad=${plan.width}:${plan.height}:(ow-iw)/2:(oh-ih)/2:black`,
-    `tile=${plan.cols}x${plan.rows}`,
-  ].join(',');
-
+  const vf = buildVideoFilter(plan);
   const args = ['-hide_banner', '-loglevel', 'error'];
   if (useVideoToolbox) {
     args.push('-hwaccel', 'videotoolbox');
@@ -241,13 +243,132 @@ const runFfmpegTrickplay = async (
   return listSheets(dir);
 };
 
+const runFfmpegKeyframeDropPipeline = async (
+  originalPath: string,
+  dir: string,
+  plan: TrickplayPlan,
+  useVideoToolbox: boolean,
+): Promise<string[]> => {
+  const ffmpegBin = resolveFfmpegBinary();
+  const vf = buildVideoFilter(plan);
+
+  const demuxArgs = [
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-i',
+    originalPath,
+    '-map',
+    '0:v:0',
+    '-c:v',
+    'copy',
+    '-bsf:v',
+    'noise=drop=not(key)',
+    '-f',
+    'matroska',
+    'pipe:1',
+  ];
+
+  const decodeArgs = ['-hide_banner', '-loglevel', 'error'];
+  if (useVideoToolbox) {
+    decodeArgs.push('-hwaccel', 'videotoolbox');
+  }
+  decodeArgs.push(
+    '-i',
+    'pipe:0',
+    '-an',
+    '-sn',
+    '-dn',
+    '-vf',
+    vf,
+    '-q:v',
+    '5',
+    '-start_number',
+    '0',
+    '-y',
+    join(dir, 'sheet_%d.jpg'),
+  );
+
+  await new Promise<void>((resolve, reject) => {
+    const demuxer = spawn(ffmpegBin, demuxArgs, { stdio: ['ignore', 'pipe', 'ignore'] });
+    const decoder = spawn(ffmpegBin, decodeArgs, { stdio: ['pipe', 'ignore', 'ignore'] });
+
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      if (error) {
+        demuxer.kill('SIGKILL');
+        decoder.kill('SIGKILL');
+        reject(error);
+      } else {
+        resolve();
+      }
+    };
+
+    const timer = setTimeout(() => {
+      finish(new Error('Trickplay keyframe-drop pipeline timed out'));
+    }, 120_000);
+
+    decoder.stdin.on('error', () => {});
+    demuxer.stdout.on('error', () => {});
+    demuxer.stdout.pipe(decoder.stdin);
+
+    demuxer.on('error', (error) => finish(error));
+    decoder.on('error', (error) => finish(error));
+
+    let demuxExit: number | null = null;
+    let decodeExit: number | null = null;
+    const checkDone = () => {
+      if (demuxExit === null || decodeExit === null) {
+        return;
+      }
+      if (decodeExit === 0) {
+        finish();
+      } else {
+        finish(new Error(`Trickplay pipeline failed (demux=${demuxExit}, decode=${decodeExit})`));
+      }
+    };
+
+    demuxer.on('close', (code) => {
+      demuxExit = code ?? 1;
+      checkDone();
+    });
+    decoder.on('close', (code) => {
+      decodeExit = code ?? 1;
+      if (demuxExit === null) {
+        demuxer.kill('SIGTERM');
+      }
+      checkDone();
+    });
+  });
+
+  return listSheets(dir);
+};
+
 const runFfmpegWithFallback = async (
   originalPath: string,
   dir: string,
   plan: TrickplayPlan,
   skipNonKey: boolean,
 ): Promise<string[]> => {
-  if (process.platform === 'darwin') {
+  const isDarwin = process.platform === 'darwin';
+  if (skipNonKey) {
+    if (isDarwin) {
+      const bsfHw = await runFfmpegKeyframeDropPipeline(originalPath, dir, plan, true).catch(() => []);
+      if (bsfHw.length > 0) {
+        return bsfHw;
+      }
+    }
+    const bsfSw = await runFfmpegKeyframeDropPipeline(originalPath, dir, plan, false).catch(() => []);
+    if (bsfSw.length > 0) {
+      return bsfSw;
+    }
+  }
+  if (isDarwin) {
     const hwSheets = await runFfmpegTrickplay(originalPath, dir, plan, skipNonKey, true).catch(() => []);
     if (hwSheets.length > 0) {
       return hwSheets;
