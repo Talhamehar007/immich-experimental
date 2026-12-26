@@ -8,9 +8,12 @@
   import FormatMessage from '#lib/elements/FormatMessage.svelte';
   import { createPreloadedQuery } from '#lib/queries/client.ts';
   import { createAdminConfigField, getAdminConfigQuery } from '#lib/queries/config-admin.query.ts';
-  import { Button, IconButton } from '@immich/ui';
+  import { handleError } from '#lib/utils/handle-error.ts';
+  import { clearSearchCache, getSearchCacheStats } from '@immich/sdk';
+  import { Button, IconButton, toastManager } from '@immich/ui';
   import { mdiPlus, mdiTrashCanOutline } from '@mdi/js';
   import { cloneDeep, isEqual } from 'lodash-es';
+  import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
   import { fade } from 'svelte/transition';
   import OcrEngineSettings from './OcrEngineSettings.svelte';
@@ -23,6 +26,34 @@
 
   const urlsField = createAdminConfigField(() => 'machineLearning.urls');
   const urlsDisabled = $derived(!configToEdit.machineLearning.enabled || urlsField.isLocked);
+
+  let cacheStats = $state<{ count: number; totalHits: number } | null>(null);
+  let isClearingCache = $state(false);
+
+  const loadCacheStats = async () => {
+    try {
+      cacheStats = await getSearchCacheStats();
+    } catch {
+      cacheStats = null;
+    }
+  };
+
+  const handleClearSearchCache = async () => {
+    isClearingCache = true;
+    try {
+      const { deleted } = await clearSearchCache();
+      toastManager.primary($t('admin.machine_learning_search_cache_cleared', { values: { count: deleted } }));
+      await loadCacheStats();
+    } catch (error) {
+      handleError(error, $t('errors.unable_to_save_settings'));
+    } finally {
+      isClearingCache = false;
+    }
+  };
+
+  onMount(() => {
+    void loadCacheStats();
+  });
 </script>
 
 <div class="mt-2">
@@ -285,6 +316,95 @@
             bind:ocrToEdit={configToEdit.machineLearning.ocr}
             savedOcr={config.machineLearning.ocr}
             disabled={!configToEdit.machineLearning.enabled || !configToEdit.machineLearning.ocr.enabled}
+          />
+        </div>
+      </SettingAccordion>
+
+      <SettingAccordion
+        key="search-cache"
+        title={$t('admin.machine_learning_search_cache')}
+        subtitle={$t('admin.machine_learning_search_cache_description')}
+      >
+        <div class="ms-4 mt-4 flex flex-col gap-4">
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-light-200 px-4 py-3 dark:border-dark-600"
+          >
+            <span class="text-sm text-gray-600 dark:text-gray-300">
+              {#if cacheStats}
+                {$t('admin.machine_learning_search_cache_stats', {
+                  values: { count: cacheStats.count, hits: cacheStats.totalHits },
+                })}
+              {:else}
+                {$t('admin.machine_learning_search_cache_stats', { values: { count: 0, hits: 0 } })}
+              {/if}
+            </span>
+            <Button
+              size="small"
+              shape="round"
+              color="danger"
+              variant="outline"
+              leadingIcon={mdiTrashCanOutline}
+              disabled={isClearingCache || (cacheStats !== null && cacheStats.count === 0)}
+              onclick={handleClearSearchCache}
+            >
+              {$t('admin.machine_learning_search_cache_clear')}
+            </Button>
+          </div>
+
+          <SettingSwitch
+            title={$t('admin.machine_learning_search_cache_enabled')}
+            subtitle={$t('admin.machine_learning_search_cache_enabled_description')}
+            key="machineLearning.searchCache.enabled"
+            bind:checked={configToEdit.machineLearning.searchCache.enabled}
+          />
+
+          <SettingInputField
+            inputType={SettingInputFieldType.NUMBER}
+            label={$t('admin.machine_learning_search_cache_max_entries')}
+            description={$t('admin.machine_learning_search_cache_max_entries_description')}
+            key="machineLearning.searchCache.maxEntries"
+            bind:value={configToEdit.machineLearning.searchCache.maxEntries}
+            min={0}
+            step="1"
+            disabled={!configToEdit.machineLearning.searchCache.enabled}
+            isEdited={configToEdit.machineLearning.searchCache.maxEntries !==
+              config.machineLearning.searchCache.maxEntries}
+          />
+
+          <hr />
+
+          <SettingSwitch
+            title={$t('admin.machine_learning_search_cache_history_enabled')}
+            subtitle={$t('admin.machine_learning_search_cache_history_enabled_description')}
+            key="machineLearning.searchCache.historyEnabled"
+            bind:checked={configToEdit.machineLearning.searchCache.historyEnabled}
+          />
+
+          <SettingInputField
+            inputType={SettingInputFieldType.NUMBER}
+            label={$t('admin.machine_learning_search_cache_recent_limit')}
+            description={$t('admin.machine_learning_search_cache_recent_limit_description')}
+            key="machineLearning.searchCache.recentLimit"
+            bind:value={configToEdit.machineLearning.searchCache.recentLimit}
+            min={1}
+            max={50}
+            step="1"
+            disabled={!configToEdit.machineLearning.searchCache.historyEnabled}
+            isEdited={configToEdit.machineLearning.searchCache.recentLimit !==
+              config.machineLearning.searchCache.recentLimit}
+          />
+
+          <SettingInputField
+            inputType={SettingInputFieldType.NUMBER}
+            label={$t('admin.machine_learning_search_cache_history_max_entries')}
+            description={$t('admin.machine_learning_search_cache_history_max_entries_description')}
+            key="machineLearning.searchCache.historyMaxEntries"
+            bind:value={configToEdit.machineLearning.searchCache.historyMaxEntries}
+            min={0}
+            step="1"
+            disabled={!configToEdit.machineLearning.searchCache.historyEnabled}
+            isEdited={configToEdit.machineLearning.searchCache.historyMaxEntries !==
+              config.machineLearning.searchCache.historyMaxEntries}
           />
         </div>
       </SettingAccordion>

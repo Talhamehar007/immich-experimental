@@ -1,12 +1,15 @@
 <script lang="ts">
   import { focusOutside } from '#lib/actions/focus-outside.ts';
+  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { searchManager } from '#lib/managers/search-manager.svelte.ts';
+  import { createQuery } from '#lib/queries/client.ts';
+  import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
   import { Route } from '#lib/route.ts';
   import { searchStore } from '#lib/stores/search.svelte.ts';
   import { handlePromiseError } from '#lib/utils.ts';
   import { IconButton, shortcuts } from '@immich/ui';
   import { mdiClose, mdiMagnify } from '@mdi/js';
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { t } from 'svelte-i18n';
   import SearchFilters from './SearchFilters.svelte';
   import { getSearchTypePlaceholder, isPopoverContent } from './search-bar-utils';
@@ -17,6 +20,10 @@
 
   let { grayTheme }: Props = $props();
 
+  const userConfigQuery = createQuery(() => ({ ...getUserConfigQuery(), enabled: authManager.authenticated }));
+  let historyEnabled = $derived(userConfigQuery.data?.machineLearning.searchCache.historyEnabled ?? true);
+  let recentLimit = $derived(userConfigQuery.data?.machineLearning.searchCache.recentLimit ?? 5);
+
   let showClearIcon = $derived(searchManager.filter.query.length > 0);
   let placeholder = $derived(
     searchStore.isSearchEnabled ? getSearchTypePlaceholder(searchManager.filter.queryType) : $t('search_your_photos'),
@@ -26,38 +33,40 @@
   let searchFilters = $state<ReturnType<typeof SearchFilters>>();
   let showSuggestions = $state(false);
   let selectedId: string | undefined = $state();
+  let filterDebounceTimer: ReturnType<typeof setTimeout> | undefined;
 
   const listboxId = $props.id();
 
+  onMount(() => {
+    if (authManager.authenticated && historyEnabled) {
+      void searchStore.loadRecent(recentLimit);
+    }
+  });
+
   onDestroy(() => {
+    if (filterDebounceTimer) {
+      clearTimeout(filterDebounceTimer);
+    }
     searchStore.isSearchEnabled = false;
   });
 
   const handleSearch = async () => {
     closeDropdown();
     searchStore.isSearchEnabled = false;
+    if (authManager.authenticated && historyEnabled && searchManager.filter.query.trim()) {
+      void searchStore.recordTerm(searchManager.filter.query, recentLimit);
+    }
     await searchManager.submit();
   };
 
   const clearSearchTerm = (searchTerm: string) => {
     input?.focus();
-    searchStore.savedSearchTerms = searchStore.savedSearchTerms.filter((item) => item !== searchTerm);
-  };
-
-  const saveSearchTerm = (saveValue: string) => {
-    const filteredSearchTerms = searchStore.savedSearchTerms.filter(
-      (item) => item.toLowerCase() !== saveValue.toLowerCase(),
-    );
-    searchStore.savedSearchTerms = [saveValue, ...filteredSearchTerms];
-
-    if (searchStore.savedSearchTerms.length > 5) {
-      searchStore.savedSearchTerms = searchStore.savedSearchTerms.slice(0, 5);
-    }
+    void searchStore.removeTerm(searchTerm, recentLimit);
   };
 
   const clearAllSearchTerms = () => {
     input?.focus();
-    searchStore.savedSearchTerms = [];
+    void searchStore.clearAll();
   };
 
   const onFocusIn = () => {
@@ -87,11 +96,11 @@
 
   const onSubmit = () => {
     handlePromiseError(handleSearch());
-    saveSearchTerm(searchManager.filter.query);
   };
 
   const onClear = () => {
     searchManager.filter.query = '';
+    searchStore.clearFilteredHistory();
     input?.focus();
   };
 
@@ -117,10 +126,24 @@
   const onInput = () => {
     openDropdown();
     searchFilters?.clearSelection();
+    if (filterDebounceTimer) {
+      clearTimeout(filterDebounceTimer);
+    }
+    const query = searchManager.filter.query.trim();
+    if (!query || !authManager.authenticated || !historyEnabled) {
+      searchStore.clearFilteredHistory();
+      return;
+    }
+    filterDebounceTimer = setTimeout(() => {
+      void searchStore.searchHistory(query, Math.max(recentLimit, 8));
+    }, 120);
   };
 
   const openDropdown = () => {
     showSuggestions = true;
+    if (authManager.authenticated && historyEnabled) {
+      void searchStore.loadRecent(recentLimit);
+    }
   };
 
   const closeDropdown = () => {

@@ -12457,6 +12457,90 @@
         "x-immich-state": "Alpha"
       }
     },
+    "/search/cache": {
+      "delete": {
+        "description": "Clear all cached text search embeddings from memory and PostgreSQL.",
+        "operationId": "clearSearchCache",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchCacheClearResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Clear text embedding cache",
+        "tags": [
+          "Search"
+        ],
+        "x-immich-admin-only": true,
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4.0.0"
+          }
+        ],
+        "x-immich-permission": "systemConfig.update"
+      }
+    },
+    "/search/cache/stats": {
+      "get": {
+        "description": "Retrieve counts and hit totals for cached text search embeddings stored in PostgreSQL.",
+        "operationId": "getSearchCacheStats",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchCacheStatsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get text embedding cache statistics",
+        "tags": [
+          "Search"
+        ],
+        "x-immich-admin-only": true,
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4.0.0"
+          }
+        ],
+        "x-immich-permission": "systemConfig.read"
+      }
+    },
     "/search/cities": {
       "get": {
         "description": "Retrieve a list of assets with each asset belonging to a different city. This endpoint is used on the places pages to show a single thumbnail for each city the user has assets in.",
@@ -12561,6 +12645,153 @@
         ],
         "x-immich-permission": "asset.read",
         "x-immich-state": "Stable"
+      }
+    },
+    "/search/history": {
+      "delete": {
+        "description": "Remove a single query from the current user search history or clear all history entries without deleting cached embeddings.",
+        "operationId": "deleteSearchHistory",
+        "parameters": [
+          {
+            "description": "Optional query to remove; omit to clear all history",
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Delete search history",
+        "tags": [
+          "Search"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4.0.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      },
+      "get": {
+        "description": "Retrieve persistent recent search queries for the current user, with optional substring filtering.",
+        "operationId": "getSearchHistory",
+        "parameters": [
+          {
+            "description": "Maximum number of history items to return",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional filter to match against saved search history",
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchHistoryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Retrieve recent search history",
+        "tags": [
+          "Search"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4.0.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      },
+      "post": {
+        "description": "Persist a search query into the current user search history.",
+        "operationId": "recordSearchHistory",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchHistoryCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Record search history entry",
+        "tags": [
+          "Search"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4.0.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
       }
     },
     "/search/large-assets": {
@@ -21170,6 +21401,9 @@
           "ocr": {
             "$ref": "#/components/schemas/AdminConfigOcrDto"
           },
+          "searchCache": {
+            "$ref": "#/components/schemas/AdminConfigSearchCacheDto"
+          },
           "urls": {
             "description": "ML service URLs",
             "items": {
@@ -21186,6 +21420,7 @@
           "enabled",
           "facialRecognition",
           "ocr",
+          "searchCache",
           "urls"
         ],
         "type": "object"
@@ -21513,6 +21748,44 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "AdminConfigSearchCacheDto": {
+        "properties": {
+          "enabled": {
+            "description": "Persist text search embeddings in PostgreSQL so repeated searches skip ML inference",
+            "type": "boolean"
+          },
+          "historyEnabled": {
+            "description": "Persist per-user search history across sessions",
+            "type": "boolean"
+          },
+          "historyMaxEntries": {
+            "description": "Maximum number of saved search history entries per user (0 for unlimited)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxEntries": {
+            "description": "Maximum number of cached text embeddings to retain (0 for unlimited)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "recentLimit": {
+            "description": "Number of recent searches displayed in the search dropdown",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "historyEnabled",
+          "historyMaxEntries",
+          "maxEntries",
+          "recentLimit"
         ],
         "type": "object"
       },
@@ -30058,6 +30331,41 @@
         ],
         "type": "object"
       },
+      "SearchCacheClearResponseDto": {
+        "properties": {
+          "deleted": {
+            "description": "Number of cached text embeddings removed",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "SearchCacheStatsResponseDto": {
+        "properties": {
+          "count": {
+            "description": "Number of cached text embeddings stored in PostgreSQL",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "totalHits": {
+            "description": "Cumulative cache hits across all stored text embeddings",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "totalHits"
+        ],
+        "type": "object"
+      },
       "SearchExploreItem": {
         "properties": {
           "data": {
@@ -30302,6 +30610,42 @@
             "$ref": "#/components/schemas/EnumFilterAssetVisibility"
           }
         },
+        "type": "object"
+      },
+      "SearchHistoryCreateDto": {
+        "properties": {
+          "query": {
+            "description": "Search query to save in user history",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "SearchHistoryResponseDto": {
+        "properties": {
+          "items": {
+            "description": "Recent search queries ordered by most recently used",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Total number of saved search history entries for the user",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
         "type": "object"
       },
       "SearchOrder": {
@@ -36788,6 +37132,9 @@
           },
           "ocr": {
             "$ref": "#/components/schemas/UserConfigOcrDto"
+          },
+          "searchCache": {
+            "$ref": "#/components/schemas/UserConfigSearchCacheDto"
           }
         },
         "required": [
@@ -36795,7 +37142,8 @@
           "duplicateDetection",
           "enabled",
           "facialRecognition",
-          "ocr"
+          "ocr",
+          "searchCache"
         ],
         "type": "object"
       },
@@ -36910,6 +37258,37 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "UserConfigSearchCacheDto": {
+        "properties": {
+          "enabled": {
+            "description": "Persist text search embeddings in PostgreSQL so repeated searches skip ML inference",
+            "type": "boolean"
+          },
+          "historyEnabled": {
+            "description": "Persist per-user search history across sessions",
+            "type": "boolean"
+          },
+          "historyMaxEntries": {
+            "description": "Maximum number of saved search history entries per user (0 for unlimited)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "recentLimit": {
+            "description": "Number of recent searches displayed in the search dropdown",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "historyEnabled",
+          "historyMaxEntries",
+          "recentLimit"
         ],
         "type": "object"
       },

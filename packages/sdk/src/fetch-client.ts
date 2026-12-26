@@ -244,6 +244,18 @@ export type AdminConfigOcrDto = {
     /** Name of the model to use */
     modelName: string;
 };
+export type AdminConfigSearchCacheDto = {
+    /** Persist text search embeddings in PostgreSQL so repeated searches skip ML inference */
+    enabled: boolean;
+    /** Persist per-user search history across sessions */
+    historyEnabled: boolean;
+    /** Maximum number of saved search history entries per user (0 for unlimited) */
+    historyMaxEntries: number;
+    /** Maximum number of cached text embeddings to retain (0 for unlimited) */
+    maxEntries: number;
+    /** Number of recent searches displayed in the search dropdown */
+    recentLimit: number;
+};
 export type AdminConfigMachineLearningDto = {
     availabilityChecks: AdminConfigMachineLearningAvailabilityChecksDto;
     clip: AdminConfigClipDto;
@@ -252,6 +264,7 @@ export type AdminConfigMachineLearningDto = {
     enabled: boolean;
     facialRecognition: AdminConfigFacialRecognitionDto;
     ocr: AdminConfigOcrDto;
+    searchCache: AdminConfigSearchCacheDto;
     /** ML service URLs */
     urls: string[];
 };
@@ -1750,6 +1763,16 @@ export type UserConfigOcrDto = {
     /** Whether the task is enabled */
     enabled: boolean;
 };
+export type UserConfigSearchCacheDto = {
+    /** Persist text search embeddings in PostgreSQL so repeated searches skip ML inference */
+    enabled: boolean;
+    /** Persist per-user search history across sessions */
+    historyEnabled: boolean;
+    /** Maximum number of saved search history entries per user (0 for unlimited) */
+    historyMaxEntries: number;
+    /** Number of recent searches displayed in the search dropdown */
+    recentLimit: number;
+};
 export type UserConfigMachineLearningDto = {
     clip: UserConfigClipDto;
     duplicateDetection: UserConfigDuplicateDetectionDto;
@@ -1757,6 +1780,7 @@ export type UserConfigMachineLearningDto = {
     enabled: boolean;
     facialRecognition: UserConfigFacialRecognitionDto;
     ocr: UserConfigOcrDto;
+    searchCache: UserConfigSearchCacheDto;
 };
 export type UserConfigMapDto = {
     /** Dark map style URL */
@@ -2475,6 +2499,16 @@ export type QueueJobResponseDto = {
     /** Job creation timestamp */
     timestamp: number;
 };
+export type SearchCacheClearResponseDto = {
+    /** Number of cached text embeddings removed */
+    deleted: number;
+};
+export type SearchCacheStatsResponseDto = {
+    /** Number of cached text embeddings stored in PostgreSQL */
+    count: number;
+    /** Cumulative cache hits across all stored text embeddings */
+    totalHits: number;
+};
 export type SearchExploreItem = {
     data: AssetResponseDto;
     /** Explore value */
@@ -2484,6 +2518,16 @@ export type SearchExploreResponseDto = {
     /** Explore field name */
     fieldName: string;
     items: SearchExploreItem[];
+};
+export type SearchHistoryResponseDto = {
+    /** Recent search queries ordered by most recently used */
+    items: string[];
+    /** Total number of saved search history entries for the user */
+    total: number;
+};
+export type SearchHistoryCreateDto = {
+    /** Search query to save in user history */
+    query: string;
 };
 export type IdsFilter = {
     all?: string[];
@@ -7061,6 +7105,29 @@ export function getQueueJobs({ name, status }: {
     }));
 }
 /**
+ * Clear text embedding cache
+ */
+export function clearSearchCache(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SearchCacheClearResponseDto;
+    }>("/search/cache", {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
+ * Get text embedding cache statistics
+ */
+export function getSearchCacheStats(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SearchCacheStatsResponseDto;
+    }>("/search/cache/stats", {
+        ...opts
+    }));
+}
+/**
  * Retrieve assets by city
  */
 export function getAssetsByCity(opts?: Oazapfts.RequestOpts) {
@@ -7081,6 +7148,48 @@ export function getExploreData(opts?: Oazapfts.RequestOpts) {
     }>("/search/explore", {
         ...opts
     }));
+}
+/**
+ * Delete search history
+ */
+export function deleteSearchHistory({ query }: {
+    query?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/search/history${QS.query(QS.explode({
+        query
+    }))}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
+ * Retrieve recent search history
+ */
+export function getSearchHistory({ limit, query }: {
+    limit?: number;
+    query?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SearchHistoryResponseDto;
+    }>(`/search/history${QS.query(QS.explode({
+        limit,
+        query
+    }))}`, {
+        ...opts
+    }));
+}
+/**
+ * Record search history entry
+ */
+export function recordSearchHistory({ searchHistoryCreateDto }: {
+    searchHistoryCreateDto: SearchHistoryCreateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/search/history", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: searchHistoryCreateDto
+    })));
 }
 /**
  * Search large assets

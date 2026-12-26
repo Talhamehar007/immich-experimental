@@ -300,6 +300,28 @@ const AdminConfigSchemaWithVisibility = z
             .describe('Minimum confidence score for text recognition')
             .meta({ format: 'double' }),
         }).meta({ id: 'AdminConfigOcrDto' }),
+        searchCache: z
+          .object({
+            enabled: configBool
+              .describe('Persist text search embeddings in PostgreSQL so repeated searches skip ML inference')
+              .meta({ visibility: User }),
+            maxEntries: z.int().min(0).describe('Maximum number of cached text embeddings to retain (0 for unlimited)'),
+            historyEnabled: configBool
+              .describe('Persist per-user search history across sessions')
+              .meta({ visibility: User }),
+            recentLimit: z
+              .int()
+              .min(1)
+              .max(50)
+              .describe('Number of recent searches displayed in the search dropdown')
+              .meta({ visibility: User }),
+            historyMaxEntries: z
+              .int()
+              .min(0)
+              .describe('Maximum number of saved search history entries per user (0 for unlimited)')
+              .meta({ visibility: User }),
+          })
+          .meta({ id: 'AdminConfigSearchCacheDto' }),
       })
       .meta({ id: 'AdminConfigMachineLearningDto' }),
     map: z
@@ -831,6 +853,13 @@ export const defaults = Object.freeze<SystemConfig>({
       minDetectionScore: 0.5,
       minRecognitionScore: 0.8,
       maxResolution: 736,
+    },
+    searchCache: {
+      enabled: true,
+      maxEntries: 10_000,
+      historyEnabled: true,
+      recentLimit: 5,
+      historyMaxEntries: 10_000,
     },
   },
   map: {

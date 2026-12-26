@@ -638,4 +638,224 @@ export class SearchRepository {
       .where(field, 'is not', null)
       .where(field, '!=', '');
   }
+
+  private searchCacheInitPromise?: Promise<void>;
+
+  private ensureSearchCacheTables(): Promise<void> {
+    if (!this.searchCacheInitPromise) {
+      this.searchCacheInitPromise = (async () => {
+        await sql`
+          CREATE TABLE IF NOT EXISTS lumina_search_embedding_cache (
+            model_name text NOT NULL,
+            language text NOT NULL DEFAULT '',
+            query_norm text NOT NULL,
+            embedding text NOT NULL,
+            hit_count integer NOT NULL DEFAULT 1,
+            created_at timestamptz NOT NULL DEFAULT now(),
+            last_used_at timestamptz NOT NULL DEFAULT now(),
+            PRIMARY KEY (model_name, language, query_norm)
+          )
+        `.execute(this.db);
+        await sql`
+          CREATE INDEX IF NOT EXISTS idx_lumina_search_embedding_cache_last_used
+          ON lumina_search_embedding_cache (last_used_at ASC)
+        `.execute(this.db);
+        await sql`
+          CREATE TABLE IF NOT EXISTS lumina_search_history (
+            user_id uuid NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+            query_norm text NOT NULL,
+            query_display text NOT NULL,
+            search_count integer NOT NULL DEFAULT 1,
+            last_searched_at timestamptz NOT NULL DEFAULT now(),
+            PRIMARY KEY (user_id, query_norm)
+          )
+        `.execute(this.db);
+        await sql`
+          CREATE INDEX IF NOT EXISTS idx_lumina_search_history_user_recent
+          ON lumina_search_history (user_id, last_searched_at DESC)
+        `.execute(this.db);
+      })().catch((error) => {
+        this.searchCacheInitPromise = undefined;
+        throw error;
+      });
+    }
+    return this.searchCacheInitPromise;
+  }
+
+  async getCachedTextEmbedding(modelName: string, language: string, queryNorm: string): Promise<string | null> {
+    await this.ensureSearchCacheTables();
+    const result = await sql<{ embedding: string }>`
+      UPDATE lumina_search_embedding_cache
+      SET hit_count = hit_count + 1, last_used_at = now()
+      WHERE model_name = ${modelName}
+        AND language = ${language}
+        AND query_norm = ${queryNorm}
+      RETURNING embedding
+    `.execute(this.db);
+    return result.rows[0]?.embedding ?? null;
+  }
+
+  async upsertCachedTextEmbedding(
+    modelName: string,
+    language: string,
+    queryNorm: string,
+    embedding: string,
+    maxEntries: number,
+  ): Promise<void> {
+    await this.ensureSearchCacheTables();
+    await sql`
+      INSERT INTO lumina_search_embedding_cache (
+        model_name,
+        language,
+        query_norm,
+        embedding,
+        hit_count,
+        created_at,
+        last_used_at
+      )
+      VALUES (${modelName}, ${language}, ${queryNorm}, ${embedding}, 1, now(), now())
+      ON CONFLICT (model_name, language, query_norm)
+      DO UPDATE SET
+        embedding = EXCLUDED.embedding,
+        hit_count = lumina_search_embedding_cache.hit_count + 1,
+        last_used_at = now()
+    `.execute(this.db);
+
+    if (maxEntries > 0) {
+      await sql`
+        DELETE FROM lumina_search_embedding_cache
+        WHERE ctid IN (
+          SELECT ctid
+          FROM lumina_search_embedding_cache
+          ORDER BY last_used_at DESC
+          OFFSET ${maxEntries}
+        )
+      `.execute(this.db);
+    }
+  }
+
+  async getTextEmbeddingCacheStats(): Promise<{ count: number; totalHits: number }> {
+    await this.ensureSearchCacheTables();
+    const result = await sql<{ count: number; total_hits: number }>`
+      SELECT
+        COUNT(*)::int AS count,
+        COALESCE(SUM(hit_count), 0)::int AS total_hits
+      FROM lumina_search_embedding_cache
+    `.execute(this.db);
+    const row = result.rows[0];
+    return {
+      count: row?.count ?? 0,
+      totalHits: row?.total_hits ?? 0,
+    };
+  }
+
+  async clearTextEmbeddingCache(): Promise<number> {
+    await this.ensureSearchCacheTables();
+    const result = await sql<{ deleted: number }>`
+      WITH deleted AS (
+        DELETE FROM lumina_search_embedding_cache
+        RETURNING 1
+      )
+      SELECT COUNT(*)::int AS deleted FROM deleted
+    `.execute(this.db);
+    return result.rows[0]?.deleted ?? 0;
+  }
+
+  async getUserSearchHistory(
+    userId: string,
+    options: { limit: number; query?: string },
+  ): Promise<{ items: string[]; total: number }> {
+    await this.ensureSearchCacheTables();
+    const normalizedFilter = options.query?.trim().toLowerCase() ?? '';
+    const countResult = await sql<{ total: number }>`
+      SELECT COUNT(*)::int AS total
+      FROM lumina_search_history
+      WHERE user_id = ${asUuid(userId)}
+    `.execute(this.db);
+    const total = countResult.rows[0]?.total ?? 0;
+
+    if (options.limit <= 0) {
+      return { items: [], total };
+    }
+
+    if (normalizedFilter.length > 0) {
+      const escaped = normalizedFilter.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
+      const prefixPattern = `${escaped}%`;
+      const containsPattern = `%${escaped}%`;
+      const result = await sql<{ query_display: string }>`
+        SELECT query_display
+        FROM lumina_search_history
+        WHERE user_id = ${asUuid(userId)}
+          AND lower(query_display) LIKE ${containsPattern} ESCAPE '\'
+        ORDER BY
+          CASE WHEN lower(query_display) LIKE ${prefixPattern} ESCAPE '\' THEN 0 ELSE 1 END,
+          last_searched_at DESC
+        LIMIT ${options.limit}
+      `.execute(this.db);
+      return { items: result.rows.map((row) => row.query_display), total };
+    }
+
+    const result = await sql<{ query_display: string }>`
+      SELECT query_display
+      FROM lumina_search_history
+      WHERE user_id = ${asUuid(userId)}
+      ORDER BY last_searched_at DESC
+      LIMIT ${options.limit}
+    `.execute(this.db);
+    return { items: result.rows.map((row) => row.query_display), total };
+  }
+
+  async recordUserSearchHistory(
+    userId: string,
+    queryDisplay: string,
+    queryNorm: string,
+    maxEntries: number,
+  ): Promise<void> {
+    await this.ensureSearchCacheTables();
+    await sql`
+      INSERT INTO lumina_search_history (
+        user_id,
+        query_norm,
+        query_display,
+        search_count,
+        last_searched_at
+      )
+      VALUES (${asUuid(userId)}, ${queryNorm}, ${queryDisplay}, 1, now())
+      ON CONFLICT (user_id, query_norm)
+      DO UPDATE SET
+        query_display = EXCLUDED.query_display,
+        search_count = lumina_search_history.search_count + 1,
+        last_searched_at = now()
+    `.execute(this.db);
+
+    if (maxEntries > 0) {
+      await sql`
+        DELETE FROM lumina_search_history
+        WHERE ctid IN (
+          SELECT ctid
+          FROM lumina_search_history
+          WHERE user_id = ${asUuid(userId)}
+          ORDER BY last_searched_at DESC
+          OFFSET ${maxEntries}
+        )
+      `.execute(this.db);
+    }
+  }
+
+  async deleteUserSearchHistoryItem(userId: string, queryNorm: string): Promise<void> {
+    await this.ensureSearchCacheTables();
+    await sql`
+      DELETE FROM lumina_search_history
+      WHERE user_id = ${asUuid(userId)}
+        AND query_norm = ${queryNorm}
+    `.execute(this.db);
+  }
+
+  async clearUserSearchHistory(userId: string): Promise<void> {
+    await this.ensureSearchCacheTables();
+    await sql`
+      DELETE FROM lumina_search_history
+      WHERE user_id = ${asUuid(userId)}
+    `.execute(this.db);
+  }
 }

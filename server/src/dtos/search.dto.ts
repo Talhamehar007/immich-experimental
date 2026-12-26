@@ -438,3 +438,30 @@ export class SearchExploreResponseDto extends createZodDto({
   fieldName: z.string().describe('Explore field name'),
   items: z.array(SearchExploreItemSchema),
 }) {}
+
+export class SearchHistoryQueryDto extends createZodDto({
+  query: z.string().trim().optional().describe('Optional filter to match against saved search history'),
+  limit: z.coerce.number().int().min(1).max(200).optional().describe('Maximum number of history items to return'),
+}) {}
+
+export class SearchHistoryCreateDto extends createZodDto({
+  query: z.string().trim().min(1).max(500).describe('Search query to save in user history'),
+}) {}
+
+export class SearchHistoryDeleteDto extends createZodDto({
+  query: z.string().trim().min(1).optional().describe('Optional query to remove; omit to clear all history'),
+}) {}
+
+export class SearchHistoryResponseDto extends createZodDto({
+  items: z.array(z.string()).describe('Recent search queries ordered by most recently used'),
+  total: z.int().min(0).describe('Total number of saved search history entries for the user'),
+}) {}
+
+export class SearchCacheStatsResponseDto extends createZodDto({
+  count: z.int().min(0).describe('Number of cached text embeddings stored in PostgreSQL'),
+  totalHits: z.int().min(0).describe('Cumulative cache hits across all stored text embeddings'),
+}) {}
+
+export class SearchCacheClearResponseDto extends createZodDto({
+  deleted: z.int().min(0).describe('Number of cached text embeddings removed'),
+}) {}

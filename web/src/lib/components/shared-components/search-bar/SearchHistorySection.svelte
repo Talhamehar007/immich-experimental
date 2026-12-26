@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { searchManager } from '#lib/managers/search-manager.svelte.ts';
+  import { createQuery } from '#lib/queries/client.ts';
+  import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
   import { searchStore } from '#lib/stores/search.svelte.ts';
   import { Icon, IconButton, Text } from '@immich/ui';
   import { mdiClockOutline, mdiClose } from '@mdi/js';
@@ -14,10 +17,33 @@
 
   let { onSelectSearchTerm, onClearSearchTerm, onClearAllSearchTerms, onActiveSelectionChange }: Props = $props();
 
+  const userConfigQuery = createQuery(() => ({ ...getUserConfigQuery(), enabled: authManager.authenticated }));
+  let historyEnabled = $derived(userConfigQuery.data?.machineLearning.searchCache.historyEnabled ?? true);
+  let recentLimit = $derived(userConfigQuery.data?.machineLearning.searchCache.recentLimit ?? 5);
+
   let searchBoxText = $derived(searchManager.filter.query);
-  let filteredSearchTerms = $derived(
-    searchStore.savedSearchTerms.filter((term) => term.toLowerCase().includes(searchBoxText.toLowerCase())),
-  );
+  let filteredSearchTerms = $derived.by(() => {
+    if (!historyEnabled) {
+      return [];
+    }
+    const query = searchBoxText.trim().toLowerCase();
+    if (!query) {
+      return searchStore.savedSearchTerms.slice(0, recentLimit);
+    }
+    const localMatches = searchStore.savedSearchTerms.filter((term) => term.toLowerCase().includes(query));
+    const remoteMatches = searchStore.matchedHistoryTerms ?? [];
+    const seen: Record<string, boolean> = Object.create(null);
+    const merged: string[] = [];
+    for (const term of [...remoteMatches, ...localMatches]) {
+      const key = term.trim().toLowerCase();
+      if (seen[key]) {
+        continue;
+      }
+      seen[key] = true;
+      merged.push(term);
+    }
+    return merged.slice(0, Math.max(recentLimit, 8));
+  });
 
   let isSearchSuggestions = $derived(filteredSearchTerms.length > 0);
 
@@ -79,7 +105,7 @@
   };
 </script>
 
-<div id="history-section">
+<div id="history-section" bind:this={element}>
   {#if isSearchSuggestions}
     <div class="flex items-center justify-between px-5 pt-5">
       <Text aria-hidden={true} fontWeight="medium" class="pb-5">{$t('recent_searches')}</Text>

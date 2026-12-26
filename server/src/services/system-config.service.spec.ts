@@ -150,6 +150,13 @@ const updatedConfig = Object.freeze<SystemConfig>({
       minRecognitionScore: 0.8,
       maxResolution: 736,
     },
+    searchCache: {
+      enabled: true,
+      maxEntries: 10_000,
+      historyEnabled: true,
+      recentLimit: 5,
+      historyMaxEntries: 10_000,
+    },
   },
   map: {
     enabled: true,

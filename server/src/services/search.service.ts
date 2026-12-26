@@ -10,7 +10,13 @@ import {
   MetadataSearchDto,
   PlacesResponseDto,
   RandomSearchDto,
+  SearchCacheClearResponseDto,
+  SearchCacheStatsResponseDto,
   SearchFilter,
+  SearchHistoryCreateDto,
+  SearchHistoryDeleteDto,
+  SearchHistoryQueryDto,
+  SearchHistoryResponseDto,
   SearchPeopleDto,
   SearchPlacesDto,
   SearchResponseDto,
@@ -37,9 +43,11 @@ import {
 } from 'src/utils/search-cursor.js';
 import { applyLockedVisibilityPolicy, collectFilterIds } from 'src/utils/search-filter.js';
 
+const normalizeSearchQuery = (query: string) => query.trim().toLowerCase().replaceAll(/\s+/g, ' ');
+
 @Injectable()
 export class SearchService extends BaseService {
-  private embeddingCache = new LRUMap<string, string>(100);
+  private embeddingCache = new LRUMap<string, string>(1000);
 
   async searchPerson(auth: AuthDto, dto: SearchPeopleDto): Promise<PersonResponseDto[]> {
     const people = await this.personRepository.getByName(auth.user.id, dto.name, { withHidden: dto.withHidden });
@@ -188,6 +196,9 @@ export class SearchService extends BaseService {
     const userIds = this.getUserIdsToSearch(auth, dto.visibility);
     const embedding = await this.resolveEmbedding(auth, dto, machineLearning);
     const page = dto.page ?? 1;
+    if (dto.query && page === 1 && machineLearning.searchCache.historyEnabled) {
+      await this.tryRecordHistory(auth.user.id, dto.query, machineLearning.searchCache.historyMaxEntries);
+    }
     const size = dto.size;
     const { hasNextPage, items } = await this.searchRepository.searchSmart(
       { page, size },
@@ -216,6 +227,54 @@ export class SearchService extends BaseService {
       suggestions.push(null);
     }
     return suggestions;
+  }
+
+  async getSearchHistory(auth: AuthDto, dto: SearchHistoryQueryDto): Promise<SearchHistoryResponseDto> {
+    const { machineLearning } = await this.getConfig({ withCache: false });
+    if (!machineLearning.searchCache.historyEnabled) {
+      return { items: [], total: 0 };
+    }
+    const limit = dto.limit ?? machineLearning.searchCache.recentLimit;
+    return this.searchRepository.getUserSearchHistory(auth.user.id, { limit, query: dto.query });
+  }
+
+  async recordSearchHistory(auth: AuthDto, dto: SearchHistoryCreateDto): Promise<void> {
+    const { machineLearning } = await this.getConfig({ withCache: false });
+    if (!machineLearning.searchCache.historyEnabled) {
+      return;
+    }
+    const display = dto.query.trim();
+    const normalized = normalizeSearchQuery(display);
+    if (!normalized) {
+      return;
+    }
+    await this.searchRepository.recordUserSearchHistory(
+      auth.user.id,
+      display,
+      normalized,
+      machineLearning.searchCache.historyMaxEntries,
+    );
+  }
+
+  async deleteSearchHistory(auth: AuthDto, dto: SearchHistoryDeleteDto): Promise<void> {
+    if (dto.query) {
+      const normalized = normalizeSearchQuery(dto.query);
+      if (normalized) {
+        await this.searchRepository.deleteUserSearchHistoryItem(auth.user.id, normalized);
+      }
+      return;
+    }
+    await this.searchRepository.clearUserSearchHistory(auth.user.id);
+  }
+
+  getSearchCacheStats(): Promise<SearchCacheStatsResponseDto> {
+    return this.searchRepository.getTextEmbeddingCacheStats();
+  }
+
+  async clearSearchCache(): Promise<SearchCacheClearResponseDto> {
+    this.embeddingCache.clear();
+    const deleted = await this.searchRepository.clearTextEmbeddingCache();
+    return { deleted };
   }
 
   private getSuggestions(userIds: string[], dto: SearchSuggestionRequestDto): Promise<Array<string | null>> {
@@ -297,6 +356,10 @@ export class SearchService extends BaseService {
       this.resolveEmbedding(auth, dto, machineLearning),
     ]);
 
+    if (dto.query && !dto.cursor && machineLearning.searchCache.historyEnabled) {
+      await this.tryRecordHistory(auth.user.id, dto.query, machineLearning.searchCache.historyMaxEntries);
+    }
+
     const { hasNextPage, items } = await this.searchRepository.searchSmartV3(
       { take: dto.size, cursor },
       { filter, withExif: dto.withExif, embedding },
@@ -336,15 +399,52 @@ export class SearchService extends BaseService {
     machineLearning: SystemConfig['machineLearning'],
   ): Promise<string> {
     if (dto.query) {
-      const key = machineLearning.clip.modelName + dto.query + dto.language;
-      let embedding = this.embeddingCache.get(key);
-      if (!embedding) {
-        embedding = await this.machineLearningRepository.encodeText(dto.query, {
-          modelName: machineLearning.clip.modelName,
-          language: dto.language,
-        });
-        this.embeddingCache.set(key, embedding);
+      const normalizedQuery = normalizeSearchQuery(dto.query);
+      const language = dto.language?.trim() ?? '';
+      const { searchCache } = machineLearning;
+      const cacheKey = `${machineLearning.clip.modelName}\0${language}\0${normalizedQuery}`;
+
+      if (searchCache.enabled) {
+        const memoryEmbedding = this.embeddingCache.get(cacheKey);
+        if (memoryEmbedding) {
+          return memoryEmbedding;
+        }
+
+        try {
+          const cachedEmbedding = await this.searchRepository.getCachedTextEmbedding(
+            machineLearning.clip.modelName,
+            language,
+            normalizedQuery,
+          );
+          if (cachedEmbedding) {
+            this.embeddingCache.set(cacheKey, cachedEmbedding);
+            return cachedEmbedding;
+          }
+        } catch (error) {
+          this.logger.warn(`Failed to read search embedding cache: ${error}`);
+        }
       }
+
+      const embedding = await this.machineLearningRepository.encodeText(dto.query, {
+        modelName: machineLearning.clip.modelName,
+        language: dto.language,
+      });
+
+      if (searchCache.enabled) {
+        this.embeddingCache.set(cacheKey, embedding);
+        try {
+          await this.searchRepository.upsertCachedTextEmbedding(
+            machineLearning.clip.modelName,
+            language,
+            normalizedQuery,
+            embedding,
+            searchCache.maxEntries,
+          );
+        } catch (error) {
+          this.logger.warn(`Failed to write search embedding cache: ${error}`);
+        }
+      }
+
       return embedding;
     }
 
@@ -359,6 +459,19 @@ export class SearchService extends BaseService {
     }
 
     throw new BadRequestException('Either `query` or `queryAssetId` must be set');
+  }
+
+  private async tryRecordHistory(userId: string, query: string, maxEntries: number): Promise<void> {
+    const display = query.trim();
+    const normalized = normalizeSearchQuery(display);
+    if (!normalized) {
+      return;
+    }
+    try {
+      await this.searchRepository.recordUserSearchHistory(userId, display, normalized, maxEntries);
+    } catch (error) {
+      this.logger.warn(`Failed to record search history: ${error}`);
+    }
   }
 
   private async getUserIdsToSearch(auth: AuthDto, visibility?: AssetVisibility): Promise<string[]> {

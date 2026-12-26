@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import { AssetResponseDto } from 'src/dtos/asset-response.dto.js';
@@ -9,7 +9,13 @@ import {
   MetadataSearchDto,
   PlacesResponseDto,
   RandomSearchDto,
+  SearchCacheClearResponseDto,
+  SearchCacheStatsResponseDto,
   SearchExploreResponseDto,
+  SearchHistoryCreateDto,
+  SearchHistoryDeleteDto,
+  SearchHistoryQueryDto,
+  SearchHistoryResponseDto,
   SearchPeopleDto,
   SearchPlacesDto,
   SearchResponseDto,
@@ -147,5 +153,63 @@ export class SearchController {
   getSearchSuggestions(@Auth() auth: AuthDto, @Query() dto: SearchSuggestionRequestDto): Promise<string[]> {
     // TODO fix open api generation to indicate that results can be nullable
     return this.service.getSearchSuggestions(auth, dto) as Promise<string[]>;
+  }
+
+  @Get('history')
+  @Authenticated({ permission: Permission.AssetRead })
+  @Endpoint({
+    summary: 'Retrieve recent search history',
+    description: 'Retrieve persistent recent search queries for the current user, with optional substring filtering.',
+    history: new HistoryBuilder().added('v4.0.0'),
+  })
+  getSearchHistory(@Auth() auth: AuthDto, @Query() dto: SearchHistoryQueryDto): Promise<SearchHistoryResponseDto> {
+    return this.service.getSearchHistory(auth, dto);
+  }
+
+  @Post('history')
+  @Authenticated({ permission: Permission.AssetRead })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Endpoint({
+    summary: 'Record search history entry',
+    description: 'Persist a search query into the current user search history.',
+    history: new HistoryBuilder().added('v4.0.0'),
+  })
+  recordSearchHistory(@Auth() auth: AuthDto, @Body() dto: SearchHistoryCreateDto): Promise<void> {
+    return this.service.recordSearchHistory(auth, dto);
+  }
+
+  @Delete('history')
+  @Authenticated({ permission: Permission.AssetRead })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Endpoint({
+    summary: 'Delete search history',
+    description:
+      'Remove a single query from the current user search history or clear all history entries without deleting cached embeddings.',
+    history: new HistoryBuilder().added('v4.0.0'),
+  })
+  deleteSearchHistory(@Auth() auth: AuthDto, @Query() dto: SearchHistoryDeleteDto): Promise<void> {
+    return this.service.deleteSearchHistory(auth, dto);
+  }
+
+  @Get('cache/stats')
+  @Authenticated({ permission: Permission.SystemConfigRead, admin: true })
+  @Endpoint({
+    summary: 'Get text embedding cache statistics',
+    description: 'Retrieve counts and hit totals for cached text search embeddings stored in PostgreSQL.',
+    history: new HistoryBuilder().added('v4.0.0'),
+  })
+  getSearchCacheStats(): Promise<SearchCacheStatsResponseDto> {
+    return this.service.getSearchCacheStats();
+  }
+
+  @Delete('cache')
+  @Authenticated({ permission: Permission.SystemConfigUpdate, admin: true })
+  @Endpoint({
+    summary: 'Clear text embedding cache',
+    description: 'Clear all cached text search embeddings from memory and PostgreSQL.',
+    history: new HistoryBuilder().added('v4.0.0'),
+  })
+  clearSearchCache(): Promise<SearchCacheClearResponseDto> {
+    return this.service.clearSearchCache();
   }
 }

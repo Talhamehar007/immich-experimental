@@ -444,5 +444,109 @@ describe(SearchService.name, () => {
         expect.objectContaining({ language: 'de' }),
       );
     });
+
+    it('should serve cached text embeddings from postgres without invoking ML encodeText', async () => {
+      mocks.search.getCachedTextEmbedding.mockResolvedValue('[9, 8, 7]');
+
+      await sut.searchSmart(authStub.user1, { size: 100, query: '  Lamborghini   Huracan ' });
+
+      expect(mocks.search.getCachedTextEmbedding).toHaveBeenCalledWith(
+        'ViT-B-16-SigLIP2__webli',
+        '',
+        'lamborghini huracan',
+      );
+      expect(mocks.machineLearning.encodeText).not.toHaveBeenCalled();
+      expect(mocks.search.searchSmart).toHaveBeenCalledWith(
+        { page: 1, size: 100 },
+        expect.objectContaining({ embedding: '[9, 8, 7]' }),
+      );
+      expect(mocks.search.recordUserSearchHistory).toHaveBeenCalledWith(
+        authStub.user1.user.id,
+        'Lamborghini   Huracan',
+        'lamborghini huracan',
+        10_000,
+      );
+    });
+
+    it('should persist newly encoded embeddings to postgres cache and reuse normalized queries from memory', async () => {
+      mocks.search.getCachedTextEmbedding.mockResolvedValue(null);
+
+      await sut.searchSmart(authStub.user1, { size: 100, query: 'Dog' });
+      await sut.searchSmart(authStub.user1, { size: 100, query: '  dog  ' });
+
+      expect(mocks.machineLearning.encodeText).toHaveBeenCalledTimes(1);
+      expect(mocks.search.upsertCachedTextEmbedding).toHaveBeenCalledWith(
+        'ViT-B-16-SigLIP2__webli',
+        '',
+        'dog',
+        '[1, 2, 3]',
+        10_000,
+      );
+    });
+
+    it('should skip embedding cache when searchCache.enabled is false', async () => {
+      mocks.systemMetadata.get.mockResolvedValue({
+        machineLearning: { searchCache: { enabled: false } },
+      });
+
+      await sut.searchSmart(authStub.user1, { size: 100, query: 'sunset' });
+      await sut.searchSmart(authStub.user1, { size: 100, query: 'sunset' });
+
+      expect(mocks.search.getCachedTextEmbedding).not.toHaveBeenCalled();
+      expect(mocks.search.upsertCachedTextEmbedding).not.toHaveBeenCalled();
+      expect(mocks.machineLearning.encodeText).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('search history and cache management', () => {
+    it('should return empty history when historyEnabled is false', async () => {
+      mocks.systemMetadata.get.mockResolvedValue({
+        machineLearning: { searchCache: { historyEnabled: false } },
+      });
+
+      await expect(sut.getSearchHistory(authStub.user1, {})).resolves.toEqual({ items: [], total: 0 });
+      expect(mocks.search.getUserSearchHistory).not.toHaveBeenCalled();
+    });
+
+    it('should use configured recentLimit when no explicit limit is provided', async () => {
+      mocks.systemMetadata.get.mockResolvedValue({
+        machineLearning: { searchCache: { recentLimit: 8 } },
+      });
+      mocks.search.getUserSearchHistory.mockResolvedValue({ items: ['lamborghini', 'dog'], total: 2 });
+
+      await expect(sut.getSearchHistory(authStub.user1, {})).resolves.toEqual({
+        items: ['lamborghini', 'dog'],
+        total: 2,
+      });
+      expect(mocks.search.getUserSearchHistory).toHaveBeenCalledWith(authStub.user1.user.id, {
+        limit: 8,
+        query: undefined,
+      });
+    });
+
+    it('should record, delete single item, and clear user search history', async () => {
+      await sut.recordSearchHistory(authStub.user1, { query: '  Porsche  911 ' });
+      expect(mocks.search.recordUserSearchHistory).toHaveBeenCalledWith(
+        authStub.user1.user.id,
+        'Porsche  911',
+        'porsche 911',
+        10_000,
+      );
+
+      await sut.deleteSearchHistory(authStub.user1, { query: 'Porsche 911' });
+      expect(mocks.search.deleteUserSearchHistoryItem).toHaveBeenCalledWith(authStub.user1.user.id, 'porsche 911');
+
+      await sut.deleteSearchHistory(authStub.user1, {});
+      expect(mocks.search.clearUserSearchHistory).toHaveBeenCalledWith(authStub.user1.user.id);
+    });
+
+    it('should return cache stats and clear both memory and postgres caches', async () => {
+      mocks.search.getTextEmbeddingCacheStats.mockResolvedValue({ count: 42, totalHits: 120 });
+      mocks.search.clearTextEmbeddingCache.mockResolvedValue(42);
+
+      await expect(sut.getSearchCacheStats()).resolves.toEqual({ count: 42, totalHits: 120 });
+      await expect(sut.clearSearchCache()).resolves.toEqual({ deleted: 42 });
+      expect(mocks.search.clearTextEmbeddingCache).toHaveBeenCalledTimes(1);
+    });
   });
 });
