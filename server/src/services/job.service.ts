@@ -27,7 +27,7 @@ const asJobItem = (dto: JobCreateDto): JobItem => {
     }
 
     case ManualJobName.MemoryCreate: {
-      return { name: JobName.MemoryGenerate };
+      return { name: JobName.MemoryGenerate, data: { force: true } };
     }
 
     case ManualJobName.BackupDatabase: {

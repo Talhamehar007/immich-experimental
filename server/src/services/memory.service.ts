@@ -27,18 +27,18 @@ const MEMORY_ASSET_LIMIT = 25;
 @Injectable()
 export class MemoryService extends BaseService {
   @OnJob({ name: JobName.MemoryGenerate, queue: QueueName.BackgroundTask })
-  async onMemoriesCreate() {
+  async onMemoriesCreate(job?: { force?: boolean }) {
     const users = await this.userRepository.getList({ withDeleted: false });
+    const force = job?.force === true;
 
     await this.databaseRepository.withLock(DatabaseLock.MemoryCreation, async () => {
       const state = await this.systemMetadataRepository.get(SystemMetadataKey.MemoriesState);
       const start = DateTime.utc().startOf('day').minus({ days: DAYS });
-      const lastOnThisDayDate = state?.lastOnThisDayDate ? DateTime.fromISO(state.lastOnThisDayDate) : start;
+      let lastOnThisDayDate = state?.lastOnThisDayDate ? DateTime.fromISO(state.lastOnThisDayDate) : start;
 
-      // generate a memory +/- X days from today
       for (let i = 0; i <= DAYS * 2; i++) {
         const target = start.plus({ days: i });
-        if (lastOnThisDayDate >= target) {
+        if (!force && lastOnThisDayDate >= target) {
           continue;
         }
 
@@ -55,22 +55,60 @@ export class MemoryService extends BaseService {
         } catch (error) {
           this.logger.error(`Failed to create memories for ${target.toISO()}: ${error}`);
         }
-        // update system metadata even when there is an error to minimize the chance of duplicates
+
+        if (target <= lastOnThisDayDate) {
+          continue;
+        }
+
+        lastOnThisDayDate = target;
         await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesState, {
           ...state,
           lastOnThisDayDate: target.toISO(),
         });
       }
     });
+
+    if (users.length > 0) {
+      this.resourceRepository.send({
+        userIds: users.map(({ id }) => id),
+        changed: [Resource.memories()],
+      });
+    }
   }
 
   private async createOnThisDayMemories(ownerId: string, target: DateTime) {
     const showAt = target.startOf('day').toISO();
     const hideAt = target.endOf('day').toISO();
     const memories = await this.assetRepository.getByDayOfYear([ownerId], target);
+    if (memories.length === 0) {
+      return;
+    }
+
+    const targetIsoDate = target.toUTC().toISODate();
+    const existing = await this.memoryRepository.search(ownerId, {
+      type: MemoryType.OnThisDay,
+      for: target.startOf('day').toJSDate(),
+    });
+    const existingByYear = new Map(
+      existing
+        .filter((memory) => memory.showAt && DateTime.fromJSDate(memory.showAt).toUTC().toISODate() === targetIsoDate)
+        .map((memory) => [(memory.data as { year?: number }).year, memory]),
+    );
+
     await Promise.all(
-      memories.map(({ year, assets }) =>
-        this.memoryRepository.create(
+      memories.map(async ({ year, assets }) => {
+        const assetIds = assets.map(({ id }) => id);
+        const match = existingByYear.get(year);
+        if (match) {
+          const existingIds = await this.memoryRepository.getAssetIds(match.id, assetIds);
+          const missingIds = assetIds.filter((id) => !existingIds.has(id));
+          if (missingIds.length > 0) {
+            await this.memoryRepository.addAssetIds(match.id, missingIds);
+          }
+          return;
+        }
+
+        await this.memoryRepository.create(
           {
             ownerId,
             type: MemoryType.OnThisDay,
@@ -79,9 +117,9 @@ export class MemoryService extends BaseService {
             showAt,
             hideAt,
           },
-          new Set(assets.map(({ id }) => id)),
-        ),
-      ),
+          new Set(assetIds),
+        );
+      }),
     );
   }
 
@@ -93,11 +131,32 @@ export class MemoryService extends BaseService {
 
     const showAt = target.minus({ days: DAYS_UNTIL_BIRTHDAY }).startOf('day').toISO();
     const hideAt = target.endOf('day').toISO();
+    const targetIsoDate = target.toUTC().toISODate();
+    const existing = await this.memoryRepository.search(ownerId, {
+      type: MemoryType.Birthday,
+      for: target.startOf('day').toJSDate(),
+    });
+    const existingByPersonId = new Map(
+      existing
+        .filter((memory) => DateTime.fromJSDate(memory.memoryAt).toUTC().toISODate() === targetIsoDate)
+        .map((memory) => [(memory.data as { personId?: string }).personId, memory]),
+    );
 
     await Promise.all(
       people.map(async ({ personGroupId, name: personName, birthDate }) => {
         const assets = await this.getBirthdayAssets(ownerId, personGroupId, birthDate, target);
         if (assets.length === 0) {
+          return;
+        }
+
+        const assetIds = assets.map(({ id }) => id);
+        const match = existingByPersonId.get(personGroupId);
+        if (match) {
+          const existingIds = await this.memoryRepository.getAssetIds(match.id, assetIds);
+          const missingIds = assetIds.filter((id) => !existingIds.has(id));
+          if (missingIds.length > 0) {
+            await this.memoryRepository.addAssetIds(match.id, missingIds);
+          }
           return;
         }
 
@@ -110,7 +169,7 @@ export class MemoryService extends BaseService {
             showAt,
             hideAt,
           },
-          new Set(assets.map(({ id }) => id)),
+          new Set(assetIds),
         );
       }),
     );

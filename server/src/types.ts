@@ -373,7 +373,7 @@ export type JobItem =
 
   // Memories
   | { name: JobName.MemoryCleanup; data?: IBaseJob }
-  | { name: JobName.MemoryGenerate; data?: IBaseJob }
+  | { name: JobName.MemoryGenerate; data?: IBaseJob & { force?: boolean } }
 
   // Filesystem
   | { name: JobName.FileDelete; data: IDeleteFilesJob }

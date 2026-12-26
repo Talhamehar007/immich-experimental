@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { DateTime } from 'luxon';
 import { MemoryType } from 'src/enum.js';
 import { Resource } from 'src/resource-paths.js';
 import { MemoryService } from 'src/services/memory.service.js';
@@ -6,6 +7,7 @@ import { OnThisDayData } from 'src/types.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { AuthFactory } from 'test/factories/auth.factory.js';
 import { MemoryFactory } from 'test/factories/memory.factory.js';
+import { UserFactory } from 'test/factories/user.factory.js';
 import { getForMemory } from 'test/mappers.js';
 import { factory, newUuid, newUuids } from 'test/small.factory.js';
 import { ServiceMocks, expectResourceEvents, newTestService } from 'test/utils.js';
@@ -20,6 +22,68 @@ describe(MemoryService.name, () => {
 
   it('should be defined', () => {
     expect(sut).toBeDefined();
+  });
+
+  describe('onMemoriesCreate', () => {
+    it('should re-evaluate memories when forced past lastOnThisDayDate without duplicating existing memories', async () => {
+      const user = UserFactory.create();
+      const today = DateTime.utc().startOf('day');
+      const existingAsset = AssetFactory.create({ ownerId: user.id });
+      const newAsset = AssetFactory.create({ ownerId: user.id });
+      const existingMemory = MemoryFactory.create({
+        ownerId: user.id,
+        type: MemoryType.OnThisDay,
+        data: { year: today.year - 1 },
+        showAt: today.toJSDate(),
+        hideAt: today.endOf('day').toJSDate(),
+      });
+
+      mocks.user.getList.mockResolvedValue([user]);
+      mocks.database.withLock.mockImplementation(async (_lock, callback) => {
+        await callback();
+      });
+      mocks.systemMetadata.get.mockResolvedValue({
+        lastOnThisDayDate: today.plus({ days: 3 }).toISO(),
+      });
+      mocks.asset.getByDayOfYear.mockImplementation((_owners, target) => {
+        if (target.year === today.year && target.month === today.month && target.day === today.day) {
+          return Promise.resolve([
+            {
+              year: today.year - 1,
+              assets: [
+                { id: existingAsset.id, localDateTime: existingAsset.localDateTime.toISOString() },
+                { id: newAsset.id, localDateTime: newAsset.localDateTime.toISOString() },
+              ],
+            },
+            {
+              year: today.year - 2,
+              assets: [{ id: newAsset.id, localDateTime: newAsset.localDateTime.toISOString() }],
+            },
+          ]);
+        }
+        return Promise.resolve([]);
+      });
+      mocks.person.forBirthdayMemories.mockResolvedValue([]);
+      mocks.memory.search.mockResolvedValue([getForMemory(existingMemory)]);
+      mocks.memory.getAssetIds.mockResolvedValue(new Set([existingAsset.id]));
+      mocks.memory.addAssetIds.mockResolvedValue();
+      mocks.memory.create.mockResolvedValue(getForMemory(existingMemory));
+
+      await sut.onMemoriesCreate({ force: true });
+
+      expect(mocks.memory.addAssetIds).toHaveBeenCalledWith(existingMemory.id, [newAsset.id]);
+      expect(mocks.memory.create).toHaveBeenCalledTimes(1);
+      expect(mocks.memory.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ownerId: user.id,
+          type: MemoryType.OnThisDay,
+          data: { year: today.year - 2 },
+        }),
+        new Set([newAsset.id]),
+      );
+      expect(mocks.systemMetadata.set).not.toHaveBeenCalled();
+      expectResourceEvents(mocks, { userIds: [user.id], changed: [Resource.memories()] });
+    });
   });
 
   describe('onMemoryCleanup', () => {
