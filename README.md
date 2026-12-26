@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="design/lumina-hero.png" alt="Lumina v0.5.1 — Experimental Apple Silicon fork of Immich" width="100%" />
+  <img src="design/lumina-hero.png" alt="Lumina v0.5.2 — Experimental Apple Silicon fork of Immich" width="100%" />
 </p>
 
 <p align="center">
   <a href="https://opensource.org/license/agpl-v3"><img src="https://img.shields.io/badge/license-AGPL--3.0-18181B?style=flat-square&labelColor=09090B" alt="License: AGPL-3.0"></a>
-  <img src="https://img.shields.io/badge/lumina-v0.5.1-0EA5E9?style=flat-square&labelColor=09090B" alt="Lumina v0.5.1">
+  <img src="https://img.shields.io/badge/lumina-v0.5.2-0EA5E9?style=flat-square&labelColor=09090B" alt="Lumina v0.5.2">
   <img src="https://img.shields.io/badge/upstream-Immich_v4.0.0--rc.0-52525B?style=flat-square&labelColor=09090B" alt="Immich v4.0.0-rc.0">
   <img src="https://img.shields.io/badge/platform-macOS_Apple_Silicon-27272A?style=flat-square&labelColor=09090B" alt="Apple Silicon">
 </p>
@@ -15,8 +15,8 @@
 
 **Lumina** (`immich-experimental`) is an independent, experimental fork of [Immich](https://github.com/immich-app/immich) built for macOS on Apple Silicon. It preserves full API and protocol compatibility with upstream Immich mobile and SDK clients while re-engineering video playback, Trickplay scrubbing, native Apple Silicon ML/OCR, multi-frame upright face recognition, persistent semantic search caching, and large-library uploads.
 
-- **Upstream base:** `immich-app/immich` `main` @ `v4.0.0-rc.0` (`85f70ad87`)
-- **Fork version:** `v0.5.1`
+- **Upstream base:** `immich-app/immich` `main` @ `v4.0.0-rc.0` (`18a49e627`)
+- **Fork version:** `v0.5.2`
 - **Runtime target:** Native macOS Server + ML on Apple Silicon (Neural Engine, CoreML, Metal GPU, VideoToolbox) backed by isolated Postgres 19 + Valkey containers
 
 > **Disclaimer:** Lumina is not affiliated with, endorsed by, or supported by the Immich team. Do not open issues from this fork on upstream Immich's repository or Discord. Always keep a [3-2-1 backup](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/) before running experimental builds against personal media.
@@ -26,14 +26,14 @@
 ## Benchmarks
 
 <p align="center">
-  <img src="design/lumina-benchmarks.png" alt="Lumina v0.5.1 Apple M4 Measured Benchmarks" width="100%" />
+  <img src="design/lumina-benchmarks.png" alt="Lumina v0.5.2 Apple M4 Measured Benchmarks" width="100%" />
 </p>
 
 ---
 
 ## What Lumina Changes Over Upstream Immich
 
-| Area | Upstream Immich | Lumina (`v0.5.1`) |
+| Area | Upstream Immich | Lumina (`v0.5.2`) |
 | :--- | :--- | :--- |
 | **4K MP4 Direct Play** | Trailing-`moov` MP4/MOV recordings (DJI, iPhone, cinema cameras) require multiple HTTP range seeks or pre-transcoding. | **Zero-copy Rust virtual MP4 faststart** (`~1 ms` atom plan on 250 MB 4K clips, LRU-cached HTTP Range remapping, zero disk copies). |
 | **Adaptive HLS Live Transcoding** | VideoToolbox transcodes copy frames through CPU RAM, emit B-frames, and suffer TTFB ABR downgrades. | **Zero-copy `scale_vt` + low-latency VideoToolbox** (`-prio_speed 1 -bf 0`), TTFB-immune ABR controller, and race-free segment handoff. |
@@ -43,6 +43,7 @@
 | **Video Semantic Search & Faces** | Runs CLIP and face detection on frame 0 only; unassigned video faces crop frame 0; tilted faces stay sideways. | **30-frame temporal video AI** (L2-normalized CLIP pooling + cosine-clustered face recognition), **upright best-frame preference**, **eye-landmark auto-straightening**, and exact `GET /api/faces/:id/frame` previews in **Edit faces**. |
 | **Search History & CLIP Cache** | In-memory 5-term history lost on refresh; RAM-only embedding cache triggers `8–10 s` cold CLIP reloads. | **Persistent per-user search history** (default `5` shown, `10,000` stored, searchable while typing) + **Permanent PostgreSQL CLIP text-vector cache** (`~2 ms` repeat searches even after server restarts). |
 | **Large Uploads & Live Queues** | Eager directory scans, Chromium WASM OOM (`Error code: 5`), 3s queue polling, missing `prioritized` & `paused` counts. | **Lazy 20-file streaming directory traversal**, pooled single-WASM SHA-1 Workers, **1s live queue polling** (`staleTime: 0`), accurate `prioritized` + `paused` waiting counts, and live browser-upload queue banner. |
+| **Session & Memory Reliability** | Shared `immich_*` cookies log out co-hosted instances on the same host; manual `Generate Memories` skips days after an early high-water mark. | **Namespaced `lumina_*` auth cookies** (run Lumina side-by-side with stock Immich on `localhost` without logout collisions) + **idempotent forced manual memory generation** across the `±3 day` window. |
 | **Isolation & Configurability** | Single-instance defaults that collide with production Immich ports. | **Isolated side-by-side stack** (`3283`/`3004`/`5433`/`6380`); every new Lumina subsystem exposes **Admin GUI controls**, **Admin JSON config**, and **`IMMICH_CONFIG_*` env vars**. |
 
 ---
