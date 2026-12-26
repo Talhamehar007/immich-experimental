@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-26T01:10:11Z",
+  "generated_at": "2026-12-26T01:35:58Z",
   "totals": {
-    "entries": 35,
-    "commits": 74
+    "entries": 36,
+    "commits": 76
   },
   "entries": [
     {
@@ -500,6 +500,20 @@
         "97ebde1e8"
       ],
       "files": "7 files changed, 166 insertions(+), 34 deletions(-)"
+    },
+    {
+      "number": 36,
+      "title": "Add Jellyfin-Style Video Trickplay Sprite Thumbnails and Hover Previews (Lumina v0.4.0)",
+      "timestamp": "2026-12-26T01:30:17Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "03f788360",
+        "6180502df"
+      ],
+      "files": "15 files changed, 663 insertions(+), 18 deletions(-)"
     }
   ]
 }

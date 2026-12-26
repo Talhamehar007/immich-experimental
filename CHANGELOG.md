@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 35
-- **Total Git Commits Created Across All Entries:** 74
+- **Total Separate Work Sessions Logged:** 36
+- **Total Git Commits Created Across All Entries:** 76
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #36 | 2026-12-26T01:30:17Z | Add Jellyfin-Style Video Trickplay Sprite Thumbnails and Hover Previews (Lumina v0.4.0) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`03f788360`) | [Jump to Entry #36](#entry-36) |
 | Entry #35 | 2026-12-26T01:10:11Z | Redesign Photo Viewer OCR Live Text Overlay and Floating Copy All Pill (Lumina v0.3.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`97ebde1e8`) | [Jump to Entry #35](#entry-35) |
 | Entry #34 | 2026-12-26T01:03:19Z | Add Native Apple Vision ANE OCR Engine and Redesigned Web OCR Selector UI (Lumina v0.3.0) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`35fa58ed7`) | [Jump to Entry #34](#entry-34) |
 | Entry #33 | 2026-12-26T00:11:02Z | Fix Stale Admin Job Queue Cache and Speed Up Live Polling to 1s (Lumina v0.2.5) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`b4b9dc941`) | [Jump to Entry #33](#entry-33) |
@@ -1939,5 +1940,61 @@ Redesigned the entire Photo Viewer OCR Live Text UX to match Apple Photos Live T
   - `pnpm --filter immich-web exec vitest run src/lib/utils/ocr-utils.spec.ts` — **5/5 passed** (`1.50s`).
   - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`6.60s` + `13ms` SW) and restarted isolated stack (`{"res":"pong"}`).
 - **Breaking Changes / Side Effects:** None. Production containers untouched.
+
+---
+
+<a id="entry-36"></a>
+## [Entry #36] 2026-12-26T01:30:17Z — Add Jellyfin-Style Video Trickplay Sprite Thumbnails and Hover Previews (Lumina v0.4.0)
+
+- **Date & Exact Timestamp:** `2026-12-26T01:30:17Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Added`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `2 Commits (`03f788360`, `6180502df`)`03f788360`)`
+  - Commit `03f788360` (`2026-12-26T01:30:17Z`): `feat(video): add Jellyfin-style Trickplay sprite thumbnails and hover scrubber previews (v0.4.0)`
+- **Files Touched Summary:** `15 files changed, 663 insertions(+), 18 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Implemented **Jellyfin-style Trickplay video sprite thumbnails** with **YouTube / Jellyfin / IINA hover scrubber previews** across the server and web player, with automatic one-time generation integrated directly into Immich's video thumbnail pipeline (`MediaService.generateVideoThumbnails`) plus on-demand cached generation for existing videos.
+
+When any new video is uploaded or thumbnail jobs run, `ensureTrickplay` invokes FFmpeg (`fps=1/<interval>:round=down`, full frame-accurate decode for short/medium clips `<= 180s` where `interval <= 2s`, and `-skip_frame nokey` keyframe-only decode with automatic full-decode fallback for long videos `> 180s` where `interval >= 5s`) to generate compact tiled JPEG sprite sheets (`320px` max side, preserving exact aspect ratio for both landscape 16:9 and portrait 9:16 videos, up to `10×10` tiles per sheet, adaptive `1s/2s/5s/10s` intervals capped at 1,000 tiles, floor-matched tile counts so trailing grid slots never render black frames) stored alongside thumbnails under `StorageCore.getTrickplayFolder` with atomic `manifest.json` writes and in-flight request deduplication. Two new authenticated endpoints (`GET /api/assets/:id/video/trickplay` and `GET /api/assets/:id/video/trickplay/:index`, shared-link compatible) serve cached manifests and sprite sheets, normalizing Immich's millisecond integer `asset.duration` via `parseDurationMs`. In the web player, `VideoNativeViewer` loads the manifest and silently preloads `sheet_0.jpg`, while `VideoScrubber` renders a horizontally clamped, Retina-scaled hover/drag preview card with live timestamp overlay using pure GPU `background-position` slicing.
+
+Bumped Lumina to **`v0.4.0`** across `web/src/lib/constants.ts`, `README.md`, and annotated git tag `v0.4.0`.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`server/src/utils/trickplay.ts`** (`+313 / -2`) & **`server/src/utils/trickplay.spec.ts`** (`+76 / -1`):
+  - **Functions / Classes / Symbols Modified:** `TrickplayManifest`, `TrickplayPlan`, `parseDurationMs`, `parseDurationString`, `shouldSkipNonKeyframes`, `chooseTrickplayPlan`, `getTrickplayDirectory`, `getTrickplaySheetPath`, `readTrickplayManifest`, `ensureTrickplay`.
+  - **Detailed Breakdown of Changes:** Built aspect-aware tile planner (`320×180` for 16:9, `180×320` for 9:16 portrait), adaptive interval calculation (`1s`/`2s`/`5s`/`10s`, capped at 1,000 tiles, `Math.floor(duration / interval)` aligned to FFmpeg `fps=1/<interval>:round=down`), millisecond-to-second DB duration converter (`parseDurationMs`), adaptive decode strategy (`shouldSkipNonKeyframes` — full decode for `interval <= 2s` to eliminate frozen keyframe repeats and black fade-in sheets on short clips, `-skip_frame nokey` with automatic Open-GOP fallback for `interval >= 5s`), rotation-aware `ffprobe` fallback, atomic `manifest.json` writes, in-flight deduplication Map, and 7 unit tests.
+  - **Reason & Technical Impact:** Produces sharp, frame-accurate, lightweight sprite sheets with zero DB migrations, zero black trailing frames, and safe concurrent access.
+- **`server/src/cores/storage.core.ts`** (`+4 / -0`), **`server/src/repositories/asset.repository.ts`** (`+18 / -0`), **`server/src/services/asset-media.service.ts`** (`+68 / -0`), **`server/src/controllers/asset-media.controller.ts`** (`+22 / -0`):
+  - **Functions / Classes / Symbols Modified:** `StorageCore.getTrickplayFolder`, `AssetRepository.getForTrickplay`, `AssetMediaService.getTrickplayManifest`, `AssetMediaService.getTrickplaySheet`, `AssetMediaController.getVideoTrickplay`, `AssetMediaController.getVideoTrickplaySheet`.
+  - **Detailed Breakdown of Changes:** Added thumbnail-tree trickplay storage helper, video trickplay metadata query, permission-guarded manifest/sheet service methods with on-demand cached generation fallback, and `GET /api/assets/:id/video/trickplay` + `GET /api/assets/:id/video/trickplay/:index` endpoints.
+  - **Reason & Technical Impact:** Serves cached sprite sheets with private HTTP caching and full shared-link support without altering existing DTOs or breaking mobile SDKs.
+- **`server/src/services/media.service.ts`** (`+11 / -0`):
+  - **Functions / Classes / Symbols Modified:** `MediaService.generateVideoThumbnails`.
+  - **Detailed Breakdown of Changes:** Wired `ensureTrickplay` inside `generateVideoThumbnails`'s `Promise.all` (with error-catching logger so a trickplay glitch never fails the video's main thumbnail job).
+  - **Reason & Technical Impact:** Every newly uploaded video gets trickplay generated once automatically in the background job pipeline.
+- **`web/src/lib/utils.ts`** (`+8 / -0`), **`web/src/lib/components/asset-viewer/video-player/types.ts`** (`+11 / -0`), **`web/src/lib/components/asset-viewer/VideoNativeViewer.svelte`** (`+38 / -2`), **`web/src/lib/components/asset-viewer/video-player/VideoControlsBar.svelte`** (`+6 / -2`), **`web/src/lib/components/asset-viewer/video-player/VideoScrubber.svelte`** (`+78 / -8`), **`web/src/lib/components/asset-viewer/video-player/video-player.spec.ts`** (`+37 / -0`):
+  - **Functions / Classes / Symbols Modified:** `getAssetTrickplayUrl`, `getAssetTrickplaySheetUrl`, `TrickplayManifest`, `VideoNativeViewer` trickplay fetch/preload `$effect`, `VideoControlsBar` prop passthrough, `VideoScrubber` `trickplayPreview` & preview card markup.
+  - **Detailed Breakdown of Changes:** Added abort-safe manifest fetching and `sheet_0.jpg` preloading on video open, clamped `192px` Retina preview frame with pure CSS `background-position` tile slicing and overlaid timestamp badge (falling back seamlessly to the timestamp pill when unavailable), and a Chromium unit test verifying sheet index and background positioning on hover.
+  - **Reason & Technical Impact:** Delivers instant 120 fps visual scrubbing across both landscape and portrait videos with zero edge clipping.
+- **`web/src/lib/constants.ts`** (`+1 / -1`) & **`README.md`** (`+5 / -5`):
+  - **Functions / Classes / Symbols Modified:** `LUMINA_VERSION`, version badges, and Video Player Trickplay capability row.
+  - **Detailed Breakdown of Changes:** Bumped Lumina to `v0.4.0` and documented Jellyfin-style Trickplay sprite previews.
+  - **Reason & Technical Impact:** Keeps UI branding and repository documentation synced with tag `v0.4.0`.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich exec vitest run --config test/vitest.config.mjs src/utils/trickplay.spec.ts src/services/media.service.spec.ts` — **228/228 passed** (`3.29s`).
+  - `pnpm --filter immich run build` — compiled cleanly.
+  - `pnpm --filter immich-web run check:typescript && pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings**.
+  - `pnpm --filter immich-web exec vitest run src/lib/components/asset-viewer/video-player/video-player.spec.ts` — **16/16 passed** (`1.77s`), including the trickplay sprite hover positioning test.
+  - Live Apple M4 10-video trickplay benchmark (`ensureTrickplay` on 10 real library videos, `5.5s–19.6s` portrait clips) — **10/10 succeeded**, **`173 ms/video` average** (`1.73 s` total), **`135.0 KB/video` average** across `129` frame-accurate tiles with visual inspection confirming zero black frames.
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`4.37s` + `11ms` SW) and restarted isolated stack (`{"res":"pong"}`).
+- **Breaking Changes / Side Effects:** None. Zero database migrations; production Immich containers untouched.
 
 ---
