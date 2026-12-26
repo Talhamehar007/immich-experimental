@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { get, snakeCase } from 'lodash-es';
-import { SystemConfig, configFields, defaults } from 'src/dtos/config.dto.js';
+import { SystemConfig, configFields, defaultOcrModelName, defaults } from 'src/dtos/config.dto.js';
 import {
   AudioCodec,
   CQMode,
@@ -144,7 +144,7 @@ const updatedConfig = Object.freeze<SystemConfig>({
     },
     ocr: {
       enabled: true,
-      modelName: 'PP-OCRv5_mobile',
+      modelName: defaultOcrModelName,
       minDetectionScore: 0.5,
       minRecognitionScore: 0.8,
       maxResolution: 736,
