@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 42
-- **Total Git Commits Created Across All Entries:** 83
+- **Total Separate Work Sessions Logged:** 43
+- **Total Git Commits Created Across All Entries:** 84
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #43 | 2026-12-26T03:15:54Z | Refresh Lumina v0.4.2 README with Showcase Visuals, Feature Deep-Dive, and Benchmarks | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`bac79463c`) | [Jump to Entry #43](#entry-43) |
 | Entry #42 | 2026-12-26T03:08:04Z | Fix Remaining ShellCheck SC2337 Pipefail Warnings in immich-macos.sh | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`9c5fdad3e`) | [Jump to Entry #42](#entry-42) |
 | Entry #41 | 2026-12-26T03:05:14Z | Fix CI ShellCheck, Prettier, ESLint, Mock Types, and Disable Upstream-Only Workflows | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`d2e1bc760`) | [Jump to Entry #41](#entry-41) |
 | Entry #40 | 2026-12-26T02:45:40Z | Fix 3s Keyframe Smearing and t=0 White Flash on 20s-2m Non-4K Trickplay Sprites | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`54b361f35`) | [Jump to Entry #40](#entry-40) |
@@ -2290,5 +2291,43 @@ Resolved the remaining 6 ShellCheck `SC2337` warnings flagged by GitHub Actions 
   - `bash -n scripts/apple-silicon/immich-macos.sh` — passed with 0 syntax errors.
   - Confirmed zero remaining `| grep -q` occurrences across `scripts/apple-silicon/*.sh`.
 - **Breaking Changes / Side Effects:** None.
+
+---
+
+<a id="entry-43"></a>
+## [Entry #43] 2026-12-26T03:15:54Z — Refresh Lumina v0.4.2 README with Showcase Visuals, Feature Deep-Dive, and Benchmarks
+
+- **Date & Exact Timestamp:** `2026-12-26T03:15:54Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Changed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`bac79463c`)`
+  - Commit `bac79463c` (`2026-12-26T03:15:54Z`): `docs(readme): refresh Lumina v0.4.2 README with showcase visuals, feature deep-dive, M4 benchmarks, and architecture diagram`
+- **Files Touched Summary:** `3 files changed, 108 insertions(+), 73 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Rebuilt `README.md` into a concise, visually polished showcase for **Lumina `v0.4.2`** while preserving explicit attribution that Lumina is an independent, experimental AGPL-3.0 fork of upstream Immich (`v4.0.0-rc.0`).
+
+Added two custom dark-mode showcase visuals (`design/lumina-hero.jpg` and `design/lumina-features.jpg`), a Mermaid isolated Apple Silicon architecture diagram, a measured Apple M4 benchmark table, and structured feature deep-dives covering all recent enhancements (Rust virtual MP4 faststart, zero-copy VideoToolbox HLS, dedicated `VideoTrickplay` queue + Admin Trickplay Settings + zero-decode BSF keyframe-drop pipeline + midpoint sampling, native Swift Apple Vision ANE OCR + Live Text UI, 30-frame video CLIP/faces, streaming directory uploads, 1s live queue polling, Lumina branding, and side-by-side isolation). Removed redundant duplicate hardening sections and the upstream `contrib.rocks` grid.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`README.md`** (`+108 / -73`):
+  - **Functions / Classes / Symbols Modified:** Documentation sections (`About This Fork`, `What Lumina Enhances Over Upstream Immich`, `Feature Deep-Dive`, `Apple M4 Measured Benchmarks`, `Architecture`, `Quick Start`, `Documentation & License`).
+  - **Detailed Breakdown of Changes:** Embedded `design/lumina-hero.jpg` and `design/lumina-features.jpg`, added badges (`AGPL-3.0`, `Lumina v0.4.2`, `Immich Fork v4.0.0-rc.0`, `Apple Silicon ANE + CoreML + VideoToolbox`), updated every capability to reflect `v0.4.2`, added measured Apple M4 benchmark metrics and a Mermaid architecture flowchart, and stripped redundant hardening prose and upstream contributor embeds.
+  - **Reason & Technical Impact:** Provides an accurate, scannable entry point on GitHub and local Gitea highlighting all fork enhancements without losing upstream Immich attribution.
+- **`design/lumina-hero.jpg`** (`440 KB`) & **`design/lumina-features.jpg`** (`435 KB`):
+  - **Functions / Classes / Symbols Modified:** New README showcase graphics.
+  - **Detailed Breakdown of Changes:** Created and visually verified two privacy-safe dark-mode UI showcase graphics depicting Lumina's 4K video player HUD, Trickplay hover scrubber, Apple Vision ANE OCR selector, and Video Trickplay queue card.
+  - **Reason & Technical Impact:** Visually demonstrates Lumina's flagship features without exposing personal library media.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - Visually inspected both `design/lumina-hero.jpg` and `design/lumina-features.jpg` to verify crisp typography, zero typos, and zero personal media.
+  - Verified all relative image and doc links (`web/static/icon.svg`, `design/lumina-hero.jpg`, `design/lumina-features.jpg`, `CHANGELOG.md`, `docs/isolated-environment.md`, `docs/apple-silicon-native.md`) exist in the repository.
+- **Breaking Changes / Side Effects:** None. Documentation and design assets only.
 
 ---
