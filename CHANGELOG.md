@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 31
-- **Total Git Commits Created Across All Entries:** 70
+- **Total Separate Work Sessions Logged:** 32
+- **Total Git Commits Created Across All Entries:** 71
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #32 | 2026-12-26T00:07:48Z | Fix Video Thumbnail Empty-Buffer Failure on Open-GOP MP4s (Lumina v0.2.4) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`4974fc09e`) | [Jump to Entry #32](#entry-32) |
 | Entry #31 | 2026-12-26T00:00:00Z | Fix Streamed Upload Total Count, BullMQ Prioritized Waiting Count, and Admin Queue Upload Banner (Lumina v0.2.3) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`87b3a412f`) | [Jump to Entry #31](#entry-31) |
 | Entry #30 | 2026-12-25T23:37:52Z | Stream Large-Directory Uploads in Bounded Batches to Prevent Tab Crashes (Lumina v0.2.2) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`d674f5e21`) | [Jump to Entry #30](#entry-30) |
 | Entry #29 | 2026-12-25T18:56:39Z | Fix Drag-and-Drop Lag, Stuck Overlay, and Chromium Error Code 5 WASM OOM Crash (Lumina v0.2.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`932d39470`) | [Jump to Entry #29](#entry-29) |
@@ -1720,5 +1721,54 @@ Bumped Lumina to **`v0.2.3`** across `web/src/lib/constants.ts`, `README.md`, an
   - `pnpm --filter immich-web exec vitest run src/lib/utils/drag-drop-files.spec.ts src/lib/utils/file-uploader.spec.ts src/routes/admin/queues/page.spec.ts` — all specs passed (`drag-drop-files.spec.ts`: 6, `file-uploader.spec.ts`: 13, `admin/queues/page.spec.ts`: all passed).
   - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`8.32s` + `30ms` SW), restarted isolated stack (`{"res":"pong"}`), production containers untouched.
 - **Breaking Changes / Side Effects:** None. OpenAPI schema unchanged.
+
+---
+
+<a id="entry-32"></a>
+## [Entry #32] 2026-12-26T00:07:48Z — Fix Video Thumbnail Empty-Buffer Failure on Open-GOP MP4s (Lumina v0.2.4)
+
+- **Date & Exact Timestamp:** `2026-12-26T00:07:48Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`4974fc09e`)`
+  - Commit `4974fc09e` (`2026-12-26T00:07:48Z`): `fix(media): retry video thumbnail frame extraction without -skip_frame on empty output (v0.2.4)`
+- **Files Touched Summary:** `4 files changed, 54 insertions(+), 7 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Inspecting a failed `AssetGenerateThumbnails` job in the isolated Redis queue revealed two valid H.264 MP4 videos (`Twitter-vork muxer`) failing with `vips error: InitializationError - Could not initialise VipsImage from buffer. VipsForeignLoad: buffer is not in a known format`. Reproducing the exact `ThumbnailConfig` FFmpeg command proved that passing `-skip_frame nointra` dropped every frame on those Open-GOP MP4s, causing FFmpeg to exit `0` with a `0`-byte buffer (`Output file is empty, nothing was encoded`), whereas removing `-skip_frame nointra` decoded full 16-bit PNG frames (`12.4 MB` and `28.2 MB`) cleanly.
+
+`MediaRepository.getVideoFrame` now preserves the fast `-skip_frame nointra` path for normal videos and automatically retries once without `-skip_frame` (and its value) whenever FFmpeg produces an empty buffer. Re-running missing thumbnails against the live isolated library recovered both previously failing MP4s (`1,755 / 1,755` assets with thumbnails, `0` missing, `0` failed). Bumped Lumina to **`v0.2.4`**.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`server/src/repositories/media.repository.ts`** (`+20 / -1`):
+  - **Functions / Classes / Symbols Modified:** `MediaRepository.extractVideoFrame`, `MediaRepository.getVideoFrame`.
+  - **Detailed Breakdown of Changes:** Extracted `extractVideoFrame(input, options)` and updated `getVideoFrame` to check `frame.length === 0`; when empty and `options.inputOptions` contains `'-skip_frame'`, slices out `'-skip_frame'` and its parameter (`'nointra'`), logs at `debug` level, and retries `extractVideoFrame` once.
+  - **Reason & Technical Impact:** Eliminates `VipsForeignLoad: buffer is not in a known format` failures on Open-GOP / non-IDR MP4s with zero overhead on standard videos.
+- **`server/src/repositories/media.repository.spec.ts`** (`+28 / -0`):
+  - **Functions / Classes / Symbols Modified:** `MediaRepository > getVideoFrame` test suite.
+  - **Detailed Breakdown of Changes:** Added a unit test mocking an empty output buffer when `'-skip_frame'` is present and verifying `getVideoFrame` retries with `['-sws_flags', 'accurate_rnd+full_chroma_int']` and returns the recovered frame bytes.
+  - **Reason & Technical Impact:** Locks in the empty-buffer fallback behavior.
+- **`web/src/lib/constants.ts`** (`+1 / -1`):
+  - **Functions / Classes / Symbols Modified:** `LUMINA_VERSION`.
+  - **Detailed Breakdown of Changes:** Bumped `LUMINA_VERSION` from `'v0.2.3'` to `'v0.2.4'`.
+  - **Reason & Technical Impact:** Updates displayed Lumina version across the web UI.
+- **`README.md`** (`+5 / -5`):
+  - **Functions / Classes / Symbols Modified:** Version badge, title, Fork & Version Status table, and video thumbnail bullet.
+  - **Detailed Breakdown of Changes:** Updated Lumina version references to `v0.2.4` and documented the Open-GOP `-skip_frame nointra` empty-buffer fallback.
+  - **Reason & Technical Impact:** Keeps repository documentation aligned with tag `v0.2.4`.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich exec vitest run --config test/vitest.config.mjs src/repositories/media.repository.spec.ts` — **22/22 passed** (`4.63s`).
+  - `pnpm --filter immich run build` — compiled cleanly.
+  - `pnpm --filter immich-web run check:typescript && pnpm --filter immich-web run check:svelte && pnpm --filter immich-web run build` — **0 errors, 0 warnings**; web built cleanly (`5.11s` + `23ms` SW).
+  - `./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — isolated stack healthy (`{"res":"pong"}`).
+  - Cleared failed `thumbnailGeneration` job and queued `AssetGenerateThumbnailsQueueAll` (`force: false`) on isolated Redis — both previously failed MP4s generated thumbnails cleanly (`counts: { active: 0, waiting: 0, prioritized: 0, failed: 0 }`, `1,755 / 1,755` assets with thumbnails, `0` missing).
+- **Breaking Changes / Side Effects:** None. Production Immich containers and data untouched.
 
 ---

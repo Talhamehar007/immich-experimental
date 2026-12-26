@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-26T00:00:01Z",
+  "generated_at": "2026-12-26T00:07:48Z",
   "totals": {
-    "entries": 31,
-    "commits": 70
+    "entries": 32,
+    "commits": 71
   },
   "entries": [
     {
@@ -448,6 +448,19 @@
         "87b3a412f"
       ],
       "files": "11 files changed, 283 insertions(+), 18 deletions(-)"
+    },
+    {
+      "number": 32,
+      "title": "Fix Video Thumbnail Empty-Buffer Failure on Open-GOP MP4s (Lumina v0.2.4)",
+      "timestamp": "2026-12-26T00:07:48Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "4974fc09e"
+      ],
+      "files": "4 files changed, 54 insertions(+), 7 deletions(-)"
     }
   ]
 }
