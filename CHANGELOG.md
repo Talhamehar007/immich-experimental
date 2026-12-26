@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 36
-- **Total Git Commits Created Across All Entries:** 76
+- **Total Separate Work Sessions Logged:** 37
+- **Total Git Commits Created Across All Entries:** 78
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #37 | 2026-12-26T02:20:57Z | Add Dedicated Video Trickplay Queue, Admin UI Card, and Denser 0.5s-5s Sampling (Lumina v0.4.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`026af5129`) | [Jump to Entry #37](#entry-37) |
 | Entry #36 | 2026-12-26T01:30:17Z | Add Jellyfin-Style Video Trickplay Sprite Thumbnails and Hover Previews (Lumina v0.4.0) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`03f788360`) | [Jump to Entry #36](#entry-36) |
 | Entry #35 | 2026-12-26T01:10:11Z | Redesign Photo Viewer OCR Live Text Overlay and Floating Copy All Pill (Lumina v0.3.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`97ebde1e8`) | [Jump to Entry #35](#entry-35) |
 | Entry #34 | 2026-12-26T01:03:19Z | Add Native Apple Vision ANE OCR Engine and Redesigned Web OCR Selector UI (Lumina v0.3.0) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`35fa58ed7`) | [Jump to Entry #34](#entry-34) |
@@ -1996,5 +1997,67 @@ Bumped Lumina to **`v0.4.0`** across `web/src/lib/constants.ts`, `README.md`, an
   - Live Apple M4 10-video trickplay benchmark (`ensureTrickplay` on 10 real library videos, `5.5s–19.6s` portrait clips) — **10/10 succeeded**, **`173 ms/video` average** (`1.73 s` total), **`135.0 KB/video` average** across `129` frame-accurate tiles with visual inspection confirming zero black frames.
   - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`4.37s` + `11ms` SW) and restarted isolated stack (`{"res":"pong"}`).
 - **Breaking Changes / Side Effects:** None. Zero database migrations; production Immich containers untouched.
+
+---
+
+<a id="entry-37"></a>
+## [Entry #37] 2026-12-26T02:20:57Z — Add Dedicated Video Trickplay Queue, Admin UI Card, and Denser 0.5s-5s Sampling (Lumina v0.4.1)
+
+- **Date & Exact Timestamp:** `2026-12-26T02:20:57Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Added`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `2 Commits (026af5129, 92777999f)`
+  - Commit `026af5129` (`2026-12-26T02:20:57Z`): `feat(video): add dedicated VideoTrickplay job queue, admin card, and denser 0.5s-5s frame sampling (v0.4.1)`
+  - Commit `92777999f` (`2026-12-26T02:24:21Z`): `perf(video): enable macOS VideoToolbox hardware decode and smart keyframe-skip for 4K and long trickplay jobs`
+- **Files Touched Summary:** `22 files changed, 366 insertions(+), 51 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Promoted **Video Trickplay** from an inline hook inside video thumbnail generation into a **first-class, standalone BullMQ job queue** (`QueueName.VideoTrickplay`) with its own **Generate video trickplay** card in `/admin/queues` (**Missing**, **All**, **Pause**, **Resume**, **Clear**), its own concurrency setting in Admin Settings -> Job Settings (default `concurrency: 4`), and automatic queueing on every newly uploaded video via `JobService.onDone`.
+
+Simultaneously increased trickplay sampling density (`TRICKPLAY_VERSION = 2`) for tighter, smoother scrubber previews (`0.5s` / 2 fps for clips `<= 20s`, `1s` for `<= 2m`, `2s` for `<= 10m`, `4s` for `<= 30m`, and `5s` for `> 30m`, capped at `1,200` tiles) and added **macOS VideoToolbox hardware-accelerated decoding** (`-hwaccel videotoolbox` with automatic software fallback) plus smart keyframe skipping (`-skip_frame nokey` for 4K and `> 20s` videos, full frame-accurate decode for short non-4K clips, and automatic full-decode retry on empty/`< 5 KB` sheets). Benchmarked on a real 65.3s 4K 60fps 10-bit HEVC DJI clip on Apple M4: **`2.4 s`** with `vt+nokey` vs **`54.9 s`** full decode (**23× speedup**).
+
+Regenerated `open-api/immich-openapi-specs.json` and `packages/sdk/src/fetch-client.ts`, bumped Lumina to **`v0.4.1`**, and started the live **Missing** backfill across the isolated library's existing videos.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`server/src/enum.ts`** (`+3 / -0`), **`server/src/types.ts`** (`+4 / -0`), **`server/src/dtos/config.dto.ts`** (`+2 / -0`), **`server/src/dtos/queue-legacy.dto.ts`** (`+1 / -0`):
+  - **Functions / Classes / Symbols Modified:** `QueueName.VideoTrickplay`, `JobName.AssetGenerateTrickplayQueueAll`, `JobName.AssetGenerateTrickplay`, `JobItem`, `AdminConfigJobDto.videoTrickplay`, `QueuesResponseLegacyDto[QueueName.VideoTrickplay]`.
+  - **Detailed Breakdown of Changes:** Registered the 20th BullMQ queue `videoTrickplay`, its queue-all and per-asset job names, default concurrency `4`, and legacy queue status schema entry.
+  - **Reason & Technical Impact:** Exposes Video Trickplay cleanly across BullMQ workers, Admin Settings, and the OpenAPI contract without altering existing queue indices.
+- **`server/src/repositories/asset.repository.ts`** (`+9 / -0`), **`server/src/services/media.service.ts`** (`+62 / -11`), **`server/src/services/queue.service.ts`** (`+4 / -0`), **`server/src/services/job.service.ts`** (`+4 / -1`):
+  - **Functions / Classes / Symbols Modified:** `AssetRepository.streamForVideoTrickplay`, `MediaService.generateVideoThumbnails`, `MediaService.handleQueueVideoTrickplay`, `MediaService.handleGenerateTrickplay`, `QueueService.start`, `JobService.onDone`.
+  - **Detailed Breakdown of Changes:** Removed inline `ensureTrickplay` from `generateVideoThumbnails`; added `streamForVideoTrickplay` streaming `{ id, ownerId }` for non-deleted videos; added `handleQueueVideoTrickplay` (skipping assets that already have a valid `v2` `manifest.json` on disk when `force` is false) and `handleGenerateTrickplay`; wired `QueueName.VideoTrickplay` in `QueueService.start` and auto-enqueued `JobName.AssetGenerateTrickplay` for videos in `JobService.onDone`.
+  - **Reason & Technical Impact:** Keeps thumbnail generation isolated and fast while allowing independent backfill, pausing, clearing, and live queue visibility for trickplay sprites.
+- **`server/src/utils/trickplay.ts`** (`+50 / -13`) & **`server/src/utils/trickplay.spec.ts`** (`+23 / -22`):
+  - **Functions / Classes / Symbols Modified:** `TRICKPLAY_VERSION`, `MAX_TOTAL_TILES`, `chooseTrickplayPlan`, `formatFpsExpr`, `shouldSkipNonKeyframes`, `runFfmpegTrickplay`, `runFfmpegWithFallback`, `generateTrickplayInternal`.
+  - **Detailed Breakdown of Changes:** Bumped `TRICKPLAY_VERSION` to `2` and `MAX_TOTAL_TILES` to `1200`; tightened intervals to `0.5s / 1s / 2s / 4s / 5s` with fractional FPS filter formatting (`fps=2:round=down`); enabled `-hwaccel videotoolbox` on macOS with automatic software fallback; restricted full decode to short non-4K clips (`<= 20s` and `< 2160p`) while using `-skip_frame nokey` for 4K / `> 20s` videos with automatic full-decode retry when a sheet is empty or `< 5 KB`.
+  - **Reason & Technical Impact:** Delivers 2× finer scrubbing cadence on short clips and 23× faster hardware-accelerated sprite generation on 4K 60fps 10-bit HEVC footage.
+- **`open-api/immich-openapi-specs.json`** (`+142 / -0`) & **`packages/sdk/src/fetch-client.ts`** (`+38 / -0`):
+  - **Functions / Classes / Symbols Modified:** Generated OpenAPI schema and `@immich/sdk` `QueueName.VideoTrickplay` / `AdminConfigJobDto.videoTrickplay`.
+  - **Detailed Breakdown of Changes:** Regenerated via `server/dist/bin/sync-open-api.js` and `oazapfts@7.5.0`, then rebuilt `@immich/sdk`.
+  - **Reason & Technical Impact:** Keeps TypeScript SDK types strictly aligned with server queue/config DTOs.
+- **`i18n/en.json`** (`+3 / -1`), **`web/src/lib/services/queue.service.ts`** (`+6 / -0`), **`web/src/routes/admin/queues/QueuePanel.svelte`** (`+4 / -0`), **`web/src/routes/admin/system-settings/JobSettings.svelte`** (`+2 / -0`), **`web/test/common/payloads.ts`** (`+2 / -0`), **`web/src/lib/constants.ts`** (`+1 / -1`), **`README.md`** (`+4 / -4`):
+  - **Functions / Classes / Symbols Modified:** `admin.video_trickplay_job`, `admin.video_trickplay_job_description`, `asQueueItem`, `QueuePanel.queueDetails`, `JobSettings.queueNames` / `queueTitles`, `LUMINA_VERSION`.
+  - **Detailed Breakdown of Changes:** Added **Generate video trickplay** card (`mdiFilmstripBoxMultiple`, **Missing** / **All**) right below *Generate Thumbnails* in `/admin/queues`, exposed its concurrency setting in Job Settings, updated test fixtures, and bumped Lumina to `v0.4.1`.
+  - **Reason & Technical Impact:** Gives full Admin UI control and live 1-second progress visibility over trickplay generation.
+- **`server/src/services/queue.service.spec.ts`** (`+3 / -2`), **`server/src/services/system-config.service.spec.ts`** (`+1 / -0`), **`server/src/services/job.service.spec.ts`** (`+7 / -1`):
+  - **Functions / Classes / Symbols Modified:** Queue count, default config, and downstream video upload job assertions.
+  - **Detailed Breakdown of Changes:** Updated expected queue count (`19` -> `20`), added `videoTrickplay: { concurrency: 4 }`, and verified `JobName.AssetGenerateTrickplay` is queued on video uploads.
+  - **Reason & Technical Impact:** Maintains 100% green unit coverage across all queue and job orchestration services.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich exec vitest run --config test/vitest.config.mjs src/utils/trickplay.spec.ts src/services/media.service.spec.ts src/services/queue.service.spec.ts src/services/job.service.spec.ts src/services/system-config.service.spec.ts` — **344/344 passed** (`7.59s`), plus `trickplay.spec.ts` **7/7 passed** (`0.92s`) after the VideoToolbox update.
+  - `pnpm --filter immich run build && (cd server && node ./dist/bin/sync-open-api.js) && npx oazapfts@7.5.0 ... && pnpm --filter @immich/sdk build` — compiled and regenerated cleanly.
+  - `pnpm --filter immich-web run check:typescript && pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings**.
+  - `pnpm --filter immich-web exec vitest run src/routes/admin/queues/page.spec.ts src/lib/components/asset-viewer/video-player/video-player.spec.ts` — **23/23 passed** (`3.94s`).
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`12.09s` + `29ms` SW) and restarted isolated stack (`{"res":"pong"}`).
+  - Live 4K 60fps 10-bit HEVC DJI clip (`65.3s`) FFmpeg benchmark on Apple M4: `-hwaccel videotoolbox -skip_frame nokey` = **`2.4 s`** (`632.8 KB`) vs software `-skip_frame nokey` = **`6.9 s`** vs `-hwaccel videotoolbox` full decode = **`54.9 s`** (**23× faster**).
+  - Live **VideoTrickplay Missing** backfill started on isolated Redis queue (`4` active workers, `0` failed, progressing live in `/admin/queues`).
+- **Breaking Changes / Side Effects:** None. Bumping `TRICKPLAY_VERSION` from `1` to `2` transparently treats any earlier `v1` (`1s`) trickplay manifests as missing so they regenerate at the denser `v2` (`0.5s–5s`) cadence. Production Immich containers untouched.
 
 ---

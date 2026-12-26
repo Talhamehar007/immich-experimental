@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-26T01:35:58Z",
+  "generated_at": "2026-12-26T02:24:21Z",
   "totals": {
-    "entries": 36,
-    "commits": 76
+    "entries": 37,
+    "commits": 78
   },
   "entries": [
     {
@@ -514,6 +514,20 @@
         "6180502df"
       ],
       "files": "15 files changed, 663 insertions(+), 18 deletions(-)"
+    },
+    {
+      "number": 37,
+      "title": "Add Dedicated Video Trickplay Queue, Admin UI Card, and Denser 0.5s-5s Sampling (Lumina v0.4.1)",
+      "timestamp": "2026-12-26T02:20:57Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "026af5129",
+        "92777999f"
+      ],
+      "files": "22 files changed, 324 insertions(+), 42 deletions(-)"
     }
   ]
 }
