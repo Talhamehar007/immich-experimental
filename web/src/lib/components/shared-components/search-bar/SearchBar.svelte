@@ -8,7 +8,7 @@
   import { searchStore } from '#lib/stores/search.svelte.ts';
   import { handlePromiseError } from '#lib/utils.ts';
   import { IconButton, shortcuts } from '@immich/ui';
-  import { mdiClose, mdiMagnify } from '@mdi/js';
+  import { mdiArrowLeft, mdiClose, mdiMagnify } from '@mdi/js';
   import { onDestroy, onMount, tick } from 'svelte';
   import { t } from 'svelte-i18n';
   import { afterNavigate } from '$app/navigation';
@@ -18,9 +18,10 @@
 
   type Props = {
     grayTheme: boolean;
+    onBack?: () => void;
   };
 
-  let { grayTheme }: Props = $props();
+  let { grayTheme, onBack }: Props = $props();
 
   const userConfigQuery = createQuery(() => ({ ...getUserConfigQuery(), enabled: authManager.authenticated }));
   let historyEnabled = $derived(userConfigQuery.data?.machineLearning.searchCache.historyEnabled ?? true);
@@ -192,7 +193,8 @@
         type="text"
         name="q"
         id="main-search-bar"
-        class="w-full border-b py-4 ps-14 text-immich-fg/75 transition-all max-md:py-2 dark:text-immich-dark-fg
+        class="w-full border-b py-4 text-ellipsis text-immich-fg/75 transition-all max-md:py-2 dark:text-immich-dark-fg
+        {onBack ? 'h-12 ps-24 text-base' : 'ps-14'}
         {showClearIcon ? 'pe-22.5' : 'pe-14'}
         {grayTheme || showSuggestions ? 'dark:bg-immich-dark-gray' : 'dark:bg-immich-dark-bg'}
         {showSuggestions ? 'rounded-t-3xl shadow-[0_8px_20px_rgba(0,0,0,0.12)]' : 'rounded-3xl bg-gray-200'}
@@ -244,6 +246,17 @@
       </div>
     {/if}
     <div class="absolute inset-y-0 inset-s-0 flex items-center ps-2">
+      {#if onBack}
+        <IconButton
+          onclick={onBack}
+          icon={mdiArrowLeft}
+          directional
+          aria-label={$t('back')}
+          color="secondary"
+          variant="ghost"
+          shape="round"
+        />
+      {/if}
       <IconButton
         type="submit"
         aria-label={$t('search')}
