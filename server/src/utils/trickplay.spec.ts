@@ -2,10 +2,19 @@ import {
   chooseTrickplayPlan,
   parseDurationMs,
   parseDurationString,
+  qualityToFfmpegQ,
   shouldSkipNonKeyframes,
 } from 'src/utils/trickplay.js';
 
 describe('trickplay utilities', () => {
+  describe('qualityToFfmpegQ', () => {
+    it('maps 1-100 JPEG quality scale to FFmpeg qscale 2-31', () => {
+      expect(qualityToFfmpegQ(85)).toBe(5);
+      expect(qualityToFfmpegQ(100)).toBe(2);
+      expect(qualityToFfmpegQ(50)).toBe(12);
+    });
+  });
+
   describe('parseDurationMs', () => {
     it('converts database millisecond durations to seconds', () => {
       expect(parseDurationMs(16_530)).toBeCloseTo(16.53);
@@ -66,6 +75,18 @@ describe('trickplay utilities', () => {
       expect(plan?.expectedCount).toBeLessThanOrEqual(1200);
       expect(plan?.cols).toBe(10);
       expect(plan?.rows).toBe(10);
+    });
+
+    it('respects custom tileSize, intervalScale, and maxTiles settings', () => {
+      const plan = chooseTrickplayPlan(15, 1920, 1080, { tileSize: 480, intervalScale: 2, maxTiles: 500 });
+      expect(plan).toEqual({
+        interval: 1,
+        width: 480,
+        height: 270,
+        cols: 10,
+        rows: 2,
+        expectedCount: 15,
+      });
     });
 
     it('returns null for zero or invalid durations', () => {

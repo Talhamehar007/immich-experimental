@@ -26,6 +26,14 @@ export interface TrickplayPlan {
   expectedCount: number;
 }
 
+export interface TrickplaySettings {
+  tileSize?: number;
+  quality?: number;
+  intervalScale?: number;
+  maxTiles?: number;
+  hardwareAcceleration?: boolean;
+}
+
 export interface EnsureTrickplayOptions {
   assetId: string;
   ownerId: string;
@@ -34,12 +42,14 @@ export interface EnsureTrickplayOptions {
   width?: number;
   height?: number;
   force?: boolean;
+  settings?: TrickplaySettings;
 }
 
 const TRICKPLAY_VERSION = 2;
 const MAX_TILE_DIMENSION = 320;
 const MAX_GRID_SIDE = 10;
 const MAX_TOTAL_TILES = 1200;
+const DEFAULT_QUALITY = 85;
 const MANIFEST_FILENAME = 'manifest.json';
 
 const inFlight = new Map<string, Promise<TrickplayManifest | null>>();
@@ -74,46 +84,68 @@ export const shouldSkipNonKeyframes = (
   height = 0,
 ): boolean => interval >= 2 || durationSeconds > 20 || Math.max(width, height) >= 2160;
 
+export const qualityToFfmpegQ = (quality = DEFAULT_QUALITY): number => {
+  const clamped = Math.max(1, Math.min(100, quality));
+  return Math.max(2, Math.min(31, Math.round(22 - (clamped / 100) * 20)));
+};
+
 export const chooseTrickplayPlan = (
   durationSeconds: number,
   videoWidth?: number | null,
   videoHeight?: number | null,
+  settings?: TrickplaySettings,
 ): TrickplayPlan | null => {
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
     return null;
   }
 
-  let interval: number;
+  let baseInterval: number;
   if (durationSeconds <= 20) {
-    interval = 0.5;
+    baseInterval = 0.5;
   } else if (durationSeconds <= 120) {
-    interval = 1;
+    baseInterval = 1;
   } else if (durationSeconds <= 600) {
-    interval = 2;
+    baseInterval = 2;
   } else if (durationSeconds <= 1800) {
-    interval = 4;
+    baseInterval = 4;
   } else {
-    interval = 5;
+    baseInterval = 5;
   }
 
-  if (Math.ceil(durationSeconds / interval) > MAX_TOTAL_TILES) {
-    interval = Math.ceil(durationSeconds / MAX_TOTAL_TILES);
+  const intervalScale =
+    settings?.intervalScale && Number.isFinite(settings.intervalScale) && settings.intervalScale > 0
+      ? settings.intervalScale
+      : 1;
+  let interval = Math.max(0.25, Number((baseInterval * intervalScale).toFixed(4)));
+
+  const maxTiles =
+    settings?.maxTiles && Number.isFinite(settings.maxTiles) && settings.maxTiles >= 50
+      ? Math.round(settings.maxTiles)
+      : MAX_TOTAL_TILES;
+
+  if (Math.ceil(durationSeconds / interval) > maxTiles) {
+    interval = Math.ceil(durationSeconds / maxTiles);
   }
 
-  const expectedCount = Math.max(1, Math.min(MAX_TOTAL_TILES, Math.floor(durationSeconds / interval)));
+  const expectedCount = Math.max(1, Math.min(maxTiles, Math.floor(durationSeconds / interval)));
   const cols = Math.min(MAX_GRID_SIDE, expectedCount);
   const rows = Math.min(MAX_GRID_SIDE, Math.max(1, Math.ceil(expectedCount / cols)));
 
-  let width = MAX_TILE_DIMENSION;
-  let height = 180;
+  const maxTileDimension =
+    settings?.tileSize && Number.isFinite(settings.tileSize) && settings.tileSize >= 160
+      ? toEven(settings.tileSize, 160)
+      : MAX_TILE_DIMENSION;
+
+  let width = maxTileDimension;
+  let height = toEven((maxTileDimension * 9) / 16, 64);
   if (videoWidth && videoHeight && videoWidth > 0 && videoHeight > 0) {
     const ratio = videoWidth / videoHeight;
     if (ratio >= 1) {
-      width = MAX_TILE_DIMENSION;
-      height = toEven(MAX_TILE_DIMENSION / ratio, 64);
+      width = maxTileDimension;
+      height = toEven(maxTileDimension / ratio, 64);
     } else {
-      height = MAX_TILE_DIMENSION;
-      width = toEven(MAX_TILE_DIMENSION * ratio, 64);
+      height = maxTileDimension;
+      width = toEven(maxTileDimension * ratio, 64);
     }
   }
 
@@ -214,6 +246,7 @@ const runFfmpegTrickplay = async (
   plan: TrickplayPlan,
   skipNonKey: boolean,
   useVideoToolbox: boolean,
+  ffmpegQ: number,
 ): Promise<string[]> => {
   const vf = buildVideoFilter(plan);
   const args = ['-hide_banner', '-loglevel', 'error'];
@@ -232,7 +265,7 @@ const runFfmpegTrickplay = async (
     '-vf',
     vf,
     '-q:v',
-    '5',
+    String(ffmpegQ),
     '-start_number',
     '0',
     '-y',
@@ -248,6 +281,7 @@ const runFfmpegKeyframeDropPipeline = async (
   dir: string,
   plan: TrickplayPlan,
   useVideoToolbox: boolean,
+  ffmpegQ: number,
 ): Promise<string[]> => {
   const ffmpegBin = resolveFfmpegBinary();
   const vf = buildVideoFilter(plan);
@@ -282,7 +316,7 @@ const runFfmpegKeyframeDropPipeline = async (
     '-vf',
     vf,
     '-q:v',
-    '5',
+    String(ffmpegQ),
     '-start_number',
     '0',
     '-y',
@@ -354,27 +388,29 @@ const runFfmpegWithFallback = async (
   dir: string,
   plan: TrickplayPlan,
   skipNonKey: boolean,
+  settings?: TrickplaySettings,
 ): Promise<string[]> => {
-  const isDarwin = process.platform === 'darwin';
+  const useHw = process.platform === 'darwin' && settings?.hardwareAcceleration !== false;
+  const ffmpegQ = qualityToFfmpegQ(settings?.quality);
   if (skipNonKey) {
-    if (isDarwin) {
-      const bsfHw = await runFfmpegKeyframeDropPipeline(originalPath, dir, plan, true).catch(() => []);
+    if (useHw) {
+      const bsfHw = await runFfmpegKeyframeDropPipeline(originalPath, dir, plan, true, ffmpegQ).catch(() => []);
       if (bsfHw.length > 0) {
         return bsfHw;
       }
     }
-    const bsfSw = await runFfmpegKeyframeDropPipeline(originalPath, dir, plan, false).catch(() => []);
+    const bsfSw = await runFfmpegKeyframeDropPipeline(originalPath, dir, plan, false, ffmpegQ).catch(() => []);
     if (bsfSw.length > 0) {
       return bsfSw;
     }
   }
-  if (isDarwin) {
-    const hwSheets = await runFfmpegTrickplay(originalPath, dir, plan, skipNonKey, true).catch(() => []);
+  if (useHw) {
+    const hwSheets = await runFfmpegTrickplay(originalPath, dir, plan, skipNonKey, true, ffmpegQ).catch(() => []);
     if (hwSheets.length > 0) {
       return hwSheets;
     }
   }
-  return runFfmpegTrickplay(originalPath, dir, plan, skipNonKey, false);
+  return runFfmpegTrickplay(originalPath, dir, plan, skipNonKey, false, ffmpegQ);
 };
 
 const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promise<TrickplayManifest | null> => {
@@ -404,7 +440,7 @@ const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promi
     }
   }
 
-  const plan = chooseTrickplayPlan(duration, width, height);
+  const plan = chooseTrickplayPlan(duration, width, height, options.settings);
   if (!plan) {
     return null;
   }
@@ -415,7 +451,7 @@ const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promi
 
   const tryKeyframeOnly = shouldSkipNonKeyframes(plan.interval, duration, width, height);
   let sheets = tryKeyframeOnly
-    ? await runFfmpegWithFallback(options.originalPath, dir, plan, true).catch(() => [])
+    ? await runFfmpegWithFallback(options.originalPath, dir, plan, true, options.settings).catch(() => [])
     : [];
   if (sheets.length > 0 && tryKeyframeOnly && plan.expectedCount >= 3) {
     const sampleStat = await stat(join(dir, sheets[0])).catch(() => null);
@@ -424,7 +460,7 @@ const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promi
     }
   }
   if (sheets.length === 0) {
-    sheets = await runFfmpegWithFallback(options.originalPath, dir, plan, false);
+    sheets = await runFfmpegWithFallback(options.originalPath, dir, plan, false, options.settings);
   }
   if (sheets.length === 0) {
     return null;

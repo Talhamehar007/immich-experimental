@@ -316,6 +316,11 @@ export class AssetMediaService extends BaseService {
   async getTrickplayManifest(auth: AuthDto, id: string): Promise<TrickplayManifest> {
     await this.requireAccess({ auth, permission: Permission.AssetView, ids: [id] });
 
+    const { trickplay } = await this.getConfig({ withCache: true });
+    if (!trickplay.enabled) {
+      throw new NotFoundException('Video trickplay is disabled');
+    }
+
     const asset = await this.assetRepository.getForTrickplay(id);
     if (!asset) {
       throw new NotFoundException('Asset not found or asset is not a video');
@@ -325,6 +330,10 @@ export class AssetMediaService extends BaseService {
     const cached = await readTrickplayManifest(dir);
     if (cached) {
       return cached;
+    }
+
+    if (!trickplay.generateOnDemand) {
+      throw new NotFoundException('Trickplay thumbnails have not been generated yet');
     }
 
     const orientation = Number(asset.orientation ?? 0);
@@ -341,6 +350,7 @@ export class AssetMediaService extends BaseService {
       durationSeconds: parseDurationMs(asset.duration),
       width,
       height,
+      settings: trickplay,
     });
     if (!generated) {
       throw new NotFoundException('Trickplay thumbnails unavailable for this video');
@@ -350,6 +360,11 @@ export class AssetMediaService extends BaseService {
 
   async getTrickplaySheet(auth: AuthDto, id: string, index: number): Promise<ImmichFileResponse> {
     await this.requireAccess({ auth, permission: Permission.AssetView, ids: [id] });
+
+    const { trickplay } = await this.getConfig({ withCache: true });
+    if (!trickplay.enabled) {
+      throw new NotFoundException('Video trickplay is disabled');
+    }
 
     if (!Number.isInteger(index) || index < 0) {
       throw new NotFoundException('Invalid trickplay sheet index');

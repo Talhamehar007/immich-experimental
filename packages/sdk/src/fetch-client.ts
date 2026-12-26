@@ -430,6 +430,22 @@ export type AdminConfigTrashDto = {
     /** Enabled */
     enabled: boolean;
 };
+export type AdminConfigTrickplayDto = {
+    /** Whether video trickplay generation and hover previews are enabled */
+    enabled: boolean;
+    /** Generate and cache trickplay on first playback if missing */
+    generateOnDemand: boolean;
+    /** Use hardware acceleration when decoding videos for trickplay */
+    hardwareAcceleration: boolean;
+    /** Frame interval multiplier */
+    intervalScale: number;
+    /** Maximum trickplay tiles per video */
+    maxTiles: number;
+    /** JPEG quality (1-100) */
+    quality: number;
+    /** Maximum tile dimension in pixels */
+    tileSize: number;
+};
 export type AdminConfigUploadDto = {
     /** Lifetime of an incomplete upload in seconds */
     maxAge: number;
@@ -469,6 +485,7 @@ export type AdminConfigDto = {
     templates: AdminConfigTemplatesDto;
     theme: AdminConfigThemeDto;
     trash: AdminConfigTrashDto;
+    trickplay: AdminConfigTrickplayDto;
     upload: AdminConfigUploadDto;
     user: AdminConfigUserDto;
 };
@@ -1797,6 +1814,10 @@ export type UserConfigTrashDto = {
     /** Enabled */
     enabled: boolean;
 };
+export type UserConfigTrickplayDto = {
+    /** Whether video trickplay generation and hover previews are enabled */
+    enabled: boolean;
+};
 export type UserConfigUserDto = {
     /** Delete delay */
     deleteDelay: number;
@@ -1813,6 +1834,7 @@ export type UserConfigDto = {
     reverseGeocoding: UserConfigReverseGeocodingDto;
     server: UserConfigServerDto;
     trash: UserConfigTrashDto;
+    trickplay: UserConfigTrickplayDto;
     user: UserConfigUserDto;
 };
 export type DownloadArchiveDto = {

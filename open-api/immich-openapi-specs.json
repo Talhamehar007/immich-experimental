@@ -20498,6 +20498,9 @@
           "trash": {
             "$ref": "#/components/schemas/AdminConfigTrashDto"
           },
+          "trickplay": {
+            "$ref": "#/components/schemas/AdminConfigTrickplayDto"
+          },
           "upload": {
             "$ref": "#/components/schemas/AdminConfigUploadDto"
           },
@@ -20528,6 +20531,7 @@
           "templates",
           "theme",
           "trash",
+          "trickplay",
           "upload",
           "user"
         ],
@@ -21682,6 +21686,57 @@
         "required": [
           "days",
           "enabled"
+        ],
+        "type": "object"
+      },
+      "AdminConfigTrickplayDto": {
+        "properties": {
+          "enabled": {
+            "description": "Whether video trickplay generation and hover previews are enabled",
+            "type": "boolean"
+          },
+          "generateOnDemand": {
+            "description": "Generate and cache trickplay on first playback if missing",
+            "type": "boolean"
+          },
+          "hardwareAcceleration": {
+            "description": "Use hardware acceleration when decoding videos for trickplay",
+            "type": "boolean"
+          },
+          "intervalScale": {
+            "description": "Frame interval multiplier",
+            "format": "double",
+            "maximum": 4,
+            "minimum": 0.25,
+            "type": "number"
+          },
+          "maxTiles": {
+            "description": "Maximum trickplay tiles per video",
+            "maximum": 2000,
+            "minimum": 50,
+            "type": "integer"
+          },
+          "quality": {
+            "description": "JPEG quality (1-100)",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tileSize": {
+            "description": "Maximum tile dimension in pixels",
+            "maximum": 640,
+            "minimum": 160,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "generateOnDemand",
+          "hardwareAcceleration",
+          "intervalScale",
+          "maxTiles",
+          "quality",
+          "tileSize"
         ],
         "type": "object"
       },
@@ -36577,6 +36632,9 @@
           "trash": {
             "$ref": "#/components/schemas/UserConfigTrashDto"
           },
+          "trickplay": {
+            "$ref": "#/components/schemas/UserConfigTrickplayDto"
+          },
           "user": {
             "$ref": "#/components/schemas/UserConfigUserDto"
           }
@@ -36593,6 +36651,7 @@
           "reverseGeocoding",
           "server",
           "trash",
+          "trickplay",
           "user"
         ],
         "type": "object"
@@ -36903,6 +36962,18 @@
         },
         "required": [
           "days",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "UserConfigTrickplayDto": {
+        "properties": {
+          "enabled": {
+            "description": "Whether video trickplay generation and hover previews are enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
           "enabled"
         ],
         "type": "object"

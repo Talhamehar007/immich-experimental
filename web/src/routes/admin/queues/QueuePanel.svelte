@@ -19,7 +19,7 @@
 
   let { queues }: Props = $props();
   const query = createPreloadedQuery(getUserConfigQuery);
-  const { machineLearning } = $derived(query.data);
+  const { machineLearning, trickplay } = $derived(query.data);
   let { stats, remainingUploads } = uploadAssetsStore;
   let uploadedCount = $derived(Math.max(0, $stats.total - $remainingUploads));
 
@@ -40,6 +40,7 @@
     [QueueName.VideoTrickplay]: {
       allText: $t('all'),
       missingText: $t('missing'),
+      disabled: !trickplay.enabled,
     },
     [QueueName.MetadataExtraction]: {
       allText: $t('all'),
