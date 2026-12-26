@@ -32,6 +32,7 @@ fi
 
 # Fallback isolated defaults (strictly segregated from production 2283 / 3003 / 5432 / 6379 / 8901)
 export IMMICH_HOST="${IMMICH_HOST:-127.0.0.1}"
+export IMMICH_ML_HOST="${IMMICH_ML_HOST:-${IMMICH_HOST}}"
 export IMMICH_SERVER_PORT="${IMMICH_PORT:-3283}"
 export IMMICH_PORT="${IMMICH_SERVER_PORT}"
 export IMMICH_ML_PORT="${IMMICH_ML_PORT:-3004}"
@@ -222,7 +223,7 @@ cmd_status() {
 
   echo -e "\n${BOLD}3. Native Outside-Docker Processes:${NC}"
   if [ -f "${PID_DIR}/ml.pid" ] && kill -0 "$(cat "${PID_DIR}/ml.pid")" 2>/dev/null; then
-    echo -e "  - Native ML:     ${GREEN}RUNNING${NC} (PID: $(cat "${PID_DIR}/ml.pid"), Port: ${IMMICH_ML_PORT})"
+    echo -e "  - Native ML:     ${GREEN}RUNNING${NC} (PID: $(cat "${PID_DIR}/ml.pid"), Bind: ${IMMICH_ML_HOST}:${IMMICH_ML_PORT})"
   else
     echo -e "  - Native ML:     ${YELLOW}STOPPED${NC}"
   fi
@@ -237,10 +238,10 @@ cmd_status() {
 
 cmd_start_ml() {
   assert_no_prod_port_collision
-  log_info "Starting Machine Learning service natively outside Docker on ${IMMICH_HOST}:${IMMICH_ML_PORT}..."
+  log_info "Starting Machine Learning service natively outside Docker on ${IMMICH_ML_HOST}:${IMMICH_ML_PORT}..."
   mkdir -p "${IMMICH_MEDIA_LOCATION}" "${MACHINE_LEARNING_CACHE_FOLDER}" "${IMMICH_TMP_DIR}"
 
-  export IMMICH_HOST="${IMMICH_HOST}"
+  export IMMICH_HOST="${IMMICH_ML_HOST}"
   export IMMICH_PORT="${IMMICH_ML_PORT}"
   export MACHINE_LEARNING_CACHE_FOLDER="${MACHINE_LEARNING_CACHE_FOLDER}"
   export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
@@ -321,10 +322,8 @@ cmd_start() {
   if [ -f "${PID_DIR}/ml.pid" ] && kill -0 "$(cat "${PID_DIR}/ml.pid")" 2>/dev/null; then
     log_info "Native ML is already running (PID: $(cat "${PID_DIR}/ml.pid"))."
   else
-    log_info "Starting Machine Learning service natively outside Docker on ${IMMICH_HOST}:${IMMICH_ML_PORT}..."
+    log_info "Starting Machine Learning service natively outside Docker on ${IMMICH_ML_HOST}:${IMMICH_ML_PORT}..."
     mkdir -p "${IMMICH_MEDIA_LOCATION}" "${MACHINE_LEARNING_CACHE_FOLDER}" "${IMMICH_TMP_DIR}"
-    export IMMICH_HOST="${IMMICH_HOST}"
-    export IMMICH_PORT="${IMMICH_ML_PORT}"
     export MACHINE_LEARNING_CACHE_FOLDER="${MACHINE_LEARNING_CACHE_FOLDER}"
     export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
     export MACHINE_LEARNING_MODEL_TTL="${MACHINE_LEARNING_MODEL_TTL}"
@@ -336,7 +335,7 @@ cmd_start() {
     export MTL_SHADER_CACHE_DIR="${MACHINE_LEARNING_CACHE_FOLDER}/mtl"
     mkdir -p "${XDG_CACHE_HOME}" "${MTL_SHADER_CACHE_DIR}"
     local ml_pid
-    ml_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/ml.log" "${REPO_ROOT}/machine-learning" uv run --project "${REPO_ROOT}/machine-learning" python -m immich_ml)"
+    ml_pid="$(IMMICH_HOST="${IMMICH_ML_HOST}" IMMICH_PORT="${IMMICH_ML_PORT}" python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/ml.log" "${REPO_ROOT}/machine-learning" uv run --project "${REPO_ROOT}/machine-learning" python -m immich_ml)"
     echo "$ml_pid" > "${PID_DIR}/ml.pid"
     log_info "Spawned ML service (PID: $ml_pid). Waiting for readiness..."
     local attempts=0
