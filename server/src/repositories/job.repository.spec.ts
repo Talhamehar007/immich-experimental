@@ -41,7 +41,7 @@ describe(JobRepository.name, () => {
   });
 
   describe('getJobCounts', () => {
-    it('should include prioritized jobs in waiting count', async () => {
+    it('should include prioritized jobs in waiting count and report paused jobs', async () => {
       const getJobCounts = vitest.fn().mockResolvedValue({
         active: 3,
         completed: 10,
@@ -49,6 +49,7 @@ describe(JobRepository.name, () => {
         delayed: 2,
         waiting: 4,
         prioritized: 120,
+        paused: 35,
       });
       const sut = newJobRepository({ getJobCounts });
 
@@ -58,8 +59,17 @@ describe(JobRepository.name, () => {
         failed: 0,
         delayed: 2,
         waiting: 124,
+        paused: 35,
       });
-      expect(getJobCounts).toHaveBeenCalledWith('active', 'completed', 'failed', 'delayed', 'waiting', 'prioritized');
+      expect(getJobCounts).toHaveBeenCalledWith(
+        'active',
+        'completed',
+        'failed',
+        'delayed',
+        'waiting',
+        'prioritized',
+        'paused',
+      );
     });
   });
 });

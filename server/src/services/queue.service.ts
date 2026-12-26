@@ -199,7 +199,7 @@ export class QueueService extends BaseService {
       this.jobRepository.getJobCounts(name),
       this.jobRepository.isPaused(name),
     ]);
-    return { name, isPaused, statistics: { ...statistics, paused: 0 } };
+    return { name, isPaused, statistics: { paused: 0, ...statistics } };
   }
 
   private async start(name: QueueName, { force }: QueueCommandDto): Promise<void> {

@@ -1,7 +1,7 @@
 import { getQueueToken } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
 import { ModuleRef, Reflector } from '@nestjs/core';
-import { JobsOptions, Queue, Worker } from 'bullmq';
+import { JobsOptions, Queue, Worker, type JobType } from 'bullmq';
 import { setTimeout } from 'node:timers/promises';
 import { JOBS_CLEAN_BATCH_SIZE } from 'src/constants.js';
 import { JobConfig } from 'src/decorators.js';
@@ -202,6 +202,7 @@ export class JobRepository {
       'delayed',
       'waiting',
       'prioritized',
+      'paused' as JobType,
     );
     return {
       active: counts.active ?? 0,
@@ -209,6 +210,7 @@ export class JobRepository {
       failed: counts.failed ?? 0,
       delayed: counts.delayed ?? 0,
       waiting: (counts.waiting ?? 0) + (counts.prioritized ?? 0),
+      paused: counts.paused ?? 0,
     };
   }
 

@@ -89,14 +89,14 @@ test('remove failed jobs clears the failed count', async ({ data, render, settle
   await expect.element(app.admin.queue.failedCount, beforeNextRefresh).not.toBeInTheDocument();
 });
 
-test('refreshes the queue every three seconds', async ({ data, render, settle, app }) => {
+test('refreshes the queue every second', async ({ data, render, settle, app }) => {
   data.addQueues(factory.queue({ name: QueueName.FaceDetection }));
   await render(Page, load);
   await settle();
   await expect.element(app.admin.queue.pausedBadge, beforeNextRefresh).not.toBeInTheDocument();
 
   data.addQueues(factory.queue({ name: QueueName.FaceDetection, isPaused: true }));
-  vi.advanceTimersByTime(2999);
+  vi.advanceTimersByTime(999);
   await settle();
   await expect.element(app.admin.queue.pausedBadge, beforeNextRefresh).not.toBeInTheDocument();
 
