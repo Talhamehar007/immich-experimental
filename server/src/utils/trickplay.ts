@@ -49,6 +49,9 @@ const toEven = (value: number, min = 32): number => {
   return rounded % 2 === 0 ? rounded : rounded + 1;
 };
 
+export const parseDurationMs = (durationMs?: number | null): number =>
+  typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs > 0 ? durationMs / 1000 : 0;
+
 export const parseDurationString = (duration?: string | number | null): number => {
   if (typeof duration === 'number') {
     return Number.isFinite(duration) && duration > 0 ? duration : 0;
@@ -63,6 +66,8 @@ export const parseDurationString = (duration?: string | number | null): number =
   const asNum = Number(duration);
   return Number.isFinite(asNum) && asNum > 0 ? asNum : 0;
 };
+
+export const shouldSkipNonKeyframes = (interval: number): boolean => interval >= 5;
 
 export const chooseTrickplayPlan = (
   durationSeconds: number,
@@ -88,7 +93,7 @@ export const chooseTrickplayPlan = (
     interval = Math.ceil(durationSeconds / MAX_TOTAL_TILES);
   }
 
-  const expectedCount = Math.max(1, Math.min(MAX_TOTAL_TILES, Math.ceil(durationSeconds / interval)));
+  const expectedCount = Math.max(1, Math.min(MAX_TOTAL_TILES, Math.floor(durationSeconds / interval)));
   const cols = Math.min(MAX_GRID_SIDE, expectedCount);
   const rows = Math.min(MAX_GRID_SIDE, Math.max(1, Math.ceil(expectedCount / cols)));
 
@@ -192,7 +197,7 @@ const runFfmpegTrickplay = async (
   skipNonKey: boolean,
 ): Promise<string[]> => {
   const vf = [
-    `fps=1/${plan.interval}`,
+    `fps=1/${plan.interval}:round=down`,
     `scale=${plan.width}:${plan.height}:force_original_aspect_ratio=decrease:flags=fast_bilinear`,
     `pad=${plan.width}:${plan.height}:(ow-iw)/2:(oh-ih)/2:black`,
     `tile=${plan.cols}x${plan.rows}`,
@@ -258,7 +263,8 @@ const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promi
   const existingSheets = await listSheets(dir).catch(() => []);
   await Promise.all(existingSheets.map((file) => rm(join(dir, file), { force: true })));
 
-  let sheets = await runFfmpegTrickplay(options.originalPath, dir, plan, true).catch(() => []);
+  const tryKeyframeOnly = shouldSkipNonKeyframes(plan.interval);
+  let sheets = tryKeyframeOnly ? await runFfmpegTrickplay(options.originalPath, dir, plan, true).catch(() => []) : [];
   if (sheets.length === 0) {
     sheets = await runFfmpegTrickplay(options.originalPath, dir, plan, false);
   }

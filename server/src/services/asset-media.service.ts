@@ -45,7 +45,7 @@ import {
   ensureTrickplay,
   getTrickplayDirectory,
   getTrickplaySheetPath,
-  parseDurationString,
+  parseDurationMs,
   readTrickplayManifest,
   type TrickplayManifest,
 } from 'src/utils/trickplay.js';
@@ -338,7 +338,7 @@ export class AssetMediaService extends BaseService {
       assetId: asset.id,
       ownerId: asset.ownerId,
       originalPath: asset.originalPath,
-      durationSeconds: parseDurationString(asset.duration),
+      durationSeconds: parseDurationMs(asset.duration),
       width,
       height,
     });
