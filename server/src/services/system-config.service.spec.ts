@@ -142,6 +142,9 @@ const updatedConfig = Object.freeze<SystemConfig>({
       minScore: 0.7,
       maxDistance: 0.5,
       minFaces: 3,
+      preferUprightFaces: true,
+      autoStraightenThumbnails: true,
+      straightenMinAngle: 10,
     },
     ocr: {
       enabled: true,

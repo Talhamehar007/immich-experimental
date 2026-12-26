@@ -21012,6 +21012,10 @@
       },
       "AdminConfigFacialRecognitionDto": {
         "properties": {
+          "autoStraightenThumbnails": {
+            "description": "Automatically straighten tilted faces when generating face thumbnails",
+            "type": "boolean"
+          },
           "enabled": {
             "description": "Whether the task is enabled",
             "type": "boolean"
@@ -21039,14 +21043,27 @@
           "modelName": {
             "description": "Name of the model to use",
             "type": "string"
+          },
+          "preferUprightFaces": {
+            "description": "Prefer upright, closer faces when selecting representative frames in videos",
+            "type": "boolean"
+          },
+          "straightenMinAngle": {
+            "description": "Minimum head roll angle in degrees before auto-straightening a face thumbnail",
+            "maximum": 45,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
+          "autoStraightenThumbnails",
           "enabled",
           "maxDistance",
           "minFaces",
           "minScore",
-          "modelName"
+          "modelName",
+          "preferUprightFaces",
+          "straightenMinAngle"
         ],
         "type": "object"
       },
@@ -37106,6 +37123,10 @@
       },
       "UserConfigFacialRecognitionDto": {
         "properties": {
+          "autoStraightenThumbnails": {
+            "description": "Automatically straighten tilted faces when generating face thumbnails",
+            "type": "boolean"
+          },
           "enabled": {
             "description": "Whether the task is enabled",
             "type": "boolean"
@@ -37115,11 +37136,24 @@
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
+          },
+          "preferUprightFaces": {
+            "description": "Prefer upright, closer faces when selecting representative frames in videos",
+            "type": "boolean"
+          },
+          "straightenMinAngle": {
+            "description": "Minimum head roll angle in degrees before auto-straightening a face thumbnail",
+            "maximum": 45,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
+          "autoStraightenThumbnails",
           "enabled",
-          "minFaces"
+          "minFaces",
+          "preferUprightFaces",
+          "straightenMinAngle"
         ],
         "type": "object"
       },

@@ -6,7 +6,7 @@ from typing import Annotated, Any, Protocol, TypeAlias
 import numpy as np
 import numpy.typing as npt
 from pydantic import ConfigDict, Field
-from typing_extensions import TypedDict
+from typing_extensions import NotRequired, TypedDict
 
 
 class StrEnum(str, Enum):
@@ -118,6 +118,7 @@ class DetectedFace(TypedDict):
     boundingBox: BoundingBox
     embedding: str
     score: float
+    rollAngle: NotRequired[float]
 
 
 FacialRecognitionOutput = list[DetectedFace]

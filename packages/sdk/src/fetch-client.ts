@@ -221,6 +221,8 @@ export type AdminConfigDuplicateDetectionDto = {
     maxDistance: number;
 };
 export type AdminConfigFacialRecognitionDto = {
+    /** Automatically straighten tilted faces when generating face thumbnails */
+    autoStraightenThumbnails: boolean;
     /** Whether the task is enabled */
     enabled: boolean;
     /** Maximum distance threshold for face recognition */
@@ -231,6 +233,10 @@ export type AdminConfigFacialRecognitionDto = {
     minScore: number;
     /** Name of the model to use */
     modelName: string;
+    /** Prefer upright, closer faces when selecting representative frames in videos */
+    preferUprightFaces: boolean;
+    /** Minimum head roll angle in degrees before auto-straightening a face thumbnail */
+    straightenMinAngle: number;
 };
 export type AdminConfigOcrDto = {
     /** Whether the task is enabled */
@@ -1754,10 +1760,16 @@ export type UserConfigDuplicateDetectionDto = {
     enabled: boolean;
 };
 export type UserConfigFacialRecognitionDto = {
+    /** Automatically straighten tilted faces when generating face thumbnails */
+    autoStraightenThumbnails: boolean;
     /** Whether the task is enabled */
     enabled: boolean;
     /** Minimum number of faces required for recognition */
     minFaces: number;
+    /** Prefer upright, closer faces when selecting representative frames in videos */
+    preferUprightFaces: boolean;
+    /** Minimum head roll angle in degrees before auto-straightening a face thumbnail */
+    straightenMinAngle: number;
 };
 export type UserConfigOcrDto = {
     /** Whether the task is enabled */

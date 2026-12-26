@@ -196,7 +196,7 @@ export class PersonService extends BaseService {
     return faces.map((face) => mapFaces(face, asset.edits, assetDimensions));
   }
 
-  async getFaceFrame(auth: AuthDto, id: string): Promise<ImmichFileResponse> {
+  async getFaceFrame(auth: AuthDto, id: string): Promise<{ file: ImmichFileResponse; rollAngle: number | null }> {
     const face = await this.personRepository.getFaceById(id, { viewingUserId: auth.user.id }).catch(() => null);
     if (!face) {
       throw new NotFoundException('Face not found');
@@ -219,11 +219,27 @@ export class PersonService extends BaseService {
     const hasFaceFrame = await this.storageRepository.checkFileExists(faceFramePath);
     const targetPath = hasFaceFrame ? faceFramePath : previewFile.path;
 
-    return new ImmichFileResponse({
-      path: targetPath,
-      contentType: mimeTypes.lookup(targetPath),
-      cacheControl: CacheControl.PrivateWithCache,
-    });
+    let rollAngle: number | null = null;
+    const { machineLearning } = await this.getConfig({ withCache: true });
+    if (machineLearning.facialRecognition.autoStraightenThumbnails) {
+      try {
+        const storedRoll = (await this.personRepository.getFaceRollAngle(face.id)) ?? null;
+        if (storedRoll !== null && Math.abs(storedRoll) >= machineLearning.facialRecognition.straightenMinAngle) {
+          rollAngle = storedRoll;
+        }
+      } catch {
+        rollAngle = null;
+      }
+    }
+
+    return {
+      file: new ImmichFileResponse({
+        path: targetPath,
+        contentType: mimeTypes.lookup(targetPath),
+        cacheControl: CacheControl.PrivateWithoutCache,
+      }),
+      rollAngle,
+    };
   }
 
   async createNewFeaturePhoto(changeFeaturePhoto: PersonId[]) {
@@ -533,10 +549,12 @@ export class PersonService extends BaseService {
           if (sampleFrames.length === 0) {
             return;
           }
+          const preferUpright = machineLearning.facialRecognition.preferUprightFaces;
           const maxDistance = machineLearning.facialRecognition.maxDistance ?? 0.5;
           const maxClusters = 50;
           const clusters: Array<{
             bestFace: Face;
+            bestRank: number;
             bestFramePath: string;
             imageHeight: number;
             imageWidth: number;
@@ -582,6 +600,12 @@ export class PersonService extends BaseService {
                   }
                 }
 
+                const candidateRank = this.scoreVideoFaceCandidate(
+                  face,
+                  frameRes.imageWidth,
+                  frameRes.imageHeight,
+                  preferUpright,
+                );
                 if (bestClusterIndex !== -1) {
                   const cluster = clusters[bestClusterIndex];
                   cluster.embeddings.push(face.embedding);
@@ -590,8 +614,9 @@ export class PersonService extends BaseService {
                       cluster.sumVector[i] += vec[i];
                     }
                   }
-                  if ((face.score ?? 0) > (cluster.bestFace.score ?? 0)) {
+                  if (candidateRank > cluster.bestRank) {
                     cluster.bestFace = face;
+                    cluster.bestRank = candidateRank;
                     cluster.bestFramePath = framePath;
                     cluster.imageHeight = frameRes.imageHeight;
                     cluster.imageWidth = frameRes.imageWidth;
@@ -602,6 +627,7 @@ export class PersonService extends BaseService {
                 } else if (clusters.length < maxClusters) {
                   clusters.push({
                     bestFace: face,
+                    bestRank: candidateRank,
                     bestFramePath: framePath,
                     imageHeight: frameRes.imageHeight,
                     imageWidth: frameRes.imageWidth,
@@ -628,7 +654,7 @@ export class PersonService extends BaseService {
             await this.cleanupFaceFrameSidecars(previewFile.path);
           }
           const writtenFaceSidecars = new Set<string>();
-          const clustersByScore = [...clusters].sort((a, b) => (b.bestFace.score ?? 0) - (a.bestFace.score ?? 0));
+          const clustersByScore = [...clusters].sort((a, b) => b.bestRank - a.bestRank);
           for (const cluster of clustersByScore) {
             const { x1, y1, x2, y2 } = cluster.bestFace.boundingBox;
             const faceFrameTarget = `${sidecarBasePath}.face-${x1}-${y1}-${x2}-${y2}.jpg`;
@@ -653,6 +679,7 @@ export class PersonService extends BaseService {
           const faces: Face[] = clusters.map((cluster) => ({
             boundingBox: cluster.bestFace.boundingBox,
             score: cluster.bestFace.score,
+            rollAngle: cluster.bestFace.rollAngle,
             embedding:
               combineEmbeddings(cluster.embeddings, (warning) => {
                 this.logger.warn(
@@ -685,6 +712,7 @@ export class PersonService extends BaseService {
 
     const facesToAdd: (Insertable<AssetFaceTable> & { id: string })[] = [];
     const embeddings: FaceSearchTable[] = [];
+    const rollAnglesToSave: Array<{ faceId: string; rollAngle: number }> = [];
     const mlFaceIds = new Set<string>();
     const claimedFaceIds = new Set<string>();
 
@@ -694,7 +722,7 @@ export class PersonService extends BaseService {
       }
     }
 
-    for (const { boundingBox, embedding } of faces) {
+    for (const { boundingBox, embedding, rollAngle } of faces) {
       const box = inverseTransformFaceBoundingBox(
         {
           boundingBoxX1: boundingBox.x1,
@@ -716,16 +744,30 @@ export class PersonService extends BaseService {
         if (!mlFaceIds.delete(match.id)) {
           embeddings.push({ faceId: match.id, embedding });
         }
+        if (typeof rollAngle === 'number' && Number.isFinite(rollAngle)) {
+          rollAnglesToSave.push({ faceId: match.id, rollAngle });
+        }
       } else {
         const faceId = this.cryptoRepository.randomUUID();
         facesToAdd.push({ ...box, id: faceId, assetId: asset.id });
         embeddings.push({ faceId, embedding });
+        if (typeof rollAngle === 'number' && Number.isFinite(rollAngle)) {
+          rollAnglesToSave.push({ faceId, rollAngle });
+        }
       }
     }
     const faceIdsToRemove = [...mlFaceIds];
 
     if (facesToAdd.length > 0 || faceIdsToRemove.length > 0 || embeddings.length > 0) {
       await this.personRepository.refreshFaces(facesToAdd, faceIdsToRemove, embeddings);
+    }
+
+    if (rollAnglesToSave.length > 0) {
+      try {
+        await this.personRepository.upsertFaceRollAngles(rollAnglesToSave);
+      } catch (error) {
+        this.logger.warn(`Failed to save face roll metadata for asset ${id}: ${error}`);
+      }
     }
 
     if (faceIdsToRemove.length > 0) {
@@ -743,6 +785,21 @@ export class PersonService extends BaseService {
     await this.assetRepository.upsertJobStatus({ assetId: asset.id, facesRecognizedAt: new Date() });
 
     return JobStatus.Success;
+  }
+
+  private scoreVideoFaceCandidate(face: Face, imageWidth: number, imageHeight: number, preferUpright: boolean): number {
+    const baseScore = face.score ?? 0;
+    if (!preferUpright) {
+      return baseScore;
+    }
+
+    const absRoll = Math.min(180, Math.abs(face.rollAngle ?? 0));
+    const uprightFactor = Math.max(0.35, 1 - Math.max(0, absRoll - 10) / 90);
+    const boxWidth = Math.max(0, face.boundingBox.x2 - face.boundingBox.x1);
+    const boxHeight = Math.max(0, face.boundingBox.y2 - face.boundingBox.y1);
+    const imageArea = Math.max(1, imageWidth * imageHeight);
+    const sizeRatio = Math.min(0.5, Math.sqrt((boxWidth * boxHeight) / imageArea));
+    return baseScore * uprightFactor + sizeRatio * 0.15;
   }
 
   private iou(face: FaceBoundingBox, newFace: FaceBoundingBox): number {

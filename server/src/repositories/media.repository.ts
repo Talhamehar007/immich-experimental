@@ -236,6 +236,96 @@ export class MediaRepository {
     return image.save(output, encode, this.transform({ size, fit, edits }));
   }
 
+  async straightenFaceCrop(
+    input: string | Buffer,
+    crop: { centerX: number; centerY: number; halfSize: number; imageWidth: number; imageHeight: number },
+    rollDeg: number,
+  ): Promise<Buffer | null> {
+    if (!Number.isFinite(rollDeg) || Math.abs(rollDeg) < 0.5) {
+      return null;
+    }
+
+    const rad = (-rollDeg * Math.PI) / 180;
+    const expandFactor = Math.abs(Math.cos(rad)) + Math.abs(Math.sin(rad));
+    const maxSymHalf = Math.floor(
+      Math.min(crop.centerX, crop.centerY, crop.imageWidth - crop.centerX, crop.imageHeight - crop.centerY),
+    );
+    const effectiveHalf = Math.min(crop.halfSize, Math.floor(maxSymHalf / expandFactor));
+    if (effectiveHalf < 16) {
+      return null;
+    }
+
+    const outerHalf = Math.min(maxSymHalf, Math.ceil(effectiveHalf * expandFactor) + 2);
+    const outerSize = outerHalf * 2;
+    const innerSize = effectiveHalf * 2;
+    const cropX = Math.max(0, Math.round(crop.centerX - outerHalf));
+    const cropY = Math.max(0, Math.round(crop.centerY - outerHalf));
+    if (cropX + outerSize > crop.imageWidth || cropY + outerSize > crop.imageHeight) {
+      return null;
+    }
+
+    const filter = [
+      `crop=${outerSize}:${outerSize}:${cropX}:${cropY}`,
+      `rotate=${rad.toFixed(6)}:ow=iw:oh=ih:c=black`,
+      `crop=${innerSize}:${innerSize}:(iw-${innerSize})/2:(ih-${innerSize})/2`,
+    ].join(',');
+
+    return new Promise<Buffer | null>((resolve) => {
+      const isBuffer = Buffer.isBuffer(input);
+      const args = [
+        '-nostdin',
+        '-y',
+        '-v',
+        'error',
+        '-i',
+        isBuffer ? 'pipe:0' : input,
+        '-vf',
+        filter,
+        '-frames:v',
+        '1',
+        '-strict',
+        'unofficial',
+        '-f',
+        'image2pipe',
+        '-vcodec',
+        'mjpeg',
+        '-q:v',
+        '2',
+        'pipe:1',
+      ];
+      const child = spawn(process.env.IMMICH_FFMPEG_PATH || 'ffmpeg', args, {
+        stdio: [isBuffer ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+      });
+      const chunks: Buffer[] = [];
+      let stderr = '';
+      child.stdout?.on('data', (chunk: Buffer) => {
+        chunks.push(chunk);
+      });
+      child.stderr?.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString();
+      });
+      child.on('error', (error) => {
+        this.logger.warn(`Failed to run ffmpeg face straighten: ${error.message}`);
+        resolve(null);
+      });
+      child.on('close', (code) => {
+        if (code !== 0 || chunks.length === 0) {
+          if (stderr) {
+            this.logger.debug(`Face straighten skipped (code=${code}): ${stderr.trim()}`);
+          }
+          resolve(null);
+          return;
+        }
+        resolve(Buffer.concat(chunks));
+      });
+      if (!isBuffer || !child.stdin) {
+        return;
+      }
+      child.stdin.on('error', () => {});
+      child.stdin.end(input);
+    });
+  }
+
   async generateThumbhash(image: Bitmap, options: GenerateThumbhashOptions): Promise<Buffer> {
     const { rgbaToThumbHash } = await import('thumbhash');
     const { data, width, height } = await image.pixels(this.transform({ ...options, fit: 'inside', size: 100 }));

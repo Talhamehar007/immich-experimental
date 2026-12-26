@@ -1025,4 +1025,67 @@ export class PersonRepository {
       .where('person.personGroupId', 'in', personGroupIds)
       .execute();
   }
+
+  private faceMetadataInitPromise?: Promise<void>;
+
+  private ensureFaceMetadataTable(): Promise<void> {
+    if (!this.faceMetadataInitPromise) {
+      this.faceMetadataInitPromise = (async () => {
+        await sql`
+          CREATE TABLE IF NOT EXISTS lumina_face_metadata (
+            asset_face_id uuid PRIMARY KEY REFERENCES asset_face(id) ON DELETE CASCADE,
+            roll_angle real NOT NULL
+          )
+        `.execute(this.db);
+      })().catch((error) => {
+        this.faceMetadataInitPromise = undefined;
+        throw error;
+      });
+    }
+    return this.faceMetadataInitPromise;
+  }
+
+  async upsertFaceRollAngles(entries: Array<{ faceId: string; rollAngle: number }>): Promise<void> {
+    if (entries.length === 0) {
+      return;
+    }
+    await this.ensureFaceMetadataTable();
+    for (const { faceId, rollAngle } of entries) {
+      if (!Number.isFinite(rollAngle)) {
+        continue;
+      }
+      await sql`
+        INSERT INTO lumina_face_metadata (asset_face_id, roll_angle)
+        VALUES (${faceId}::uuid, ${rollAngle})
+        ON CONFLICT (asset_face_id)
+        DO UPDATE SET roll_angle = EXCLUDED.roll_angle
+      `.execute(this.db);
+    }
+  }
+
+  async getFaceRollAngle(faceId: string): Promise<number | null> {
+    await this.ensureFaceMetadataTable();
+    const result = await sql<{ roll_angle: number }>`
+      SELECT roll_angle
+      FROM lumina_face_metadata
+      WHERE asset_face_id = ${faceId}::uuid
+      LIMIT 1
+    `.execute(this.db);
+    const angle = result.rows[0]?.roll_angle;
+    return typeof angle === 'number' && Number.isFinite(angle) ? angle : null;
+  }
+
+  async getPersonFeatureFaceRollAngle({ ownerId, personGroupId }: PersonId): Promise<number | null> {
+    await this.ensureFaceMetadataTable();
+    const result = await sql<{ roll_angle: number }>`
+      SELECT m.roll_angle
+      FROM person p
+      JOIN lumina_face_metadata m ON m.asset_face_id = p."faceAssetId"
+      WHERE p."ownerId" = ${ownerId}::uuid
+        AND p."personGroupId" = ${personGroupId}::uuid
+      LIMIT 1
+    `.execute(this.db);
+    const angle = result.rows[0]?.roll_angle;
+    return typeof angle === 'number' && Number.isFinite(angle) ? angle : null;
+  }
 }

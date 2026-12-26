@@ -1987,11 +1987,13 @@ describe(PersonService.name, () => {
         files: [{ type: AssetFileType.Preview, path: '/thumbs/v_preview.jpeg', isEdited: false }],
       } as never);
       mocks.storage.checkFileExists.mockResolvedValue(true);
+      mocks.person.getFaceRollAngle.mockResolvedValue(-42.5);
 
       const response = await sut.getFaceFrame(authStub.user1, face.id);
 
       expect(mocks.storage.checkFileExists).toHaveBeenCalledWith('/thumbs/v_preview.jpeg.face-100-50-200-150.jpg');
-      expect(response.path).toBe('/thumbs/v_preview.jpeg.face-100-50-200-150.jpg');
+      expect(response.file.path).toBe('/thumbs/v_preview.jpeg.face-100-50-200-150.jpg');
+      expect(response.rollAngle).toBe(-42.5);
     });
 
     it('should fall back to the asset preview when no face frame sidecar exists', async () => {
@@ -2011,10 +2013,60 @@ describe(PersonService.name, () => {
         files: [{ type: AssetFileType.Preview, path: '/thumbs/v_preview.jpeg', isEdited: false }],
       } as never);
       mocks.storage.checkFileExists.mockResolvedValue(false);
+      mocks.person.getFaceRollAngle.mockResolvedValue(4);
 
       const response = await sut.getFaceFrame(authStub.user1, face.id);
 
-      expect(response.path).toBe('/thumbs/v_preview.jpeg');
+      expect(response.file.path).toBe('/thumbs/v_preview.jpeg');
+      expect(response.rollAngle).toBeNull();
+    });
+
+    it('should prefer an upright video frame over a higher-score tilted frame when preferUprightFaces is enabled', async () => {
+      const asset = AssetFactory.from({ type: AssetType.Video, originalPath: '/videos/tilt.mp4', duration: 10_000 })
+        .file({ type: AssetFileType.Preview, isEdited: false, path: '/thumbs/tilt_preview.jpeg' })
+        .exif({ exifImageWidth: 1080, exifImageHeight: 1920 })
+        .build();
+      const detectedData = getForDetectedFaces(asset);
+      const faceId = newUuid();
+      mocks.assetJob.getForDetectFacesJob.mockResolvedValue(detectedData);
+      mocks.media.withVideoSampleFrames.mockImplementation(async (_input, _maxFrames, _duration, fn) =>
+        fn(['/tmp/immich-video-frames-t/f1.jpg', '/tmp/immich-video-frames-t/f2.jpg']),
+      );
+      mocks.crypto.randomUUID.mockReturnValueOnce(faceId);
+      mocks.person.refreshFaces.mockResolvedValue();
+      mocks.machineLearning.detectFaces
+        .mockResolvedValueOnce({
+          imageHeight: 1920,
+          imageWidth: 1080,
+          faces: [
+            {
+              boundingBox: { x1: 100, y1: 100, x2: 300, y2: 300 },
+              embedding: '[1, 0, 0, 0]',
+              score: 0.94,
+              rollAngle: 55,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          imageHeight: 1920,
+          imageWidth: 1080,
+          faces: [
+            {
+              boundingBox: { x1: 400, y1: 400, x2: 600, y2: 600 },
+              embedding: '[0.99, 0.05, 0, 0]',
+              score: 0.86,
+              rollAngle: 3,
+            },
+          ],
+        });
+
+      await expect(sut.handleDetectFaces({ id: asset.id })).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.storage.copyFile).toHaveBeenCalledWith(
+        '/tmp/immich-video-frames-t/f2.jpg',
+        '/thumbs/tilt_preview.jpeg.face-400-400-600-600.jpg',
+      );
+      expect(mocks.person.upsertFaceRollAngles).toHaveBeenCalledWith([{ faceId, rollAngle: 3 }]);
     });
   });
 

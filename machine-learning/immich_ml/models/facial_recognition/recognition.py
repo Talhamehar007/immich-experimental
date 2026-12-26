@@ -62,11 +62,18 @@ class FaceRecognizer(InferenceModel[FaceRecognitionOptions]):
         return embeddings[0] if len(embeddings) == 1 else np.concatenate(embeddings, axis=0)
 
     def postprocess(self, faces: FaceDetectionOutput, embeddings: NDArray[np.float32]) -> FacialRecognitionOutput:
-        return [
-            {
-                "boundingBox": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
-                "embedding": serialize_np_array(embedding),
-                "score": score,
-            }
-            for (x1, y1, x2, y2), embedding, score in zip(faces["boxes"], embeddings, faces["scores"])
-        ]
+        landmarks = faces["landmarks"]
+        results: FacialRecognitionOutput = []
+        for (x1, y1, x2, y2), embedding, score, kps in zip(faces["boxes"], embeddings, faces["scores"], landmarks):
+            dx = float(kps[1][0] - kps[0][0])
+            dy = float(kps[1][1] - kps[0][1])
+            roll_angle = round(float(np.degrees(np.arctan2(dy, dx))), 2)
+            results.append(
+                {
+                    "boundingBox": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
+                    "embedding": serialize_np_array(embedding),
+                    "score": score,
+                    "rollAngle": roll_angle,
+                }
+            )
+        return results

@@ -69,6 +69,7 @@ export interface Face {
   boundingBox: BoundingBox;
   embedding: string;
   score: number;
+  rollAngle?: number;
 }
 
 export type FacialRecognitionResponse = { [ModelTask.FACIAL_RECOGNITION]: Face[] } & VisualResponse;

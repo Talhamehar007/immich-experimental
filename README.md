@@ -1,7 +1,7 @@
 <p align="center">
   <br/>
   <a href="https://opensource.org/license/agpl-v3"><img src="https://img.shields.io/badge/License-AGPL_v3-3F51B5?style=for-the-badge&labelColor=0F172A" alt="License: AGPL-3.0"></a>
-  <img src="https://img.shields.io/badge/Lumina-v0.5.0-38BDF8?style=for-the-badge&labelColor=0F172A" alt="Lumina v0.5.0">
+  <img src="https://img.shields.io/badge/Lumina-v0.5.1-38BDF8?style=for-the-badge&labelColor=0F172A" alt="Lumina v0.5.1">
   <img src="https://img.shields.io/badge/Immich_Fork-v4.0.0--rc.0-6366F1?style=for-the-badge&labelColor=0F172A" alt="Immich Fork v4.0.0-rc.0">
   <img src="https://img.shields.io/badge/Apple_Silicon-ANE_%2B_CoreML_%2B_VideoToolbox-F59E0B?style=for-the-badge&labelColor=0F172A" alt="Apple Silicon Accelerated">
   <br/><br/>
@@ -11,7 +11,7 @@
   <img src="web/static/icon.svg" alt="Lumina Logo" width="108" />
 </p>
 
-<h1 align="center">Lumina <small>(<code>v0.5.0</code>)</small></h1>
+<h1 align="center">Lumina <small>(<code>v0.5.1</code>)</small></h1>
 <h3 align="center">An experimental, Apple Silicon-accelerated fork of <a href="https://github.com/immich-app/immich">Immich</a> — engineered for instant 4K playback, Jellyfin-style Trickplay scrubbing, native Apple Vision ANE OCR, and multi-frame video AI.</h3>
 
 <p align="center">
@@ -25,7 +25,7 @@
 **Lumina** (`immich-experimental`) is an independent, experimental fork of the open-source [Immich](https://github.com/immich-app/immich) photo and video management platform. It keeps full API/protocol compatibility with upstream Immich mobile and SDK clients while re-engineering video playback, Apple Silicon ML/OCR acceleration, large-library uploads, and admin UX.
 
 - **Upstream core base:** `immich-app/immich` `main` @ `v4.0.0-rc.0` (`85f70ad87`)
-- **Independent versioning:** `v0.5.0` (full technical archive in [`CHANGELOG.md`](CHANGELOG.md))
+- **Independent versioning:** `v0.5.1` (full technical archive in [`CHANGELOG.md`](CHANGELOG.md))
 - **Primary target:** macOS on Apple Silicon (M-series with Neural Engine, CoreML, Metal GPU, and VideoToolbox)
 
 > **Disclaimer:** Lumina is not affiliated with, endorsed by, or supported by the Immich team. Please do not report issues from this fork on upstream Immich's repository or Discord. Always maintain a [3-2-1 backup strategy](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/) before testing on primary data.
@@ -38,14 +38,14 @@
 
 ## What Lumina Enhances Over Upstream Immich
 
-| Feature Area | Upstream Immich | Lumina (`v0.5.0`) |
+| Feature Area | Upstream Immich | Lumina (`v0.5.1`) |
 | :--- | :--- | :--- |
 | **Instant 4K Direct Play** | Trailing-`moov` MP4/MOV clips (DJI, iPhone, cinema cameras) require multiple HTTP range round-trips or pre-transcoding. | **Pure-Rust Virtual MP4 Faststart** (`~1 ms` plan on 250 MB 4K clips, zero disk copies) streams `moov` up front via LRU-cached HTTP Range remapping. |
 | **Live HLS Cold Start** | VideoToolbox transcodes copy frames through CPU memory, emit B-frames, and suffer TTFB ABR downgrades. | **Zero-copy `scale_vt` + low-latency VideoToolbox** (`-prio_speed 1 -bf 0`), TTFB-immune `NoAbandonAbrController`, and race-free segment handoff. |
 | **Video Trickplay & Hover Scrubbing** | Timestamp-only hover tooltip on the video scrubber. | **Jellyfin-style tiled Trickplay sprites** with dedicated `VideoTrickplay` queue, full **Admin Trickplay Settings**, **zero-decode BSF keyframe-drop + VideoToolbox** (20–33× faster), midpoint sampling, and HiDPI hover cards. |
 | **Video Player UI/UX** | Defaults to transcoded playback; hardcoded `HD` gear badge; flat settings menu. | **Defaults to Original (Source) Direct Play** with 1-shot HLS fallback, glassmorphic HUD, 1-tap speed chips (`0.5x`–`2x`), `0.25x`–`3x` fine slider, dynamic **`8K`/`4K`/`2K`/`HD` badge**, PiP, gestures, and **Stats for Nerds**. |
 | **OCR Engine & Live Text UI** | Two-stage ONNX PaddleOCR with thick solid blue borders and double-ghosted hover text. | **Compiled Swift Apple Vision ANE OCR** (`apple-vision` default on Apple Silicon, `apple-vision-fast` `~20 ms/photo`, 3-card Admin Engine Picker) + **Apple Live Text overlay** (subtle wash, crisp `::selection`, glass **Copy all** pill). |
-| **Video Semantic Search & Faces** | Encodes/detects only 1 preview thumbnail per video. | **Multi-frame video AI:** uniformly samples up to **30 frames** per video for L2-normalised CLIP pooling (`smart_search`) and cosine-clustered face recognition. |
+| **Video Semantic Search & Faces** | Encodes/detects only 1 preview thumbnail per video; tilted/unassigned faces crop frame 0 sideways. | **Multi-frame video AI:** uniformly samples up to **30 frames** per video for L2-normalised CLIP pooling (`smart_search`) and cosine-clustered face recognition with **upright best-frame preference**, **eye-landmark auto-straightening** (`preferUprightFaces`, `autoStraightenThumbnails`, `straightenMinAngle`), and exact `GET /api/faces/:id/frame` previews. |
 | **Search History & Text-Vector Cache** | In-memory 5-item history wiped on reload; RAM-only embedding cache triggers `8–10 s` CLIP text model reloads on cold start. | **Persistent per-user search history** (default `5` shown, `10,000` stored, searchable across full history) + **Permanent PostgreSQL CLIP text-vector cache** (`~1–5 ms` repeat queries even after restarts), configurable via Admin ML Settings, JSON config, and `IMMICH_CONFIG_MACHINE_LEARNING_SEARCH_CACHE_*` env vars. |
 | **Apple Silicon Native ML** | Docker ML runs ONNX Runtime on CPU emulation without ANE/Metal. | **Native outside-Docker ML (`127.0.0.1:3004`)** with `CoreMLExecutionProvider` (ANE + Metal), fork-safe Uvicorn, and data-volume `TMPDIR`/Metal caches. |
 | **Large Uploads & Queue UX** | Eager directory scans, WASM OOM crashes (`Error code: 5`), stale `/admin/queues` counts, and missing `prioritized` jobs. | **Lazy 20-file streaming directory traversal**, pooled single-WASM SHA-1 Workers, zero-handle total counter, **1s live queue polling** (`staleTime: 0`), `prioritized` waiting count fix, and live browser-upload queue banner. |
@@ -83,7 +83,7 @@
 
 ## Apple M4 Measured Benchmarks
 
-| Workload | Before / Baseline | Lumina (`v0.5.0`) on Apple M4 | Speedup |
+| Workload | Before / Baseline | Lumina (`v0.5.1`) on Apple M4 | Speedup |
 | :--- | :--- | :--- | :--- |
 | **4K MP4 Faststart Plan** (`250 MB` DJI clip) | Multi-RTT HTTP range seeks / pre-transcode | **`~1 ms`** (zero-copy Rust atom remap) | Instant cold start |
 | **4K 60fps 10-bit HEVC Trickplay** (`65.3s` DJI) | `54.9 s` (full decode) | **`1.68 s`** (BSF keyframe-drop + VideoToolbox) | **33× faster** |

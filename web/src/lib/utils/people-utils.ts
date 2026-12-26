@@ -32,6 +32,30 @@ const loadImage = (src: string): Promise<HTMLImageElement | null> =>
     img.src = src;
   });
 
+const loadFaceFrameWithRoll = async (
+  faceId: string,
+): Promise<{ image: HTMLImageElement; rollAngle: number | null } | null> => {
+  try {
+    const response = await fetch(getFaceFrameUrl(faceId), { credentials: 'include' });
+    if (!response.ok) {
+      return null;
+    }
+    const header = response.headers.get('X-Face-Roll-Angle');
+    const parsedRoll = header === null ? null : Number(header);
+    const rollAngle = parsedRoll !== null && Number.isFinite(parsedRoll) ? parsedRoll : null;
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const image = await loadImage(objectUrl);
+      return image ? { image, rollAngle } : null;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    return null;
+  }
+};
+
 const clampNonNegative = (value: number, max: number) => Math.min(Math.max(value, 0), max);
 
 export const zoomImageToBase64 = async (
@@ -41,10 +65,18 @@ export const zoomImageToBase64 = async (
   photoViewer: HTMLImageElement | undefined,
 ): Promise<string | null> => {
   let image: HTMLImageElement | null = null;
+  let rollAngle: number | null = null;
+
   if (assetType === AssetTypeEnum.Image) {
     image = photoViewer && photoViewer.naturalWidth > 0 && photoViewer.naturalHeight > 0 ? photoViewer : null;
   } else if (assetType === AssetTypeEnum.Video) {
-    image = (await loadImage(getFaceFrameUrl(face.id))) ?? (await loadImage(getAssetMediaUrl({ id: assetId })));
+    const frameResult = await loadFaceFrameWithRoll(face.id);
+    if (frameResult) {
+      image = frameResult.image;
+      rollAngle = frameResult.rollAngle;
+    } else {
+      image = await loadImage(getAssetMediaUrl({ id: assetId }));
+    }
   }
 
   if (!image || face.imageWidth <= 0 || face.imageHeight <= 0) {
@@ -71,10 +103,7 @@ export const zoomImageToBase64 = async (
   const targetHalfSize = Math.max(halfWidth, halfHeight) * FACE_PREVIEW_PADDING_SCALE;
   const maxHalfSize = Math.min(image.naturalWidth, image.naturalHeight) / 2;
   const halfSize = Math.min(targetHalfSize, maxHalfSize);
-
   const cropSize = halfSize * 2;
-  const cropX = clampNonNegative(middleX - halfSize, Math.max(0, image.naturalWidth - cropSize));
-  const cropY = clampNonNegative(middleY - halfSize, Math.max(0, image.naturalHeight - cropSize));
 
   const canvas = document.createElement('canvas');
   canvas.width = FACE_PREVIEW_OUTPUT_SIZE;
@@ -86,6 +115,25 @@ export const zoomImageToBase64 = async (
   }
 
   context.imageSmoothingEnabled = true;
+
+  if (rollAngle !== null && Math.abs(rollAngle) >= 0.5) {
+    const scale = FACE_PREVIEW_OUTPUT_SIZE / cropSize;
+    context.save();
+    context.translate(FACE_PREVIEW_OUTPUT_SIZE / 2, FACE_PREVIEW_OUTPUT_SIZE / 2);
+    context.rotate((-rollAngle * Math.PI) / 180);
+    context.drawImage(
+      image,
+      -middleX * scale,
+      -middleY * scale,
+      image.naturalWidth * scale,
+      image.naturalHeight * scale,
+    );
+    context.restore();
+    return canvas.toDataURL();
+  }
+
+  const cropX = clampNonNegative(middleX - halfSize, Math.max(0, image.naturalWidth - cropSize));
+  const cropY = clampNonNegative(middleY - halfSize, Math.max(0, image.naturalHeight - cropSize));
   context.drawImage(image, cropX, cropY, cropSize, cropSize, 0, 0, FACE_PREVIEW_OUTPUT_SIZE, FACE_PREVIEW_OUTPUT_SIZE);
   return canvas.toDataURL();
 };

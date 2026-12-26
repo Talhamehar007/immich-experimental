@@ -284,6 +284,18 @@ const AdminConfigSchemaWithVisibility = z
             .min(1)
             .describe('Minimum number of faces required for recognition')
             .meta({ visibility: User }),
+          preferUprightFaces: configBool
+            .describe('Prefer upright, closer faces when selecting representative frames in videos')
+            .meta({ visibility: User }),
+          autoStraightenThumbnails: configBool
+            .describe('Automatically straighten tilted faces when generating face thumbnails')
+            .meta({ visibility: User }),
+          straightenMinAngle: z
+            .int()
+            .min(0)
+            .max(45)
+            .describe('Minimum head roll angle in degrees before auto-straightening a face thumbnail')
+            .meta({ visibility: User }),
         }).meta({ id: 'AdminConfigFacialRecognitionDto' }),
         ocr: AdminConfigMachineLearningModelSchema.extend({
           maxResolution: z.int().min(1).describe('Maximum resolution for OCR processing'),
@@ -846,6 +858,9 @@ export const defaults = Object.freeze<SystemConfig>({
       minScore: 0.7,
       maxDistance: 0.5,
       minFaces: 3,
+      preferUprightFaces: true,
+      autoStraightenThumbnails: true,
+      straightenMinAngle: 10,
     },
     ocr: {
       enabled: true,

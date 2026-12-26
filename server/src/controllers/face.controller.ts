@@ -77,7 +77,18 @@ export class FaceController {
     @Auth() auth: AuthDto,
     @Param() { id }: UUIDParamDto,
   ) {
-    await sendFile(res, next, () => this.service.getFaceFrame(auth, id), this.logger);
+    await sendFile(
+      res,
+      next,
+      async () => {
+        const { file, rollAngle } = await this.service.getFaceFrame(auth, id);
+        if (rollAngle !== null) {
+          res.setHeader('X-Face-Roll-Angle', String(rollAngle));
+        }
+        return file;
+      },
+      this.logger,
+    );
   }
 
   @Put(':id')

@@ -397,7 +397,7 @@ export class MediaService extends BaseService {
     ownerId,
     personGroupId,
   }: JobOf<JobName.PersonGenerateThumbnail>): Promise<JobStatus> {
-    const { image } = await this.getConfig({ withCache: true });
+    const { image, machineLearning } = await this.getConfig({ withCache: true });
     const data = await this.personRepository.getDataForThumbnailGenerationJob({ ownerId, personGroupId });
     if (!data) {
       this.logger.error(`Could not generate person thumbnail for ${personGroupId}: missing data`);
@@ -432,29 +432,83 @@ export class MediaService extends BaseService {
     const thumbnailPath = StorageCore.getPersonThumbnailPath({ ownerId, personGroupId }, image.thumbnail.format);
     this.storageCore.ensureFolders(thumbnailPath);
 
-    const thumbnailOptions: GenerateThumbnailOptions = {
+    let rollAngle: number | null = null;
+    if (machineLearning.facialRecognition.autoStraightenThumbnails) {
+      try {
+        rollAngle = (await this.personRepository.getPersonFeatureFaceRollAngle({ ownerId, personGroupId })) ?? null;
+      } catch {
+        rollAngle = null;
+      }
+    }
+
+    const shouldStraighten =
+      rollAngle !== null && Math.abs(rollAngle) >= machineLearning.facialRecognition.straightenMinAngle;
+    let straightenedBuffer: Buffer | null = null;
+    if (shouldStraighten && rollAngle !== null) {
+      const clampedX1 = clamp(x1, 0, oldWidth);
+      const clampedY1 = clamp(y1, 0, oldHeight);
+      const clampedX2 = clamp(x2, 0, oldWidth);
+      const clampedY2 = clamp(y2, 0, oldHeight);
+      const widthScale = decoded.width / oldWidth;
+      const heightScale = decoded.height / oldHeight;
+      const halfWidth = (widthScale * (clampedX2 - clampedX1)) / 2;
+      const halfHeight = (heightScale * (clampedY2 - clampedY1)) / 2;
+      const centerX = Math.round(widthScale * clampedX1 + halfWidth);
+      const centerY = Math.round(heightScale * clampedY1 + halfHeight);
+      const targetHalfSize = Math.floor(Math.max(halfWidth, halfHeight) * 1.15);
+
+      straightenedBuffer = await this.mediaRepository.straightenFaceCrop(
+        inputImage,
+        {
+          centerX,
+          centerY,
+          halfSize: targetHalfSize,
+          imageWidth: decoded.width,
+          imageHeight: decoded.height,
+        },
+        rollAngle,
+      );
+    }
+
+    const baseThumbnailOptions = {
       format: image.thumbnail.format,
       quality: image.thumbnail.quality,
       progressive: !!image.thumbnail.progressive,
       effort: image.thumbnail.effort,
       size: FACE_THUMBNAIL_SIZE,
-      edits: [
-        {
-          action: AssetEditAction.Crop,
-          parameters: this.getCrop(
-            {
-              old: { width: oldWidth, height: oldHeight },
-              new: { width: decoded.width, height: decoded.height },
-            },
-            { x1, y1, x2, y2 },
-          ),
-        },
-        ...orientationEdits,
-      ],
       decodingTier: THUMBNAIL_DECODING_TIER,
     };
 
-    await this.mediaRepository.generateThumbnail(decoded, thumbnailOptions, thumbnailPath);
+    if (straightenedBuffer) {
+      using straightenedDecoded = await this.mediaRepository.decodeImage(straightenedBuffer, {
+        profile: image.colorspace,
+        strict: process.env.IMMICH_PROCESS_INVALID_IMAGES !== 'true',
+      });
+      await this.mediaRepository.generateThumbnail(
+        straightenedDecoded,
+        { ...baseThumbnailOptions, edits: orientationEdits },
+        thumbnailPath,
+      );
+    } else {
+      const thumbnailOptions: GenerateThumbnailOptions = {
+        ...baseThumbnailOptions,
+        edits: [
+          {
+            action: AssetEditAction.Crop,
+            parameters: this.getCrop(
+              {
+                old: { width: oldWidth, height: oldHeight },
+                new: { width: decoded.width, height: decoded.height },
+              },
+              { x1, y1, x2, y2 },
+            ),
+          },
+          ...orientationEdits,
+        ],
+      };
+
+      await this.mediaRepository.generateThumbnail(decoded, thumbnailOptions, thumbnailPath);
+    }
     await this.personRepository.update({ ownerId, personGroupId, thumbnailPath });
     if (data.thumbnailPath && data.thumbnailPath !== thumbnailPath) {
       await this.jobRepository.queue({ name: JobName.FileDelete, data: { files: [data.thumbnailPath] } });

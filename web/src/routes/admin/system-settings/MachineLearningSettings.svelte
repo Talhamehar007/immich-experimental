@@ -293,6 +293,40 @@
             isEdited={configToEdit.machineLearning.facialRecognition.minFaces !==
               config.machineLearning.facialRecognition.minFaces}
           />
+
+          <hr />
+
+          <SettingSwitch
+            title={$t('admin.machine_learning_facial_recognition_prefer_upright_faces')}
+            subtitle={$t('admin.machine_learning_facial_recognition_prefer_upright_faces_description')}
+            key="machineLearning.facialRecognition.preferUprightFaces"
+            bind:checked={configToEdit.machineLearning.facialRecognition.preferUprightFaces}
+            disabled={!configToEdit.machineLearning.enabled || !configToEdit.machineLearning.facialRecognition.enabled}
+          />
+
+          <SettingSwitch
+            title={$t('admin.machine_learning_facial_recognition_auto_straighten_thumbnails')}
+            subtitle={$t('admin.machine_learning_facial_recognition_auto_straighten_thumbnails_description')}
+            key="machineLearning.facialRecognition.autoStraightenThumbnails"
+            bind:checked={configToEdit.machineLearning.facialRecognition.autoStraightenThumbnails}
+            disabled={!configToEdit.machineLearning.enabled || !configToEdit.machineLearning.facialRecognition.enabled}
+          />
+
+          <SettingInputField
+            inputType={SettingInputFieldType.NUMBER}
+            label={$t('admin.machine_learning_facial_recognition_straighten_min_angle')}
+            description={$t('admin.machine_learning_facial_recognition_straighten_min_angle_description')}
+            key="machineLearning.facialRecognition.straightenMinAngle"
+            bind:value={configToEdit.machineLearning.facialRecognition.straightenMinAngle}
+            step="1"
+            min={0}
+            max={45}
+            disabled={!configToEdit.machineLearning.enabled ||
+              !configToEdit.machineLearning.facialRecognition.enabled ||
+              !configToEdit.machineLearning.facialRecognition.autoStraightenThumbnails}
+            isEdited={configToEdit.machineLearning.facialRecognition.straightenMinAngle !==
+              config.machineLearning.facialRecognition.straightenMinAngle}
+          />
         </div>
       </SettingAccordion>
 
