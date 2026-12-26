@@ -1,6 +1,30 @@
-import { chooseTrickplayPlan, parseDurationString } from 'src/utils/trickplay.js';
+import {
+  chooseTrickplayPlan,
+  parseDurationMs,
+  parseDurationString,
+  shouldSkipNonKeyframes,
+} from 'src/utils/trickplay.js';
 
 describe('trickplay utilities', () => {
+  describe('parseDurationMs', () => {
+    it('converts database millisecond durations to seconds', () => {
+      expect(parseDurationMs(16_530)).toBeCloseTo(16.53);
+      expect(parseDurationMs(5_533)).toBeCloseTo(5.533);
+      expect(parseDurationMs(0)).toBe(0);
+      expect(parseDurationMs(-100)).toBe(0);
+      expect(parseDurationMs(null)).toBe(0);
+    });
+  });
+
+  describe('shouldSkipNonKeyframes', () => {
+    it('uses full decode for short clips and keyframe-only decode for long videos', () => {
+      expect(shouldSkipNonKeyframes(1)).toBe(false);
+      expect(shouldSkipNonKeyframes(2)).toBe(false);
+      expect(shouldSkipNonKeyframes(5)).toBe(true);
+      expect(shouldSkipNonKeyframes(10)).toBe(true);
+    });
+  });
+
   describe('parseDurationString', () => {
     it('parses HH:MM:SS.mmm duration strings', () => {
       expect(parseDurationString('00:01:30.500')).toBeCloseTo(90.5);
@@ -31,7 +55,7 @@ describe('trickplay utilities', () => {
         height: 320,
         cols: 10,
         rows: 3,
-        expectedCount: 23,
+        expectedCount: 22,
       });
     });
 
