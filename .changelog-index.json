@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-26T02:42:16Z",
+  "generated_at": "2026-12-26T02:45:41Z",
   "totals": {
-    "entries": 39,
-    "commits": 80
+    "entries": 40,
+    "commits": 81
   },
   "entries": [
     {
@@ -554,6 +554,19 @@
         "85c8b35b1"
       ],
       "files": "15 files changed, 410 insertions(+), 33 deletions(-)"
+    },
+    {
+      "number": 40,
+      "title": "Fix 3s Keyframe Smearing and t=0 White Flash on 20s-2m Non-4K Trickplay Sprites",
+      "timestamp": "2026-12-26T02:45:40Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "54b361f35"
+      ],
+      "files": "2 files changed, 5 insertions(+), 5 deletions(-)"
     }
   ]
 }

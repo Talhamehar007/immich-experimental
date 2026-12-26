@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 39
-- **Total Git Commits Created Across All Entries:** 80
+- **Total Separate Work Sessions Logged:** 40
+- **Total Git Commits Created Across All Entries:** 81
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #40 | 2026-12-26T02:45:40Z | Fix 3s Keyframe Smearing and t=0 White Flash on 20s-2m Non-4K Trickplay Sprites | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`54b361f35`) | [Jump to Entry #40](#entry-40) |
 | Entry #39 | 2026-12-26T02:42:16Z | Add Full Admin Video Trickplay Settings, Enable/Disable Toggle, and Tunable Controls (Lumina v0.4.2) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`85c8b35b1`) | [Jump to Entry #39](#entry-39) |
 | Entry #38 | 2026-12-26T02:33:59Z | Add Zero-Decode BSF Keyframe-Drop Pipeline for VP9/MKV and 4K Trickplay Speedup | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`a435e1932`) | [Jump to Entry #38](#entry-38) |
 | Entry #37 | 2026-12-26T02:20:57Z | Add Dedicated Video Trickplay Queue, Admin UI Card, and Denser 0.5s-5s Sampling (Lumina v0.4.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`026af5129`) | [Jump to Entry #37](#entry-37) |
@@ -2157,6 +2158,50 @@ Added `AdminConfigTrickplayDto` (`trickplay`) to `server/src/dtos/config.dto.ts`
   - `pnpm --filter immich-web exec vitest run src/routes/admin/queues/page.spec.ts src/lib/components/asset-viewer/video-player/video-player.spec.ts` — **23/23 passed** (`3.96s`).
   - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`9.30s` + `47ms` SW), restarted isolated stack (`{"res":"pong"}`).
   - Verified full isolated library trickplay backfill completed: **`946 / 946` videos generated**, `0` active, `0` waiting, **`0` failed**.
+- **Breaking Changes / Side Effects:** None. Production Immich containers untouched.
+
+---
+
+<a id="entry-40"></a>
+## [Entry #40] 2026-12-26T02:45:40Z — Fix 3s Keyframe Smearing and t=0 White Flash on 20s-2m Non-4K Trickplay Sprites
+
+- **Date & Exact Timestamp:** `2026-12-26T02:45:40Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`54b361f35`)`
+  - Commit `54b361f35` (`2026-12-26T02:45:40Z`): `fix(video): eliminate 3s white/frozen keyframe smearing on 20s-2m non-4K clips and speed up full decode`
+- **Files Touched Summary:** `2 files changed, 5 insertions(+), 5 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Diagnosed and fixed a visual bug where hovering `0:01` on a `0:20` vertical social-media video displayed a solid white preview card and only changed frames every ~3 seconds despite a `1s` manifest interval.
+
+Two root causes combined:
+1. `shouldSkipNonKeyframes` switched to keyframe-only extraction at `durationSeconds > 20`. Social-media / compressed MP4 clips in the `20s–120s` range often use `3s–5s` GOPs, so a single 1-frame white flash keyframe at `t = 0.000s` was duplicated across tiles `0:00`, `0:01`, and `0:02` until the next keyframe at `0:03`.
+2. `fps=<expr>:round=down` sampled exact `t = 0.000s` (frequently a fade-in/flash frame) rather than the midpoint of each interval bucket.
+
+Raised the non-4K keyframe-only threshold from `20s` to `120s`, switched `fps` to default midpoint sampling (`(k + 0.5) * interval`), and skipped `-hwaccel videotoolbox` on full-decode paths where GPU→CPU full-frame readback was measured `1.6–4×` slower than Apple M4 software decode (`755 ms` vs `3,048 ms` on 33s 1080p clips) while keeping VideoToolbox enabled on the BSF keyframe-drop pipeline for 4K and `> 2m` videos. Cleared and re-queued all `246` affected `19s–120s` non-4K clips for clean regeneration.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`server/src/utils/trickplay.ts`** (`+3 / -3`):
+  - **Functions / Classes / Symbols Modified:** `shouldSkipNonKeyframes`, `buildVideoFilter`, `runFfmpegWithFallback`.
+  - **Detailed Breakdown of Changes:** Changed `durationSeconds > 20` to `durationSeconds > 120`; removed `:round=down` from `fps=` so tile `k` captures the midpoint of its time bucket instead of `t = 0.000s`; gated `-hwaccel videotoolbox` in `runFfmpegWithFallback` behind `skipNonKey && useHw`.
+  - **Reason & Technical Impact:** Eliminates 3-second frozen GOP smearing and `t=0` white/black flash artifacts on `20s–2m` non-4K clips while speeding up full-decode jobs by `1.6–4×`.
+- **`server/src/utils/trickplay.spec.ts`** (`+2 / -2`):
+  - **Functions / Classes / Symbols Modified:** `shouldSkipNonKeyframes` unit test.
+  - **Detailed Breakdown of Changes:** Verified `shouldSkipNonKeyframes(1, 45, 1080, 1920)` returns `false` while 4K (`3840×2160`) and `> 2m` videos still return `true`.
+  - **Reason & Technical Impact:** Locks in the `<= 2m` non-4K full-decode boundary against regressions.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich exec vitest run --config test/vitest.config.mjs src/utils/trickplay.spec.ts` — **9/9 passed** (`1.48s`).
+  - Apple M4 full-decode benchmarks on `30s–33s` 720p/1080p clips: `sw+full` = `755–1,863 ms` vs `vt+full` = `2,202–3,048 ms` (`1.6–4×` faster).
+  - `pnpm --filter immich run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly and restarted isolated stack (`{"res":"pong"}`).
+  - Cleared `246` affected `19s–120s` non-4K `_trickplay` folders and triggered `VideoTrickplay` Missing queue — actively regenerating at `~6` clips/sec with `0` failures.
 - **Breaking Changes / Side Effects:** None. Production Immich containers untouched.
 
 ---
