@@ -191,6 +191,92 @@ export async function* streamFileBatchesFromSnapshot(
   }
 }
 
+export const countSupportedFilesInSnapshot = async (
+  snapshot: DragTransferSnapshot,
+  extensions?: string[],
+  onDelta?: (delta: number) => void,
+): Promise<number> => {
+  let total = 0;
+  let pendingDelta = 0;
+
+  const flush = () => {
+    if (pendingDelta > 0) {
+      const delta = pendingDelta;
+      pendingDelta = 0;
+      onDelta?.(delta);
+    }
+  };
+
+  const countFile = (name: string) => {
+    if (isIgnoredSystemFile(name) || !isSupportedFileName(name, extensions)) {
+      return;
+    }
+    total += 1;
+    pendingDelta += 1;
+  };
+
+  for (const file of snapshot.directFiles) {
+    countFile(file.name);
+  }
+  flush();
+
+  const stack: TraversalWorkItem[] = [];
+  for (let i = snapshot.entries.length - 1; i >= 0; i--) {
+    stack.push({ kind: 'entry', entry: snapshot.entries[i], depth: 0 });
+  }
+
+  const visitedDirs = new Set<string>();
+  let processed = 0;
+  let sawEntryOrDirect = snapshot.directFiles.length > 0;
+
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current) {
+      continue;
+    }
+
+    if (current.kind === 'reader') {
+      const children = await readEntriesAsync(current.reader);
+      if (children.length > 0) {
+        stack.push(current);
+        for (let i = children.length - 1; i >= 0; i--) {
+          stack.push({ kind: 'entry', entry: children[i], depth: current.depth });
+        }
+      }
+    } else {
+      const { entry, depth } = current;
+      if (isFileSystemDirectoryEntry(entry)) {
+        const dirKey = entry.fullPath || `${depth}:${entry.name}`;
+        if (depth < MAX_DIRECTORY_DEPTH && !visitedDirs.has(dirKey)) {
+          visitedDirs.add(dirKey);
+          const reader = createDirectoryReaderSafe(entry);
+          if (reader) {
+            stack.push({ kind: 'reader', reader, depth: depth + 1 });
+          }
+        }
+      } else if (isFileSystemFileEntry(entry)) {
+        sawEntryOrDirect = true;
+        countFile(entry.name);
+      }
+    }
+
+    processed += 1;
+    if (processed % TRAVERSAL_YIELD_INTERVAL === 0) {
+      flush();
+      await yieldToEventLoop();
+    }
+  }
+
+  if (!sawEntryOrDirect && total === 0 && snapshot.fallbackFiles.length > 0) {
+    for (const file of snapshot.fallbackFiles) {
+      countFile(file.name);
+    }
+  }
+
+  flush();
+  return total;
+};
+
 export const collectFilesFromEntries = async (transferEntries: FileSystemEntry[]): Promise<File[]> => {
   const allFiles: File[] = [];
   for await (const batch of streamFileBatchesFromSnapshot(

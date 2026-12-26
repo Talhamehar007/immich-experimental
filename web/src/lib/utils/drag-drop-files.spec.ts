@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   captureDataTransferSnapshot,
   collectFilesFromEntries,
+  countSupportedFilesInSnapshot,
   hasDraggedFiles,
   resolveSnapshotFiles,
   streamFileBatchesFromSnapshot,
@@ -132,5 +133,39 @@ describe('drag-drop-files', () => {
 
     const files = await collectFilesFromEntries([cyclic]);
     expect(files.map((f) => f.name)).toEqual(['ok.jpg']);
+  });
+
+  it('counts supported files across nested directories without opening any File handles', async () => {
+    const openedAny = vi.fn();
+    const deltas: number[] = [];
+
+    const dir = createDirectoryEntry(
+      'mega',
+      [
+        createFileEntry(new File(['x'], '.DS_Store'), openedAny),
+        createFileEntry(new File(['x'], 'notes.txt'), openedAny),
+        createFileEntry(new File(['x'], 'a.jpg'), openedAny),
+        createDirectoryEntry(
+          'sub',
+          [
+            createFileEntry(new File(['x'], 'b.jpg'), openedAny),
+            createFileEntry(new File(['x'], 'c.jpg'), openedAny),
+          ],
+          '/mega/sub',
+        ),
+      ],
+      '/mega',
+      2,
+    );
+
+    const total = await countSupportedFilesInSnapshot(
+      { entries: [dir], directFiles: [], fallbackFiles: [] },
+      ['.jpg'],
+      (delta) => deltas.push(delta),
+    );
+
+    expect(total).toBe(3);
+    expect(deltas.reduce((sum, n) => sum + n, 0)).toBe(3);
+    expect(openedAny).not.toHaveBeenCalled();
   });
 });

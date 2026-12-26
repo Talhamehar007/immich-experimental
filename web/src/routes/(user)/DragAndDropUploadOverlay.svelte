@@ -6,6 +6,7 @@
   import { uploadAssetsStore } from '#lib/stores/upload.ts';
   import {
     captureDataTransferSnapshot,
+    countSupportedFilesInSnapshot,
     hasDraggedFiles,
     resolveSnapshotFiles,
     streamFileBatchesFromSnapshot,
@@ -43,8 +44,24 @@
     const targetAlbumId = albumId;
     const targetIsLocked = isInLockedFolder;
 
+    let reportedTotal = 0;
+    let discoveredCount = 0;
+    let streamedCount = 0;
+
+    const ensureReportedAtLeast = (target: number) => {
+      if (target > reportedTotal) {
+        uploadAssetsStore.addQueuedTotal(target - reportedTotal);
+        reportedTotal = target;
+      }
+    };
+
     uploadAssetsStore.beginSession();
     try {
+      const countPromise = countSupportedFilesInSnapshot(snapshot, extensions, (delta) => {
+        discoveredCount += delta;
+        ensureReportedAtLeast(discoveredCount);
+      });
+
       for await (const batch of streamFileBatchesFromSnapshot(snapshot, {
         extensions,
         batchSize: 20,
@@ -56,7 +73,19 @@
           toastManager.warning(message, { timeout: 10_000 });
         },
       })) {
-        await fileUploadHandler({ files: batch, albumId: targetAlbumId, isLockedAssets: targetIsLocked });
+        streamedCount += batch.length;
+        ensureReportedAtLeast(streamedCount);
+        await fileUploadHandler({
+          files: batch,
+          albumId: targetAlbumId,
+          isLockedAssets: targetIsLocked,
+          fromBacklog: true,
+        });
+      }
+
+      await countPromise;
+      if (reportedTotal > streamedCount) {
+        uploadAssetsStore.adjustBacklog(streamedCount - reportedTotal);
       }
     } finally {
       uploadAssetsStore.endSession();

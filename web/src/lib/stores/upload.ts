@@ -8,6 +8,7 @@ const MAX_RETAINED_ERRORS = 100;
 function createUploadStore() {
   const uploadAssets = writable<Array<UploadAsset>>([]);
   const activeSessions = writable(0);
+  const queuedBacklog = writable(0);
   const stats = writable<{ errors: number; duplicates: number; success: number; total: number }>({
     errors: 0,
     duplicates: 0,
@@ -18,7 +19,10 @@ function createUploadStore() {
 
   const { subscribe } = uploadAssets;
 
-  const isUploading = derived([uploadAssets, activeSessions], ([items, sessions]) => items.length > 0 || sessions > 0);
+  const isUploading = derived(
+    [uploadAssets, activeSessions, queuedBacklog],
+    ([items, sessions, backlog]) => items.length > 0 || sessions > 0 || backlog > 0,
+  );
   const isDismissible = derived(uploadAssets, (items) => {
     for (let i = 0; i < items.length; i++) {
       const state = items[i].state;
@@ -28,7 +32,7 @@ function createUploadStore() {
     }
     return false;
   });
-  const remainingUploads = derived(uploadAssets, (values) => {
+  const remainingUploads = derived([uploadAssets, queuedBacklog], ([values, backlog]) => {
     let count = 0;
     for (let i = 0; i < values.length; i++) {
       const state = values[i].state;
@@ -36,7 +40,7 @@ function createUploadStore() {
         count += 1;
       }
     }
-    return count;
+    return count + backlog;
   });
 
   const beginSession = () => {
@@ -45,6 +49,22 @@ function createUploadStore() {
 
   const endSession = () => {
     activeSessions.update((n) => Math.max(0, n - 1));
+  };
+
+  const addQueuedTotal = (count: number) => {
+    if (count <= 0) {
+      return;
+    }
+    queuedBacklog.update((n) => n + count);
+    stats.update((current) => ({ ...current, total: current.total + count }));
+  };
+
+  const adjustBacklog = (delta: number) => {
+    if (delta === 0) {
+      return;
+    }
+    queuedBacklog.update((n) => Math.max(0, n + delta));
+    stats.update((current) => ({ ...current, total: Math.max(0, current.total + delta) }));
   };
 
   const pruneRetainedTerminalItems = (items: UploadAsset[]): UploadAsset[] => {
@@ -92,12 +112,14 @@ function createUploadStore() {
     eta: 0,
   });
 
-  const addItems = (newAssets: UploadAsset[]) => {
+  const addItems = (newAssets: UploadAsset[], options?: { fromBacklog?: boolean }) => {
     if (newAssets.length === 0) {
       return;
     }
 
+    const fromBacklog = options?.fromBacklog ?? false;
     let addedCount = 0;
+    let replacedCount = 0;
     uploadAssets.update(($assets) => {
       const indexById = new Map<string, number>();
       for (let i = 0; i < $assets.length; i++) {
@@ -114,13 +136,19 @@ function createUploadStore() {
           addedCount++;
         } else {
           next[existingIndex] = normalized;
+          replacedCount++;
         }
       }
 
       return next;
     });
 
-    if (addedCount > 0) {
+    if (fromBacklog) {
+      queuedBacklog.update((n) => Math.max(0, n - newAssets.length));
+      if (replacedCount > 0) {
+        stats.update((current) => ({ ...current, total: Math.max(0, current.total - replacedCount) }));
+      }
+    } else if (addedCount > 0) {
       stats.update((current) => ({ ...current, total: current.total + addedCount }));
     }
   };
@@ -237,6 +265,7 @@ function createUploadStore() {
   const reset = () => {
     lastProgressUpdate.clear();
     activeSessions.set(0);
+    queuedBacklog.set(0);
     uploadAssets.set([]);
     stats.set({ errors: 0, duplicates: 0, success: 0, total: 0 });
   };
@@ -266,6 +295,8 @@ function createUploadStore() {
     isUploading,
     beginSession,
     endSession,
+    addQueuedTotal,
+    adjustBacklog,
     track,
     dismissErrors,
     reset,
