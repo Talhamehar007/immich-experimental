@@ -3,8 +3,11 @@
   import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
   import { runQueueCommandLegacyMutation } from '#lib/queries/queue.query.ts';
   import { asQueueItem } from '#lib/services/queue.service.ts';
+  import { locale } from '#lib/stores/preferences.store.ts';
+  import { uploadAssetsStore } from '#lib/stores/upload.ts';
   import { QueueCommand, QueueName, type QueueCommandDto, type QueueResponseDto } from '@immich/sdk';
-  import { toastManager } from '@immich/ui';
+  import { Icon, toastManager } from '@immich/ui';
+  import { mdiCloudUploadOutline } from '@mdi/js';
   import type { Component } from 'svelte';
   import { t } from 'svelte-i18n';
   import QueueCard from './QueueCard.svelte';
@@ -17,6 +20,8 @@
   let { queues }: Props = $props();
   const query = createPreloadedQuery(getUserConfigQuery);
   const { machineLearning } = $derived(query.data);
+  let { stats, remainingUploads } = uploadAssetsStore;
+  let uploadedCount = $derived(Math.max(0, $stats.total - $remainingUploads));
 
   type QueueDetails = {
     description?: Component;
@@ -101,6 +106,25 @@
 </script>
 
 <div class="mt-10 flex flex-col gap-7">
+  {#if $remainingUploads > 0}
+    <div
+      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/10 px-5 py-4 text-sm text-immich-dark-bg dark:text-immich-gray"
+      data-testid="upload-queue-banner"
+    >
+      <div class="flex items-center gap-3">
+        <Icon icon={mdiCloudUploadOutline} size="24" class="shrink-0 text-primary" />
+        <div class="flex flex-col">
+          <span class="font-semibold text-primary">
+            Browser upload in progress — {$remainingUploads.toLocaleString($locale)} remaining
+          </span>
+          <span class="text-xs opacity-80 tabular-nums">
+            {uploadedCount.toLocaleString($locale)} / {$stats.total.toLocaleString($locale)} uploaded. Server queues receive
+            and process assets as each upload completes.
+          </span>
+        </div>
+      </div>
+    </div>
+  {/if}
   {#each queueList as [queueName, props] (queueName)}
     {const queue = $derived(queues.find(({ name }) => name === queueName))}
     {#if queue}

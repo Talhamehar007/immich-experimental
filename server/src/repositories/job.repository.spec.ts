@@ -17,7 +17,7 @@ const newFailedQueue = (count: number) => {
   return { failed, clean };
 };
 
-const newJobRepository = (queue: Pick<Queue, 'clean'>) => {
+const newJobRepository = (queue: Partial<Pick<Queue, 'clean' | 'getJobCounts'>>) => {
   const moduleRef = { get: () => queue } as unknown as ModuleRef;
   const { config, event, logger } = getMocks();
   return new JobRepository(
@@ -37,6 +37,29 @@ describe(JobRepository.name, () => {
       await expect(sut.clear(QueueName.ThumbnailGeneration, QueueCleanType.Failed)).resolves.toBe(2500);
 
       expect(queue.failed).toHaveLength(0);
+    });
+  });
+
+  describe('getJobCounts', () => {
+    it('should include prioritized jobs in waiting count', async () => {
+      const getJobCounts = vitest.fn().mockResolvedValue({
+        active: 3,
+        completed: 10,
+        failed: 0,
+        delayed: 2,
+        waiting: 4,
+        prioritized: 120,
+      });
+      const sut = newJobRepository({ getJobCounts });
+
+      await expect(sut.getJobCounts(QueueName.ThumbnailGeneration)).resolves.toEqual({
+        active: 3,
+        completed: 10,
+        failed: 0,
+        delayed: 2,
+        waiting: 124,
+      });
+      expect(getJobCounts).toHaveBeenCalledWith('active', 'completed', 'failed', 'delayed', 'waiting', 'prioritized');
     });
   });
 });

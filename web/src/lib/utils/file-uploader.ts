@@ -83,6 +83,7 @@ export const openFileUploadDialog = async (options: FileUploadParam = {}) => {
 
 type FileUploadHandlerParams = Omit<FileUploaderParams, 'deviceAssetId' | 'assetFile'> & {
   files: File[];
+  fromBacklog?: boolean;
 };
 
 const UPLOAD_CHUNK_SIZE = 25;
@@ -92,6 +93,7 @@ export const fileUploadHandler = async ({
   files,
   albumId,
   isLockedAssets = false,
+  fromBacklog = false,
 }: FileUploadHandlerParams): Promise<string[]> => {
   const extensions = uploadManager.getExtensions();
   const accepted: Array<{ id: string; file: File; albumId?: string }> = [];
@@ -125,12 +127,17 @@ export const fileUploadHandler = async ({
     return [];
   }
 
+  const useBacklog = fromBacklog || accepted.length > UPLOAD_CHUNK_SIZE;
+  if (!fromBacklog && useBacklog) {
+    uploadAssetsStore.addQueuedTotal(accepted.length);
+  }
+
   const uploadedIds: string[] = [];
   uploadAssetsStore.beginSession();
   try {
     for (let offset = 0; offset < accepted.length; offset += UPLOAD_CHUNK_SIZE) {
       const chunk = accepted.slice(offset, offset + UPLOAD_CHUNK_SIZE);
-      uploadAssetsStore.addItems(chunk);
+      uploadAssetsStore.addItems(chunk, { fromBacklog: useBacklog });
 
       const promises = chunk.map(({ id: deviceAssetId, file }) =>
         uploadExecutionQueue.addTask(() => fileUploader({ deviceAssetId, assetFile: file, albumId, isLockedAssets })),

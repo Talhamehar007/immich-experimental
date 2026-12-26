@@ -179,6 +179,28 @@ describe('fileUploader error handling', () => {
     expect(get(uploadAssetsStore).length).toBe(50);
     expect(get(uploadAssetsStore.stats).duplicates).toBe(60);
   });
+
+  test('tracks true total and remaining counts across streamed backlog batches', () => {
+    uploadAssetsStore.addQueuedTotal(100);
+    expect(get(uploadAssetsStore.stats).total).toBe(100);
+    expect(get(uploadAssetsStore.remainingUploads)).toBe(100);
+
+    const firstBatch = Array.from({ length: 20 }, (_, i) => ({
+      id: `stream-${i}`,
+      file: new File(['x'], `s${i}.jpg`, { type: 'image/jpeg' }),
+    }));
+    uploadAssetsStore.addItems(firstBatch, { fromBacklog: true });
+
+    expect(get(uploadAssetsStore.stats).total).toBe(100);
+    expect(get(uploadAssetsStore.remainingUploads)).toBe(100);
+
+    uploadAssetsStore.updateItem('stream-0', { state: UploadState.DONE, assetId: 'a0' });
+    expect(get(uploadAssetsStore.remainingUploads)).toBe(99);
+
+    uploadAssetsStore.adjustBacklog(-2);
+    expect(get(uploadAssetsStore.stats).total).toBe(98);
+    expect(get(uploadAssetsStore.remainingUploads)).toBe(97);
+  });
 });
 
 describe('openFilePicker', () => {

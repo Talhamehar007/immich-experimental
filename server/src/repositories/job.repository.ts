@@ -194,14 +194,22 @@ export class JobRepository {
     return total;
   }
 
-  getJobCounts(name: QueueName): Promise<JobCounts> {
-    return this.getQueue(name).getJobCounts(
+  async getJobCounts(name: QueueName): Promise<JobCounts> {
+    const counts = await this.getQueue(name).getJobCounts(
       'active',
       'completed',
       'failed',
       'delayed',
       'waiting',
-    ) as unknown as Promise<JobCounts>;
+      'prioritized',
+    );
+    return {
+      active: counts.active ?? 0,
+      completed: counts.completed ?? 0,
+      failed: counts.failed ?? 0,
+      delayed: counts.delayed ?? 0,
+      waiting: (counts.waiting ?? 0) + (counts.prioritized ?? 0),
+    };
   }
 
   private getQueueName(name: JobName) {
