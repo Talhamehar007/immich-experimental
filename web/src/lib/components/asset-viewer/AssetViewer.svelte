@@ -582,8 +582,8 @@
     {/if}
 
     {#if showOcrButton}
-      <div class="absolute inset-e-0 bottom-0 me-6 mb-6 drop-shadow-[0_0_1px_rgba(0,0,0,0.4)]">
-        <OcrButton />
+      <div class="absolute inset-e-0 bottom-0 z-20 me-6 mb-6">
+        <OcrButton {ocrData} />
       </div>
     {/if}
 

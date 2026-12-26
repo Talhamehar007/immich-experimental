@@ -1,5 +1,5 @@
 import type { Size } from '#lib/utils/container-utils.ts';
-import { getOcrBoundingBoxes } from '#lib/utils/ocr-utils.ts';
+import { formatOcrTextForCopy, getOcrBoundingBoxes } from '#lib/utils/ocr-utils.ts';
 import type { AssetOcrResponseDto } from '@immich/sdk';
 
 describe('getOcrBoundingBoxes', () => {
@@ -111,5 +111,33 @@ describe('getOcrBoundingBoxes', () => {
     expect(boxes).toHaveLength(2);
     expect(boxes[0].text).toBe('first');
     expect(boxes[1].text).toBe('second');
+  });
+});
+
+describe('formatOcrTextForCopy', () => {
+  it('groups same-row spans with spaces and separates rows with newlines', () => {
+    const makeBox = (id: string, x1: number, y1: number, text: string): AssetOcrResponseDto => ({
+      id,
+      assetId: 'asset1',
+      x1,
+      y1,
+      x2: x1 + 0.1,
+      y2: y1,
+      x3: x1 + 0.1,
+      y3: y1 + 0.02,
+      x4: x1,
+      y4: y1 + 0.02,
+      boxScore: 1,
+      textScore: 1,
+      text,
+    });
+
+    const formatted = formatOcrTextForCopy([
+      makeBox('3', 0.1, 0.2, 'macOS 27.3'),
+      makeBox('2', 0.4, 0.1, 'Lumina'),
+      makeBox('1', 0.1, 0.105, 'Host:'),
+    ]);
+
+    expect(formatted).toBe('Host: Lumina\nmacOS 27.3');
   });
 });

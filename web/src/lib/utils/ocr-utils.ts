@@ -70,9 +70,9 @@ export const calculateBoundingBoxMatrix = (points: Point[]): Size & { matrix: nu
   return { matrix, width, height };
 };
 
-const BORDER_SIZE = 4;
-const HORIZONTAL_PADDING = 16 + BORDER_SIZE;
-const VERTICAL_PADDING = 8 + BORDER_SIZE;
+const BORDER_SIZE = 0;
+const HORIZONTAL_PADDING = 4 + BORDER_SIZE;
+const VERTICAL_PADDING = 2 + BORDER_SIZE;
 const REFERENCE_FONT_SIZE = 100;
 const MIN_FONT_SIZE = 8;
 const MAX_FONT_SIZE = 96;
@@ -192,4 +192,45 @@ export const getOcrBoundingBoxes = (ocrData: AssetOcrResponseDto[], imageSize: S
   });
 
   return boxes;
+};
+
+export const formatOcrTextForCopy = (ocrData: AssetOcrResponseDto[]): string => {
+  if (ocrData.length === 0) {
+    return '';
+  }
+
+  const rowThreshold = 0.018;
+  const sorted = [...ocrData].sort((a, b) => {
+    const yDiff = a.y1 - b.y1;
+    if (Math.abs(yDiff) < rowThreshold) {
+      return a.x1 - b.x1;
+    }
+    return yDiff;
+  });
+
+  const lines: string[] = [];
+  let currentRowY = sorted[0].y1;
+  let currentLine: string[] = [];
+
+  for (const item of sorted) {
+    const text = item.text.trim();
+    if (!text) {
+      continue;
+    }
+    if (Math.abs(item.y1 - currentRowY) < rowThreshold) {
+      currentLine.push(text);
+    } else {
+      if (currentLine.length > 0) {
+        lines.push(currentLine.join(' '));
+      }
+      currentRowY = item.y1;
+      currentLine = [text];
+    }
+  }
+
+  if (currentLine.length > 0) {
+    lines.push(currentLine.join(' '));
+  }
+
+  return lines.join('\n');
 };
