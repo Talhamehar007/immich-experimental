@@ -46,6 +46,7 @@ const updatedConfig = Object.freeze<SystemConfig>({
     [QueueName.Migration]: { concurrency: 5 },
     [QueueName.ThumbnailGeneration]: { concurrency: 3 },
     [QueueName.VideoConversion]: { concurrency: 1 },
+    [QueueName.VideoTrickplay]: { concurrency: 4 },
     [QueueName.Notification]: { concurrency: 5 },
     [QueueName.Ocr]: { concurrency: 1 },
     [QueueName.Workflow]: { concurrency: 5 },

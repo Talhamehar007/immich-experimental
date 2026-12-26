@@ -902,6 +902,7 @@ export enum QueueName {
   Workflow = 'workflow',
   IntegrityCheck = 'integrityCheck',
   Editor = 'editor',
+  VideoTrickplay = 'videoTrickplay',
 }
 
 export const QueueNameSchema = z.enum(QueueName).describe('Queue name').meta({ id: 'QueueName' });
@@ -932,6 +933,8 @@ export enum JobName {
   AssetFileMigration = 'AssetFileMigration',
   AssetGenerateThumbnailsQueueAll = 'AssetGenerateThumbnailsQueueAll',
   AssetGenerateThumbnails = 'AssetGenerateThumbnails',
+  AssetGenerateTrickplayQueueAll = 'AssetGenerateTrickplayQueueAll',
+  AssetGenerateTrickplay = 'AssetGenerateTrickplay',
   AssetUploadCleanup = 'AssetUploadCleanup',
   AssetUploadCleanupQueueAll = 'AssetUploadCleanupQueueAll',
 

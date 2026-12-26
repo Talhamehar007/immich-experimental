@@ -23,6 +23,7 @@ export class QueuesResponseLegacyDto extends createZodDto({
   [QueueName.ThumbnailGeneration]: QueueResponseLegacySchema,
   [QueueName.MetadataExtraction]: QueueResponseLegacySchema,
   [QueueName.VideoConversion]: QueueResponseLegacySchema,
+  [QueueName.VideoTrickplay]: QueueResponseLegacySchema,
   [QueueName.SmartSearch]: QueueResponseLegacySchema,
   [QueueName.StorageTemplateMigration]: QueueResponseLegacySchema,
   [QueueName.Migration]: QueueResponseLegacySchema,

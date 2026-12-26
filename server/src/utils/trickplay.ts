@@ -36,10 +36,10 @@ export interface EnsureTrickplayOptions {
   force?: boolean;
 }
 
-const TRICKPLAY_VERSION = 1;
+const TRICKPLAY_VERSION = 2;
 const MAX_TILE_DIMENSION = 320;
 const MAX_GRID_SIDE = 10;
-const MAX_TOTAL_TILES = 1000;
+const MAX_TOTAL_TILES = 1200;
 const MANIFEST_FILENAME = 'manifest.json';
 
 const inFlight = new Map<string, Promise<TrickplayManifest | null>>();
@@ -79,14 +79,16 @@ export const chooseTrickplayPlan = (
   }
 
   let interval: number;
-  if (durationSeconds <= 30) {
+  if (durationSeconds <= 20) {
+    interval = 0.5;
+  } else if (durationSeconds <= 120) {
     interval = 1;
-  } else if (durationSeconds <= 180) {
+  } else if (durationSeconds <= 600) {
     interval = 2;
-  } else if (durationSeconds <= 900) {
-    interval = 5;
+  } else if (durationSeconds <= 1800) {
+    interval = 4;
   } else {
-    interval = 10;
+    interval = 5;
   }
 
   if (Math.ceil(durationSeconds / interval) > MAX_TOTAL_TILES) {
@@ -190,6 +192,9 @@ const listSheets = async (dir: string): Promise<string[]> => {
     .sort((a, b) => Number(a.slice(6, -4)) - Number(b.slice(6, -4)));
 };
 
+const formatFpsExpr = (interval: number): string =>
+  interval < 1 ? String(Number((1 / interval).toFixed(4))) : `1/${interval}`;
+
 const runFfmpegTrickplay = async (
   originalPath: string,
   dir: string,
@@ -197,7 +202,7 @@ const runFfmpegTrickplay = async (
   skipNonKey: boolean,
 ): Promise<string[]> => {
   const vf = [
-    `fps=1/${plan.interval}:round=down`,
+    `fps=${formatFpsExpr(plan.interval)}:round=down`,
     `scale=${plan.width}:${plan.height}:force_original_aspect_ratio=decrease:flags=fast_bilinear`,
     `pad=${plan.width}:${plan.height}:(ow-iw)/2:(oh-ih)/2:black`,
     `tile=${plan.cols}x${plan.rows}`,

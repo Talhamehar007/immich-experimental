@@ -180,6 +180,7 @@ export type AdminConfigJobDto = {
     smartSearch: AdminConfigJobSettingsDto;
     thumbnailGeneration: AdminConfigJobSettingsDto;
     videoConversion: AdminConfigJobSettingsDto;
+    videoTrickplay: AdminConfigJobSettingsDto;
     workflow: AdminConfigJobSettingsDto;
 };
 export type AdminConfigLibraryScanDto = {
@@ -1952,6 +1953,7 @@ export type QueuesResponseLegacyDto = {
     storageTemplateMigration: QueueResponseLegacyDto;
     thumbnailGeneration: QueueResponseLegacyDto;
     videoConversion: QueueResponseLegacyDto;
+    videoTrickplay: QueueResponseLegacyDto;
     workflow: QueueResponseLegacyDto;
 };
 export type JobCreateDto = {
@@ -5489,6 +5491,37 @@ export function getSegment({ filename, id, key, sessionId, slug, variantIndex, x
         headers: oazapfts.mergeHeaders(opts?.headers, {
             "x-immich-hls-msn": xImmichHlsMsn
         })
+    }));
+}
+export function getVideoTrickplay({ id, key, slug }: {
+    id: string;
+    key?: string;
+    slug?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: object;
+    }>(`/assets/${encodeURIComponent(id)}/video/trickplay${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, {
+        ...opts
+    }));
+}
+export function getVideoTrickplaySheet({ id, index, key, slug }: {
+    id: string;
+    index: string;
+    key?: string;
+    slug?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchBlob<{
+        status: 200;
+        data: Blob;
+    }>(`/assets/${encodeURIComponent(id)}/video/trickplay/${encodeURIComponent(index)}${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, {
+        ...opts
     }));
 }
 /**
@@ -9051,7 +9084,8 @@ export enum QueueName {
     Ocr = "ocr",
     Workflow = "workflow",
     IntegrityCheck = "integrityCheck",
-    Editor = "editor"
+    Editor = "editor",
+    VideoTrickplay = "videoTrickplay"
 }
 export enum QueueCommand {
     Start = "start",
@@ -9112,6 +9146,8 @@ export enum JobName {
     AssetFileMigration = "AssetFileMigration",
     AssetGenerateThumbnailsQueueAll = "AssetGenerateThumbnailsQueueAll",
     AssetGenerateThumbnails = "AssetGenerateThumbnails",
+    AssetGenerateTrickplayQueueAll = "AssetGenerateTrickplayQueueAll",
+    AssetGenerateTrickplay = "AssetGenerateTrickplay",
     AssetUploadCleanup = "AssetUploadCleanup",
     AssetUploadCleanupQueueAll = "AssetUploadCleanupQueueAll",
     AuditTableCleanup = "AuditTableCleanup",

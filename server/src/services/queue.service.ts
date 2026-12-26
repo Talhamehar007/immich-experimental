@@ -215,6 +215,10 @@ export class QueueService extends BaseService {
         return this.jobRepository.queue({ name: JobName.AssetEncodeVideoQueueAll, data: { force } });
       }
 
+      case QueueName.VideoTrickplay: {
+        return this.jobRepository.queue({ name: JobName.AssetGenerateTrickplayQueueAll, data: { force } });
+      }
+
       case QueueName.StorageTemplateMigration: {
         return this.jobRepository.queue({ name: JobName.StorageTemplateMigration });
       }
