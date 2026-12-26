@@ -16,10 +16,9 @@
     calculateFittedFontSize(ocrBox.text, dimensions.width, dimensions.height, ocrBox.verticalMode) + 'px',
   );
 
-  const handleSelectStart = (event: Event) => {
+  const selectBoxText = (event: Event) => {
     const target = event.currentTarget as HTMLElement;
     requestAnimationFrame(() => {
-      // eslint-disable-next-line unicorn/no-unnecessary-global-this
       const selection = globalThis.getSelection();
       if (selection) {
         selection.selectAllChildren(target);
@@ -44,13 +43,13 @@
 
 <div
   class={[
-    'absolute top-0 left-0 flex items-center justify-center',
-    'pointer-events-auto cursor-text border-2 border-blue-500',
-    'focus:z-1 focus:border-3 focus:border-blue-600 focus:outline-none',
-    isTouch
-      ? 'bg-black/60 text-white select-all'
-      : 'bg-blue-500/10 text-transparent transition-colors select-text hover:z-1 hover:border-3 hover:border-blue-600 hover:bg-black/60 hover:text-white',
-    ocrBox.verticalMode === 'none' ? 'px-2 py-1 whitespace-nowrap' : 'px-1 py-2',
+    'ocr-live-text-box absolute top-0 left-0 flex items-center justify-center rounded-[3px]',
+    'pointer-events-auto cursor-text text-transparent transition-colors duration-150',
+    'bg-sky-300/[0.09] shadow-[inset_0_0_0_1px_rgba(125,211,252,0.22)]',
+    'hover:z-1 hover:bg-sky-400/[0.20] hover:shadow-[inset_0_0_0_1px_rgba(56,189,248,0.55)]',
+    'focus-visible:z-1 focus-visible:bg-sky-400/[0.24] focus-visible:shadow-[inset_0_0_0_1.5px_rgba(56,189,248,0.85)] focus-visible:outline-none',
+    isTouch ? 'select-all' : 'select-text',
+    ocrBox.verticalMode === 'none' ? 'px-0.5 whitespace-nowrap' : 'py-0.5',
   ]}
   style="font-size: {fontSize}; width: {dimensions.width}px; height: {dimensions.height}px; transform: {transform}; transform-origin: 0 0; touch-action: none; {verticalStyle}"
   data-testid="ocr-box"
@@ -58,7 +57,15 @@
   tabindex="0"
   role="button"
   aria-label={ocrBox.text}
-  onselectstart={isTouch ? handleSelectStart : undefined}
+  onselectstart={isTouch ? selectBoxText : undefined}
+  ondblclick={selectBoxText}
 >
   {ocrBox.text}
 </div>
+
+<style>
+  .ocr-live-text-box::selection {
+    background: rgba(56, 189, 248, 0.42);
+    color: transparent;
+  }
+</style>
