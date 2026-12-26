@@ -16,7 +16,7 @@
 **Lumina** (`immich-experimental`) is an independent, experimental fork of [Immich](https://github.com/immich-app/immich) built for macOS on Apple Silicon. It preserves full API and protocol compatibility with upstream Immich mobile and SDK clients while re-engineering video playback, Trickplay scrubbing, native Apple Silicon ML/OCR, multi-frame upright face recognition, persistent semantic search caching, and large-library uploads.
 
 - **Upstream base:** `immich-app/immich` `main` @ `v4.0.0-rc.0` (`85f70ad87`)
-- **Fork version:** `v0.5.1` (full chronological archive in [`CHANGELOG.md`](CHANGELOG.md))
+- **Fork version:** `v0.5.1`
 - **Runtime target:** Native macOS Server + ML on Apple Silicon (Neural Engine, CoreML, Metal GPU, VideoToolbox) backed by isolated Postgres 19 + Valkey containers
 
 > **Disclaimer:** Lumina is not affiliated with, endorsed by, or supported by the Immich team. Do not open issues from this fork on upstream Immich's repository or Discord. Always keep a [3-2-1 backup](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/) before running experimental builds against personal media.
@@ -120,7 +120,6 @@ Open **`http://127.0.0.1:3283/`**.
 
 ## Documentation & License
 
-- **Full Change Archive:** [`CHANGELOG.md`](CHANGELOG.md)
 - **Isolated Side-by-Side Setup:** [`docs/isolated-environment.md`](docs/isolated-environment.md)
 - **Apple Silicon Native Notes:** [`docs/apple-silicon-native.md`](docs/apple-silicon-native.md)
 - **Upstream Project:** Built on [Immich](https://immich.app) ([`immich-app/immich`](https://github.com/immich-app/immich)) under the **GNU AGPL-3.0** license.
