@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 37
-- **Total Git Commits Created Across All Entries:** 78
+- **Total Separate Work Sessions Logged:** 38
+- **Total Git Commits Created Across All Entries:** 79
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #38 | 2026-12-26T02:33:59Z | Add Zero-Decode BSF Keyframe-Drop Pipeline for VP9/MKV and 4K Trickplay Speedup | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`a435e1932`) | [Jump to Entry #38](#entry-38) |
 | Entry #37 | 2026-12-26T02:20:57Z | Add Dedicated Video Trickplay Queue, Admin UI Card, and Denser 0.5s-5s Sampling (Lumina v0.4.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`026af5129`) | [Jump to Entry #37](#entry-37) |
 | Entry #36 | 2026-12-26T01:30:17Z | Add Jellyfin-Style Video Trickplay Sprite Thumbnails and Hover Previews (Lumina v0.4.0) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`03f788360`) | [Jump to Entry #36](#entry-36) |
 | Entry #35 | 2026-12-26T01:10:11Z | Redesign Photo Viewer OCR Live Text Overlay and Floating Copy All Pill (Lumina v0.3.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`97ebde1e8`) | [Jump to Entry #35](#entry-35) |
@@ -2059,5 +2060,48 @@ Regenerated `open-api/immich-openapi-specs.json` and `packages/sdk/src/fetch-cli
   - Live 4K 60fps 10-bit HEVC DJI clip (`65.3s`) FFmpeg benchmark on Apple M4: `-hwaccel videotoolbox -skip_frame nokey` = **`2.4 s`** (`632.8 KB`) vs software `-skip_frame nokey` = **`6.9 s`** vs `-hwaccel videotoolbox` full decode = **`54.9 s`** (**23× faster**).
   - Live **VideoTrickplay Missing** backfill started on isolated Redis queue (`4` active workers, `0` failed, progressing live in `/admin/queues`).
 - **Breaking Changes / Side Effects:** None. Bumping `TRICKPLAY_VERSION` from `1` to `2` transparently treats any earlier `v1` (`1s`) trickplay manifests as missing so they regenerate at the denser `v2` (`0.5s–5s`) cadence. Production Immich containers untouched.
+
+---
+
+<a id="entry-38"></a>
+## [Entry #38] 2026-12-26T02:33:59Z — Add Zero-Decode BSF Keyframe-Drop Pipeline for VP9/MKV and 4K Trickplay Speedup
+
+- **Date & Exact Timestamp:** `2026-12-26T02:33:59Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Changed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`a435e1932`)`
+  - Commit `a435e1932` (`2026-12-26T02:33:58Z`): `perf(video): use zero-decode BSF keyframe-drop pipeline for VP9/MKV and 4K trickplay generation`
+- **Files Touched Summary:** `1 file changed, 130 insertions(+), 9 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Diagnosed why the live `VideoTrickplay` backfill appeared stuck around 880 waiting jobs: the active workers were processing 23-minute (`1380s`, 1080p) **VP9 `.mkv`** episodes. Apple Silicon VideoToolbox does not hardware-decode VP9, and FFmpeg's VP9 decoder ignores `-skip_frame nokey` (as well as Matroska ignoring `-discard nokey` on those streams), causing FFmpeg to software-decode all ~41,370 frames on CPU (`~60–120s+` per episode).
+
+Replaced single-process `-skip_frame nokey` with a **two-stage zero-decode bitstream-filter (BSF) keyframe-drop pipeline** in `server/src/utils/trickplay.ts`:
+- **Stage 1 (zero decode):** `ffmpeg -i <input> -map 0:v:0 -c:v copy -bsf:v noise=drop=not(key) -f matroska pipe:1` strips 98–99.5% of non-keyframe packets at demux speed before any decoder touches them, while preserving display-matrix rotation `side_data` on portrait `.mov`/`.mp4` files.
+- **Stage 2 (tiling decode):** `ffmpeg [-hwaccel videotoolbox] -i pipe:0 -vf fps=...,scale=...,pad=...,tile=...` decodes only the surviving keyframes (hardware VideoToolbox for H.264/HEVC/AV1/ProRes, software fallback for VP9) and writes the sprite sheets, with automatic fallback to direct decoding if any container rejects Matroska copy.
+
+This cut 23-minute 1080p VP9 `.mkv` generation from `60–120s+` down to **`5.2 s`** uncontended, and 65.3s 4K 60fps 10-bit HEVC DJI footage from `54.9 s` (full) / `2.4 s` (`-skip_frame nokey`) down to **`1.68 s`** (**20–33× speedup**).
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`server/src/utils/trickplay.ts`** (`+130 / -9`):
+  - **Functions / Classes / Symbols Modified:** `buildVideoFilter`, `runFfmpegTrickplay`, `runFfmpegKeyframeDropPipeline`, `runFfmpegWithFallback`.
+  - **Detailed Breakdown of Changes:** Extracted shared `buildVideoFilter`; added `runFfmpegKeyframeDropPipeline` spawning paired demux (`-c:v copy -bsf:v noise=drop=not(key) -f matroska pipe:1`) and decode (`-hwaccel videotoolbox` on macOS -> software fallback) `ffmpeg` processes with `120s` timeout, safe `EPIPE` handling, and clean process teardown; updated `runFfmpegWithFallback` to run the BSF keyframe-drop pipeline first whenever `skipNonKey` is enabled, falling back cleanly to direct single-process decode on error.
+  - **Reason & Technical Impact:** Eliminates CPU-bound full-frame VP9 decoding stalls and accelerates all 4K and long-form videos by 20–33× while preserving portrait video rotation metadata.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich exec vitest run --config test/vitest.config.mjs src/utils/trickplay.spec.ts` — **7/7 passed** (`6.53s`).
+  - `pnpm --filter immich run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built and restarted cleanly (`{"res":"pong"}`).
+  - Live Apple M4 benchmarks:
+    - 23-minute 335 MB 1080p VP9 `.mkv`: **`5.21 s`** (`4` sheets, `rc=(0,0)`), down from `60–120s+` CPU stall.
+    - 65.3s 4K 60fps 10-bit HEVC DJI `.mp4`: **`1.68 s`** (`bsf+vt`, `632 KB`), down from `54.9 s` full decode (`33×` faster).
+    - Rotated portrait `.mov` (`orientation=6`): verified Matroska remux preserves `side_data_list.rotation = -90`.
+  - Live `VideoTrickplay` queue check post-restart: actively draining `~8–15` long VP9 episodes per `10s`, `134` manifests written, **`0` failed**.
+- **Breaking Changes / Side Effects:** None. Production Immich containers untouched.
 
 ---
