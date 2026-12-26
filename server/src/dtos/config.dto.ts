@@ -478,6 +478,19 @@ const AdminConfigSchemaWithVisibility = z
     user: z
       .object({ deleteDelay: z.int().min(1).describe('Delete delay').meta({ visibility: User }) })
       .meta({ id: 'AdminConfigUserDto' }),
+    trickplay: z
+      .object({
+        enabled: configBool
+          .describe('Whether video trickplay generation and hover previews are enabled')
+          .meta({ visibility: User }),
+        tileSize: z.int().min(160).max(640).describe('Maximum tile dimension in pixels'),
+        quality: z.int().min(1).max(100).describe('JPEG quality (1-100)'),
+        intervalScale: z.number().min(0.25).max(4).describe('Frame interval multiplier').meta({ format: 'double' }),
+        maxTiles: z.int().min(50).max(2000).describe('Maximum trickplay tiles per video'),
+        hardwareAcceleration: configBool.describe('Use hardware acceleration when decoding videos for trickplay'),
+        generateOnDemand: configBool.describe('Generate and cache trickplay on first playback if missing'),
+      })
+      .meta({ id: 'AdminConfigTrickplayDto' }),
   })
   .describe('Configuration properties that are visible to the admin')
   .meta({ id: 'AdminConfigDto' });
@@ -961,5 +974,14 @@ export const defaults = Object.freeze<SystemConfig>({
   },
   user: {
     deleteDelay: 7,
+  },
+  trickplay: {
+    enabled: true,
+    tileSize: 320,
+    quality: 85,
+    intervalScale: 1,
+    maxTiles: 1200,
+    hardwareAcceleration: true,
+    generateOnDemand: true,
   },
 });

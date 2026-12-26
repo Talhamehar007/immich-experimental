@@ -237,6 +237,15 @@ const updatedConfig = Object.freeze<SystemConfig>({
     enabled: true,
     days: 10,
   },
+  trickplay: {
+    enabled: true,
+    tileSize: 320,
+    quality: 85,
+    intervalScale: 1,
+    maxTiles: 1200,
+    hardwareAcceleration: true,
+    generateOnDemand: true,
+  },
   theme: {
     customCss: '',
   },

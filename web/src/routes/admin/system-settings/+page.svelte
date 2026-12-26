@@ -16,6 +16,7 @@
     mdiDatabaseOutline,
     mdiFileCheckOutline,
     mdiFileDocumentOutline,
+    mdiFilmstripBoxMultiple,
     mdiFolderOutline,
     mdiImageOutline,
     mdiLockOutline,
@@ -48,6 +49,7 @@
   import ServerSettings from './ServerSettings.svelte';
   import ThemeSettings from './ThemeSettings.svelte';
   import TrashSettings from './TrashSettings.svelte';
+  import TrickplaySettings from './TrickplaySettings.svelte';
   import UserSettings from './UserSettings.svelte';
 
   type Props = {
@@ -198,6 +200,13 @@
       subtitle: $t('admin.transcoding_settings_description'),
       key: 'video-transcoding',
       icon: mdiVideoOutline,
+    },
+    {
+      component: TrickplaySettings,
+      title: $t('admin.trickplay_settings'),
+      subtitle: $t('admin.trickplay_settings_description'),
+      key: 'video-trickplay',
+      icon: mdiFilmstripBoxMultiple,
     },
   ];
 

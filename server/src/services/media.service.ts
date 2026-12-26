@@ -558,6 +558,11 @@ export class MediaService extends BaseService {
 
   @OnJob({ name: JobName.AssetGenerateTrickplayQueueAll, queue: QueueName.VideoTrickplay })
   async handleQueueVideoTrickplay({ force }: JobOf<JobName.AssetGenerateTrickplayQueueAll>): Promise<JobStatus> {
+    const { trickplay } = await this.getConfig({ withCache: true });
+    if (!trickplay.enabled) {
+      return JobStatus.Skipped;
+    }
+
     for await (const assets of batched(this.assetRepository.streamForVideoTrickplay())) {
       const jobs: JobItem[] = [];
       if (force) {
@@ -587,6 +592,11 @@ export class MediaService extends BaseService {
 
   @OnJob({ name: JobName.AssetGenerateTrickplay, queue: QueueName.VideoTrickplay })
   async handleGenerateTrickplay({ id, force }: JobOf<JobName.AssetGenerateTrickplay>): Promise<JobStatus> {
+    const { trickplay } = await this.getConfig({ withCache: true });
+    if (!trickplay.enabled) {
+      return JobStatus.Skipped;
+    }
+
     const asset = await this.assetRepository.getForTrickplay(id);
     if (!asset) {
       return JobStatus.Skipped;
@@ -607,6 +617,7 @@ export class MediaService extends BaseService {
       width,
       height,
       force,
+      settings: trickplay,
     });
 
     return manifest ? JobStatus.Success : JobStatus.Skipped;
