@@ -129,14 +129,14 @@ test('resume paused jobs resumes every paused queue', async ({ data, render, set
   await expect.element(app.admin.queues.resumePausedButton, beforeNextRefresh).not.toBeInTheDocument();
 });
 
-test('refreshes the queues every three seconds', async ({ data, render, settle, app }) => {
+test('refreshes the queues every second', async ({ data, render, settle, app }) => {
   data.addQueues(factory.queue({ name: QueueName.ThumbnailGeneration, statistics: { active: 1, waiting: 2 } }));
   await render(Page, load);
   await settle();
   await expect.element(app.admin.queues.count(thumbnails, 2), beforeNextRefresh).toBeVisible();
 
   data.addQueues(factory.queue({ name: QueueName.ThumbnailGeneration, statistics: { active: 1, waiting: 9 } }));
-  vi.advanceTimersByTime(2999);
+  vi.advanceTimersByTime(999);
   await settle();
   await expect.element(app.admin.queues.count(thumbnails, 2), beforeNextRefresh).toBeVisible();
 
