@@ -175,6 +175,28 @@ export class AssetMediaController {
     await sendFile(res, next, () => this.service.playbackVideo(auth, id), this.logger, { faststart: true, req });
   }
 
+  @Get(':id/video/trickplay')
+  @Authenticated({ permission: Permission.AssetView, sharedLink: true })
+  @CrossOriginResource()
+  getVideoTrickplay(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto) {
+    return this.service.getTrickplayManifest(auth, id);
+  }
+
+  @Get(':id/video/trickplay/:index')
+  @FileResponse()
+  @Authenticated({ permission: Permission.AssetView, sharedLink: true })
+  @CrossOriginResource()
+  async getVideoTrickplaySheet(
+    @Auth() auth: AuthDto,
+    @Param() { id }: UUIDParamDto,
+    @Param('index') rawIndex: string,
+    @Res() res: Response,
+    @Next() next: NextFunction,
+  ) {
+    const index = /^\d+$/.test(rawIndex) ? Number(rawIndex) : -1;
+    await sendFile(res, next, () => this.service.getTrickplaySheet(auth, id, index), this.logger);
+  }
+
   @Post('bulk-upload-check')
   @Authenticated({ permission: Permission.AssetUpload })
   @Endpoint({

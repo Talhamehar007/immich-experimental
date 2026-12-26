@@ -43,6 +43,7 @@ import { checkFaceVisibility, checkOcrVisibility } from 'src/utils/editor.js';
 import { BaseConfig, ThumbnailConfig } from 'src/utils/media.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { batched, clamp } from 'src/utils/misc.js';
+import { ensureTrickplay } from 'src/utils/trickplay.js';
 import { getOutputDimensions } from 'src/utils/transform.js';
 
 interface UpsertFileOptions {
@@ -541,6 +542,16 @@ export class MediaService extends BaseService {
       this.mediaRepository.generateThumbhash(bitmap, {}),
       this.mediaRepository.generateThumbnail(bitmap, thumbnailOptions, thumbnailFile.path),
       this.mediaRepository.generateThumbnail(bitmap, previewOptions, previewFile.path),
+      ensureTrickplay({
+        assetId: asset.id,
+        ownerId: asset.ownerId,
+        originalPath: asset.originalPath,
+        durationSeconds: format.duration,
+        width: videoStream.width,
+        height: videoStream.height,
+      }).catch((error: unknown) => {
+        this.logger.warn(`Failed to generate trickplay thumbnails for video ${asset.id}: ${error}`);
+      }),
     ]);
 
     return {

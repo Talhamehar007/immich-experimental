@@ -18,6 +18,17 @@ export interface SpeedOption {
 
 export type VideoFitMode = 'contain' | 'cover';
 
+export interface TrickplayManifest {
+  version: number;
+  interval: number;
+  width: number;
+  height: number;
+  cols: number;
+  rows: number;
+  count: number;
+  sheets: number;
+}
+
 export interface VideoStats {
   assetId: string;
   viewport: string;

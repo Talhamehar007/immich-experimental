@@ -1,7 +1,7 @@
 <p align="center">
   <br/>
   <a href="https://opensource.org/license/agpl-v3"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg?color=3F51B5&style=for-the-badge&label=License&logoColor=000000&labelColor=ececec" alt="License: AGPLv3"></a>
-  <img src="https://img.shields.io/badge/Lumina-v0.3.1-38BDF8?style=for-the-badge&logoColor=white&labelColor=0F172A" alt="Lumina v0.3.1">
+  <img src="https://img.shields.io/badge/Lumina-v0.4.0-38BDF8?style=for-the-badge&logoColor=white&labelColor=0F172A" alt="Lumina v0.4.0">
   <img src="https://img.shields.io/badge/Apple_Silicon-CoreML_%2B_VideoToolbox-F59E0B?style=for-the-badge&logoColor=white&labelColor=0F172A" alt="Apple Silicon Accelerated">
   <br/>
   <br/>
@@ -14,7 +14,7 @@
     width="120"
   />
 </p>
-<h1 align="center">Lumina <small>(<code>v0.3.1</code>)</small></h1>
+<h1 align="center">Lumina <small>(<code>v0.4.0</code>)</small></h1>
 <h3 align="center">High-performance self-hosted photo &amp; video platform — Apple Silicon, Rust Faststart &amp; Instant 4K Playback Edition</h3>
 <br/>
 
@@ -30,7 +30,7 @@ It is not affiliated with, endorsed by, or supported by the Immich team. Please 
 
 | | |
 | :--- | :--- |
-| **Lumina version** | `v0.3.1` (independent semantic versioning; preserves upstream protocol compatibility for mobile/SDK clients) |
+| **Lumina version** | `v0.4.0` (independent semantic versioning; preserves upstream protocol compatibility for mobile/SDK clients) |
 | **Upstream core base** | `immich-app/immich` `main` @ `v4.0.0-rc.0` (`85f70ad87`, 2026-12-24) |
 | **Divergence** | **0 behind** upstream `main` (tracked in [`CHANGELOG.md`](CHANGELOG.md)) |
 | **Primary target** | macOS on Apple Silicon (M-series with CoreML / ANE / Metal GPU / VideoToolbox) |
@@ -43,14 +43,14 @@ It is not affiliated with, endorsed by, or supported by the Immich team. Please 
 | :--- | :--- | :--- |
 | **Instant 4K Direct Play (Rust Faststart)** | Trailing-`moov` MP4/MOV files (DJI, iPhone, cinema cameras) require multiple HTTP range round-trips or pre-transcoding before playback begins. | **Zero-copy pure-Rust virtual MP4 faststart** (`native/crates/native_core/src/mp4.rs` + `@immich/native-core` `mp4FaststartPlan`, ~1 ms plan time on 250 MB 4K clips) with LRU-cached HTTP Range remapping (`server/src/utils/faststart.ts`) that streams `moov` up front with zero disk copies. |
 | **Live HLS Cold-Start Optimization** | VideoToolbox transcodes copy frames through CPU memory for scaling, use B-frames, and suffer TTFB-triggered ABR downgrades and prewarm segment-ready races. | **Zero-copy `scale_vt` + low-latency VideoToolbox** (`-prio_speed 1 -bf 0`), TTFB-immune `NoAbandonAbrController`, `x-immich-hls-position` / `x-immich-hls-init-segment` headers, and race-free `HlsService`/`TranscodingService` segment completion handoff. |
-| **Video Player UI/UX & Default Source Quality** | Standard controls; defaults to transcoded streams with flat settings menu and hardcoded `HD` gear badge. | **Defaults to Original (Source) Direct Play** with automatic one-shot fallback to Adaptive HLS if native decoding fails. Features a glassmorphic HUD settings menu with live stream status strip (`Direct Play · Source` / `Live Transcode · HLS`), **1-tap quick-speed chips** (`0.5x`–`2x`), `0.25x`–`3x` fine-tune slider/stepper, dynamic **`8K`/`4K`/`2K`/`HD` gear badge**, PiP, gesture overlays, and live **Stats for Nerds**. |
+| **Video Player UI/UX, Trickplay & Default Source Quality** | Standard controls; defaults to transcoded streams with flat settings menu, hardcoded `HD` gear badge, and timestamp-only hover tooltip. | **Defaults to Original (Source) Direct Play** with automatic one-shot fallback to Adaptive HLS if native decoding fails. Features **Jellyfin-style Trickplay sprite previews** (generated automatically in the video thumbnail job via `-skip_frame nokey` with aspect-aware landscape/portrait HiDPI tiles and clamped YouTube/IINA hover cards), glassmorphic HUD settings menu with live stream status strip, **1-tap quick-speed chips** (`0.5x`–`2x`), `0.25x`–`3x` fine-tune slider/stepper, dynamic **`8K`/`4K`/`2K`/`HD` gear badge**, PiP, gesture overlays, and live **Stats for Nerds**. |
 | **Video Semantic Search (CLIP)** | Encodes only a single preview frame per video. | **Multi-frame temporal CLIP pooling:** uniformly samples up to **30 frames** across the video and stores an L2-normalised mean-pooled vector in `smart_search`. |
 | **Video Facial Recognition** | Detects faces only on the single preview thumbnail. | **Multi-frame face recognition & clustering:** runs detection across up to **30 sampled frames** and merges detections by cosine similarity. |
 | **Native Apple Vision ANE OCR & Live Text Overlay** | Two-stage ONNX PaddleOCR with thick solid blue debug borders and double-ghosted hover text over photos. | **Compiled Swift `Vision` ANE OCR** (`apple-vision` default on Apple Silicon, `apple-vision-fast` ~20 ms/photo, 3-card Admin Engine Picker) plus a refined **Apple Live Text photo overlay** (subtle translucent wash, zero harsh borders or double-ghosted text, crisp native `::selection`, and glassmorphic **Copy All** floating pill). |
 | **Apple Silicon Native ML** | Docker container runs ONNX Runtime on CPU emulation without ANE or Metal GPU. | **Native outside-Docker ML (`127.0.0.1:3004`):** `CoreMLExecutionProvider` (ANE + Metal GPU), in-process Uvicorn avoiding macOS `fork()` Mach-port crashes, and dedicated data-volume `TMPDIR` preventing boot-disk `ENOSPC`. |
 | **Apple Silicon VideoToolbox** | Assumes Linux `/dev/dri`; WebP thumbnails and `tonemapx` filters fail on Homebrew FFmpeg. | **Native `h264_videotoolbox` / `hevc_videotoolbox`** with loop-safe `bin/ffmpeg` shim + `ffmpeg-videotoolbox.sh` (`cwebp` fallback, `tonemapx` translation, and single-frame PNG thumbnail stability). |
 | **Timeline & Thumbnail Reliability** | Scroll-driven prop updates and negative SW caching could leave tiles stuck on blurry thumbhashes. | Fixed Service Worker 5-min negative caching and stale cancel races, added `Image.svelte` `complete` fast-path & bounded retries, and guarded `Thumbnail.svelte`/`ImageThumbnail.svelte` `$effect.pre` resets against unchanged asset references. |
-| **Branding, Sidebar & Admin UX** | Upstream Immich branding, `New update!` banner, always-visible Backups link, and JSON config import failing on env-locked fields. | Custom **Lumina `v0.3.1`** geometric aperture logo & PWA icons, clean server status without upstream update nags, **opt-in Backups sidebar toggle** (hidden by default; configurable in User Settings), and **env-lock-aware Admin JSON config import**. |
+| **Branding, Sidebar & Admin UX** | Upstream Immich branding, `New update!` banner, always-visible Backups link, and JSON config import failing on env-locked fields. | Custom **Lumina `v0.4.0`** geometric aperture logo & PWA icons, clean server status without upstream update nags, **opt-in Backups sidebar toggle** (hidden by default; configurable in User Settings), and **env-lock-aware Admin JSON config import**. |
 | **Side-by-Side Isolated Deployment** | Default ports (`2283`, `5432`, `6379`, `3003`) collide with an existing production Immich server. | **Zero-interference isolated stack:** `docker/docker-compose.isolated.yml` + `scripts/apple-silicon/immich-macos.sh` on loopback ports `3283` (Server), `3004` (Native ML), `5433` (Postgres), `6380` (Redis), and isolated `immich_exp_network`. |
 
 ### Additional Hardening & Reliability Fixes

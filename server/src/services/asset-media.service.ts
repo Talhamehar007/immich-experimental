@@ -41,6 +41,14 @@ import {
 } from 'src/utils/file.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { fromChecksum } from 'src/utils/request.js';
+import {
+  ensureTrickplay,
+  getTrickplayDirectory,
+  getTrickplaySheetPath,
+  parseDurationString,
+  readTrickplayManifest,
+  type TrickplayManifest,
+} from 'src/utils/trickplay.js';
 
 export interface AssetMediaRedirectResponse {
   targetSize: AssetMediaSize | 'original';
@@ -301,6 +309,66 @@ export class AssetMediaService extends BaseService {
     return new ImmichFileResponse({
       path: filepath,
       contentType: mimeTypes.lookup(filepath),
+      cacheControl: CacheControl.PrivateWithCache,
+    });
+  }
+
+  async getTrickplayManifest(auth: AuthDto, id: string): Promise<TrickplayManifest> {
+    await this.requireAccess({ auth, permission: Permission.AssetView, ids: [id] });
+
+    const asset = await this.assetRepository.getForTrickplay(id);
+    if (!asset) {
+      throw new NotFoundException('Asset not found or asset is not a video');
+    }
+
+    const dir = getTrickplayDirectory(asset.ownerId, asset.id);
+    const cached = await readTrickplayManifest(dir);
+    if (cached) {
+      return cached;
+    }
+
+    const orientation = Number(asset.orientation ?? 0);
+    const rotated = orientation === 5 || orientation === 6 || orientation === 7 || orientation === 8;
+    const rawWidth = asset.exifImageWidth ?? 0;
+    const rawHeight = asset.exifImageHeight ?? 0;
+    const width = rotated ? rawHeight : rawWidth;
+    const height = rotated ? rawWidth : rawHeight;
+
+    const generated = await ensureTrickplay({
+      assetId: asset.id,
+      ownerId: asset.ownerId,
+      originalPath: asset.originalPath,
+      durationSeconds: parseDurationString(asset.duration),
+      width,
+      height,
+    });
+    if (!generated) {
+      throw new NotFoundException('Trickplay thumbnails unavailable for this video');
+    }
+    return generated;
+  }
+
+  async getTrickplaySheet(auth: AuthDto, id: string, index: number): Promise<ImmichFileResponse> {
+    await this.requireAccess({ auth, permission: Permission.AssetView, ids: [id] });
+
+    if (!Number.isInteger(index) || index < 0) {
+      throw new NotFoundException('Invalid trickplay sheet index');
+    }
+
+    const asset = await this.assetRepository.getForTrickplay(id);
+    if (!asset) {
+      throw new NotFoundException('Asset not found or asset is not a video');
+    }
+
+    const dir = getTrickplayDirectory(asset.ownerId, asset.id);
+    const manifest = await readTrickplayManifest(dir);
+    if (!manifest || index >= manifest.sheets) {
+      throw new NotFoundException('Trickplay sheet not found');
+    }
+
+    return new ImmichFileResponse({
+      path: getTrickplaySheetPath(dir, index),
+      contentType: 'image/jpeg',
       cacheControl: CacheControl.PrivateWithCache,
     });
   }

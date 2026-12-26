@@ -16,7 +16,7 @@
     mdiVolumeMute,
     mdiWindowMaximize,
   } from '@mdi/js';
-  import type { QualityOption, SpeedOption, VideoFitMode } from './types';
+  import type { QualityOption, SpeedOption, TrickplayManifest, VideoFitMode } from './types';
   import VideoScrubber from './VideoScrubber.svelte';
   import VideoSettingsMenu from './VideoSettingsMenu.svelte';
 
@@ -25,6 +25,8 @@
     currentTime: number;
     duration: number;
     buffered: TimeRanges | null;
+    trickplay?: TrickplayManifest | null;
+    trickplaySheetUrl?: (sheetIndex: number) => string;
     volume: number;
     isMuted: boolean;
     playbackRate: number;
@@ -66,6 +68,8 @@
     currentTime,
     duration,
     buffered,
+    trickplay = null,
+    trickplaySheetUrl,
     volume,
     isMuted,
     playbackRate,
@@ -197,7 +201,7 @@
 >
   <!-- YouTube Scrubber Bar -->
   <div class="px-1">
-    <VideoScrubber {currentTime} {duration} {buffered} {onSeek} {onScrubStateChange} />
+    <VideoScrubber {currentTime} {duration} {buffered} {trickplay} {trickplaySheetUrl} {onSeek} {onScrubStateChange} />
   </div>
 
   <!-- Bottom Buttons Row -->

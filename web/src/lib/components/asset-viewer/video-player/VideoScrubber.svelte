@@ -1,13 +1,27 @@
 <script lang="ts">
+  import type { TrickplayManifest } from './types';
+
   interface Props {
     currentTime: number;
     duration: number;
     buffered: TimeRanges | null;
+    trickplay?: TrickplayManifest | null;
+    trickplaySheetUrl?: (sheetIndex: number) => string;
     onSeek: (time: number) => void;
     onScrubStateChange?: (isScrubbing: boolean) => void;
   }
 
-  let { currentTime, duration, buffered, onSeek, onScrubStateChange = () => {} }: Props = $props();
+  let {
+    currentTime,
+    duration,
+    buffered,
+    trickplay = null,
+    trickplaySheetUrl,
+    onSeek,
+    onScrubStateChange = () => {},
+  }: Props = $props();
+
+  const MAX_PREVIEW_SIDE = 192;
 
   let trackElement: HTMLDivElement | undefined = $state();
   let isDragging = $state(false);
@@ -21,6 +35,39 @@
   const progressPercent = $derived(
     safeDuration > 0 ? Math.min(100, Math.max(0, (displayTime / safeDuration) * 100)) : 0,
   );
+
+  const trickplayPreview = $derived.by(() => {
+    if (!trickplay || !trickplaySheetUrl || trickplay.count <= 0 || trickplay.interval <= 0) {
+      return null;
+    }
+
+    const scale = MAX_PREVIEW_SIDE / Math.max(trickplay.width, trickplay.height);
+    const displayWidth = Math.round(trickplay.width * scale);
+    const displayHeight = Math.round(trickplay.height * scale);
+
+    const tileIndex = Math.min(trickplay.count - 1, Math.max(0, Math.floor(hoverTime / trickplay.interval)));
+    const perSheet = trickplay.cols * trickplay.rows;
+    const sheetIndex = Math.min(trickplay.sheets - 1, Math.floor(tileIndex / perSheet));
+    const indexInSheet = tileIndex % perSheet;
+    const col = indexInSheet % trickplay.cols;
+    const row = Math.floor(indexInSheet / trickplay.cols);
+
+    const trackWidth = trackElement?.clientWidth || 0;
+    const halfWidth = displayWidth / 2;
+    const clampedX =
+      trackWidth > displayWidth ? Math.min(trackWidth - halfWidth, Math.max(halfWidth, hoverX)) : hoverX;
+
+    return {
+      url: trickplaySheetUrl(sheetIndex),
+      displayWidth,
+      displayHeight,
+      bgWidth: trickplay.cols * displayWidth,
+      bgHeight: trickplay.rows * displayHeight,
+      bgX: -(col * displayWidth),
+      bgY: -(row * displayHeight),
+      left: clampedX,
+    };
+  });
 
   const bufferedPercent = $derived.by(() => {
     if (!buffered || buffered.length === 0 || safeDuration <= 0) {
@@ -182,14 +229,37 @@
   onpointerenter={() => (isHovering = true)}
   onpointerleave={() => (isHovering = false)}
 >
-  <!-- Hover timestamp tooltip (YouTube style pill) -->
   {#if (isHovering || isDragging) && duration > 0}
-    <div
-      class="pointer-events-none absolute -top-8 z-30 -translate-x-1/2 rounded-sm bg-black/85 px-1.5 py-0.5 text-xs font-semibold text-white tabular-nums shadow-md backdrop-blur-xs transition-opacity duration-150"
-      style:left="{hoverX}px"
-    >
-      {formatTime(hoverTime)}
-    </div>
+    {#if trickplayPreview}
+      <div
+        class="pointer-events-none absolute bottom-7 z-30 flex -translate-x-1/2 flex-col items-center gap-1.5"
+        style:left="{trickplayPreview.left}px"
+        data-testid="trickplay-preview"
+      >
+        <div
+          class="relative overflow-hidden rounded-lg border border-white/25 bg-black shadow-2xl ring-1 ring-black/60"
+          style:width="{trickplayPreview.displayWidth}px"
+          style:height="{trickplayPreview.displayHeight}px"
+          style:background-image={`url("${trickplayPreview.url}")`}
+          style:background-size="{trickplayPreview.bgWidth}px {trickplayPreview.bgHeight}px"
+          style:background-position="{trickplayPreview.bgX}px {trickplayPreview.bgY}px"
+          style:background-repeat="no-repeat"
+        >
+          <div
+            class="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 via-black/35 to-transparent px-2 pt-4 pb-1 text-center text-xs font-semibold text-white tabular-nums"
+          >
+            {formatTime(hoverTime)}
+          </div>
+        </div>
+      </div>
+    {:else}
+      <div
+        class="pointer-events-none absolute -top-8 z-30 -translate-x-1/2 rounded-sm bg-black/85 px-1.5 py-0.5 text-xs font-semibold text-white tabular-nums shadow-md backdrop-blur-xs transition-opacity duration-150"
+        style:left="{hoverX}px"
+      >
+        {formatTime(hoverTime)}
+      </div>
+    {/if}
   {/if}
 
   <!-- Progress Track Container -->
