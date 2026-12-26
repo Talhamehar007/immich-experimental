@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 40
-- **Total Git Commits Created Across All Entries:** 81
+- **Total Separate Work Sessions Logged:** 41
+- **Total Git Commits Created Across All Entries:** 82
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #41 | 2026-12-26T03:05:14Z | Fix CI ShellCheck, Prettier, ESLint, Mock Types, and Disable Upstream-Only Workflows | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`d2e1bc760`) | [Jump to Entry #41](#entry-41) |
 | Entry #40 | 2026-12-26T02:45:40Z | Fix 3s Keyframe Smearing and t=0 White Flash on 20s-2m Non-4K Trickplay Sprites | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`54b361f35`) | [Jump to Entry #40](#entry-40) |
 | Entry #39 | 2026-12-26T02:42:16Z | Add Full Admin Video Trickplay Settings, Enable/Disable Toggle, and Tunable Controls (Lumina v0.4.2) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`85c8b35b1`) | [Jump to Entry #39](#entry-39) |
 | Entry #38 | 2026-12-26T02:33:59Z | Add Zero-Decode BSF Keyframe-Drop Pipeline for VP9/MKV and 4K Trickplay Speedup | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`a435e1932`) | [Jump to Entry #38](#entry-38) |
@@ -2202,6 +2203,59 @@ Raised the non-4K keyframe-only threshold from `20s` to `120s`, switched `fps` t
   - Apple M4 full-decode benchmarks on `30s–33s` 720p/1080p clips: `sw+full` = `755–1,863 ms` vs `vt+full` = `2,202–3,048 ms` (`1.6–4×` faster).
   - `pnpm --filter immich run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly and restarted isolated stack (`{"res":"pong"}`).
   - Cleared `246` affected `19s–120s` non-4K `_trickplay` folders and triggered `VideoTrickplay` Missing queue — actively regenerating at `~6` clips/sec with `0` failures.
+- **Breaking Changes / Side Effects:** None. Production Immich containers untouched.
+
+---
+
+<a id="entry-41"></a>
+## [Entry #41] 2026-12-26T03:05:14Z — Fix CI ShellCheck, Prettier, ESLint, Mock Types, and Disable Upstream-Only Workflows
+
+- **Date & Exact Timestamp:** `2026-12-26T03:05:14Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`d2e1bc760`)`
+  - Commit `d2e1bc760` (`2026-12-26T03:05:14Z`): `chore(ci): fix ShellCheck, Prettier, ESLint, and mock typing issues across server and web`
+- **Files Touched Summary:** `47 files changed, 378 insertions(+), 303 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Investigated and resolved all failing GitHub Actions CI notifications on the fork (`Talhamehar007/immich-experimental`):
+1. **Disabled 16 upstream-only GitHub Actions workflows** via `gh workflow disable` (`docker.yml`, `static_analysis.yml`, `auto-close.yml`, `backport.yml`, `cache-cleanup.yml`, `close-duplicates.yml`, `draft-release.yml`, `fdroid.yml`, `fix-format.yml`, `merge-translations.yml`, `pr-label-validation.yml`, `pr-labeler.yml`, `prepare-release.yml`, `preview-label.yaml`, `sdk.yml`, `weblate-lock.yml`). `Docker` failed on every push due to upstream-only `docker.io/altran1502` / uppercase `ghcr.io/Talhamehar007` image names and missing `PUSH_O_MATIC_APP_CLIENT_ID` org secrets; `Static Code Analysis` failed on missing paid `DCM_CI_KEY` secrets.
+2. **Fixed all real CI errors in `Test` (`ShellCheck`, `Test & Lint Server`, `Lint Web`):**
+   - Eliminated 4 ShellCheck `SC2337` (`grep -q` in `pipefail` pipelines) warnings in `scripts/apple-silicon/immich-macos.sh` and `scripts/apple-silicon/ffmpeg-videotoolbox.sh`.
+   - Added missing `getForTrickplay` and `streamForVideoTrickplay` Vitest mocks to `server/test/repositories/asset.repository.mock.ts` so `server` `tsc --noEmit` passes cleanly.
+   - Resolved all Prettier and ESLint (`--max-warnings 0`) errors across every fork-modified `server/` and `web/` file, including `tscompat` feature guards for Picture-in-Picture in `VideoNativeViewer.svelte` and replacing the `Map` cache in `Thumbhash.svelte` with a plain null-prototype LRU dictionary to satisfy `svelte/prefer-svelte-reactivity` without reactive `$effect` loops.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`scripts/apple-silicon/immich-macos.sh`** (`+6 / -6`) & **`scripts/apple-silicon/ffmpeg-videotoolbox.sh`** (`+1 / -1`):
+  - **Functions / Classes / Symbols Modified:** `cmd_start()`, WebP fallback encoder check.
+  - **Detailed Breakdown of Changes:** Replaced `cmd | grep -q` pipelines under `set -euo pipefail` with string comparison / here-string `<<<` input to satisfy ShellCheck `SC2337`.
+  - **Reason & Technical Impact:** Eliminates `ShellCheck` CI job failure without altering runtime behavior.
+- **`server/test/repositories/asset.repository.mock.ts`** (`+2 / -0`) & **`server/test/repositories/media.repository.mock.ts`** (`+1 / -1`):
+  - **Functions / Classes / Symbols Modified:** `newAssetRepositoryMock`, `newMediaRepositoryMock`.
+  - **Detailed Breakdown of Changes:** Added `getForTrickplay: vitest.fn()` and `streamForVideoTrickplay: vitest.fn()` stubs; removed redundant `async` keyword on `withVideoSampleFrames` mock.
+  - **Reason & Technical Impact:** Restores strict `tsc --noEmit` compilation and `@typescript-eslint/require-await` compliance in server test mocks.
+- **`server/src/repositories/database.repository.ts`**, **`server/src/repositories/media.repository.ts`**, **`server/src/repositories/media.repository.spec.ts`**, **`server/src/services/asset-media.service.ts`**, **`server/src/services/media.service.ts`**, **`server/src/services/person.service.ts`**, **`server/src/services/smart-info.service.ts`**, **`server/src/utils/faststart.ts`**, **`server/src/utils/misc.ts`**, **`server/src/utils/trickplay.ts`**, and 7 formatted server files:
+  - **Functions / Classes / Symbols Modified:** `releaseLock`, `extractVideoSampleFrames`, `getTrickplayManifest`, `getTrickplaySheet`, `handleGenerateTrickplay`, `handleDetectFaces`, `handleEncodeClip`, `getFaststartPlan`, `parseSingleByteRange`, `parseDurationToSeconds`.
+  - **Detailed Breakdown of Changes:** Applied Prettier formatting and fixed all 35 ESLint errors (`unicorn/prefer-includes-over-repeated-comparisons`, `unicorn/prefer-early-return`, `unicorn/prefer-number-coercion`, `unicorn/prefer-number-is-safe-integer`, `unicorn/no-array-callback-reference`, `no-useless-assignment`, `@typescript-eslint/require-await`).
+  - **Reason & Technical Impact:** Makes `server:format`, `server:lint`, and `server:check` 100% green in CI.
+- **`web/src/lib/components/Thumbhash.svelte`**, **`web/src/lib/components/asset-viewer/OcrBoundingBox.svelte`**, **`web/src/lib/components/asset-viewer/VideoNativeViewer.svelte`**, **`web/src/lib/components/asset-viewer/video-player/VideoSettingsMenu.svelte`**, **`web/src/lib/stores/upload.ts`**, **`web/src/lib/utils/drag-drop-files.spec.ts`**, **`web/src/lib/utils/file-uploader.spec.ts`**, **`web/src/routes/+layout.svelte`**, **`web/src/routes/admin/system-settings/OcrEngineSettings.svelte`**, and 18 formatted web files:
+  - **Functions / Classes / Symbols Modified:** `getDecodedThumbhash`, `selectBoxText`, `togglePiP`, `handleVideoPointerDown`, `handleVideoPointerUp`, `updateProgress`, `isVisionModel`.
+  - **Detailed Breakdown of Changes:** Replaced `Map` cache in `Thumbhash.svelte` with null-prototype object + key array; added safe PiP feature checks for `tscompat` compliance; removed redundant `globalThis.` prefixes; simplified nested ternary in `upload.ts`; wrapped void promise shortcut handler and `.push()` callbacks; ran Prettier across all modified web files.
+  - **Reason & Technical Impact:** Makes `web:format`, `web:lint`, `web:check:typescript`, and `web:check:svelte` 100% green in CI.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich run check && pnpm --filter immich run format` — **0 errors**, all files formatted.
+  - `server` ESLint (`--max-warnings 0`) on all fork-modified files — **0 errors, 0 warnings**.
+  - `web` ESLint (`--max-warnings 0`) on all fork-modified files + `pnpm --filter immich-web run format && pnpm --filter immich-web run check:typescript && pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings**.
+  - `pnpm --filter immich exec vitest run --config test/vitest.config.mjs src/utils/faststart.spec.ts src/utils/misc.spec.ts src/repositories/media.repository.spec.ts src/services/person.service.spec.ts src/services/smart-info.service.spec.ts` — **174/174 passed** (`6.82s`).
+  - `pnpm --filter immich-web exec vitest run src/lib/utils/drag-drop-files.spec.ts src/lib/utils/file-uploader.spec.ts src/lib/components/asset-viewer/video-player/video-player.spec.ts` — **35/35 passed** (`6.08s`).
+  - Disabled 16 upstream-only GitHub Actions workflows on `Talhamehar007/immich-experimental` via `gh workflow disable`.
 - **Breaking Changes / Side Effects:** None. Production Immich containers untouched.
 
 ---

@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-26T02:45:41Z",
+  "generated_at": "2026-12-26T03:05:14Z",
   "totals": {
-    "entries": 40,
-    "commits": 81
+    "entries": 41,
+    "commits": 82
   },
   "entries": [
     {
@@ -567,6 +567,19 @@
         "54b361f35"
       ],
       "files": "2 files changed, 5 insertions(+), 5 deletions(-)"
+    },
+    {
+      "number": 41,
+      "title": "Fix CI ShellCheck, Prettier, ESLint, Mock Types, and Disable Upstream-Only Workflows",
+      "timestamp": "2026-12-26T03:05:14Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "d2e1bc760"
+      ],
+      "files": "47 files changed, 378 insertions(+), 303 deletions(-)"
     }
   ]
 }
