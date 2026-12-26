@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 30
-- **Total Git Commits Created Across All Entries:** 69
+- **Total Separate Work Sessions Logged:** 31
+- **Total Git Commits Created Across All Entries:** 70
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #31 | 2026-12-26T00:00:00Z | Fix Streamed Upload Total Count, BullMQ Prioritized Waiting Count, and Admin Queue Upload Banner (Lumina v0.2.3) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`87b3a412f`) | [Jump to Entry #31](#entry-31) |
 | Entry #30 | 2026-12-25T23:37:52Z | Stream Large-Directory Uploads in Bounded Batches to Prevent Tab Crashes (Lumina v0.2.2) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`d674f5e21`) | [Jump to Entry #30](#entry-30) |
 | Entry #29 | 2026-12-25T18:56:39Z | Fix Drag-and-Drop Lag, Stuck Overlay, and Chromium Error Code 5 WASM OOM Crash (Lumina v0.2.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`932d39470`) | [Jump to Entry #29](#entry-29) |
 | Entry #28 | 2026-12-25T18:49:29Z | Release Lumina v0.2.0 (Version Bump & Git Tag) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`d18dcaf68`) | [Jump to Entry #28](#entry-28) |
@@ -1638,5 +1639,86 @@ Bumped Lumina to **`v0.2.2`** across `web/src/lib/constants.ts`, `README.md`, an
   - `pnpm --filter immich-web exec vitest run src/lib/utils/drag-drop-files.spec.ts src/lib/utils/file-uploader.spec.ts src/lib/workers/hash-file.spec.ts src/service-worker/request.spec.ts` — **4 test files / 28 tests passed** (`drag-drop-files.spec.ts`: 5, `request.spec.ts`: 5, `hash-file.spec.ts`: 6, `file-uploader.spec.ts`: 12).
   - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`4.38s` + `13ms` service worker), restarted isolated stack (`{"res":"pong"}`), and verified `v0.2.2` in compiled bundle.
 - **Breaking Changes / Side Effects:** None. Production Immich containers and data untouched.
+
+---
+
+<a id="entry-31"></a>
+## [Entry #31] 2026-12-26T00:00:00Z — Fix Streamed Upload Total Count, BullMQ Prioritized Waiting Count, and Admin Queue Upload Banner (Lumina v0.2.3)
+
+- **Date & Exact Timestamp:** `2026-12-26T00:00:00Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`87b3a412f`)`
+  - Commit `87b3a412f` (`2026-12-26T00:00:00Z`): `fix(upload,queues): show true streamed upload totals and include prioritized BullMQ waiting jobs (v0.2.3)`
+- **Files Touched Summary:** `11 files changed, 283 insertions(+), 18 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Streaming large-directory uploads in 20-file batches (`v0.2.2`) eliminated Chromium tab crashes, but left two visibility UX bugs in upload and admin queue reporting:
+
+1. **Upload Panel remaining count stuck at `20` (`Remaining 20 - Processed 1,054/1,074`):** Because only the active 20-file streamed batch (or 25-file direct chunk) was pushed into `uploadAssetsStore` at a time, `$remainingUploads` only counted the active chunk and `$stats.total` grew in steps of 20 instead of showing the real directory total. Added a concurrent, zero-handle filename counter (`countSupportedFilesInSnapshot`) that scans `FileSystemDirectoryReader.readEntries()` in O(depth) RAM without ever calling `entry.file()`, coordinated race-free with `streamFileBatchesFromSnapshot` via `uploadAssetsStore`'s new `queuedBacklog` (`addQueuedTotal`, `adjustBacklog`, `addItems(..., { fromBacklog: true })`). Both streamed directory drops and direct multi-file chunks now immediately show the true full `Remaining` and `Processed / Total` counts while still opening at most 20 `File` handles at once.
+2. **BullMQ `prioritized` jobs omitted from `Waiting` counts (`JobRepository.getJobCounts`):** In BullMQ v5, jobs queued with `priority > 0` (notably `PersonGenerateThumbnail` with `{ priority: 1 }` on `QueueName.ThumbnailGeneration`) live in the `prioritized` sorted set rather than `wait`. Because `JobRepository.getJobCounts` only queried `active`, `completed`, `failed`, `delayed`, and `waiting`, queued prioritized jobs were invisible (`Waiting: 0`) while `Active` fluctuated `3 → 2 → 1`. Folding `prioritized` into `waiting` in `getJobCounts` restores accurate queue counts without changing the OpenAPI DTO shape.
+3. **Admin Job Queues upload visibility (`QueuePanel.svelte`):** When native M4 workers drain incoming server jobs faster than the browser uploads a 1,000+ file batch, `/admin/queues` showed `Waiting: 0` even while hundreds of files were still uploading from the client. Added a live browser-upload status banner at the top of `/admin/queues` whenever `$remainingUploads > 0`, displaying exact remaining and uploaded/total counts alongside server queue cards.
+
+Bumped Lumina to **`v0.2.3`** across `web/src/lib/constants.ts`, `README.md`, and annotated git tag `v0.2.3`.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/lib/utils/drag-drop-files.ts`** (`+86 / -0`):
+  - **Functions / Classes / Symbols Modified:** `countSupportedFilesInSnapshot`.
+  - **Detailed Breakdown of Changes:** Added a lazy, cycle-safe, depth-bounded (`MAX_DIRECTORY_DEPTH = 32`) async filename counter that traverses `DragTransferSnapshot` via `FileSystemDirectoryReader.readEntries()`, skips ignored system files and unsupported extensions, never invokes `entry.file()`, yields every 25 steps, and streams count deltas via `onDelta`.
+  - **Reason & Technical Impact:** Discovers the true total count of a multi-thousand-file directory in milliseconds with O(depth) memory and zero Chromium `File`/Mojo handle overhead.
+- **`web/src/lib/stores/upload.ts`** (`+36 / -5`):
+  - **Functions / Classes / Symbols Modified:** `queuedBacklog`, `addQueuedTotal`, `adjustBacklog`, `addItems`, `isUploading`, `remainingUploads`, `reset`.
+  - **Detailed Breakdown of Changes:** Added `queuedBacklog` store tracking accepted/discovered files not yet materialized into `uploadAssets`, wired `remainingUploads` to return `active + backlog`, updated `isUploading` to include `backlog > 0`, and added `{ fromBacklog?: boolean }` to `addItems` (accounting for replaced duplicate IDs cleanly without double-counting `stats.total`).
+  - **Reason & Technical Impact:** Keeps `Remaining` and `Processed / Total` accurate across streamed directory batches and chunked direct drops.
+- **`web/src/routes/(user)/DragAndDropUploadOverlay.svelte`** (`+30 / -1`):
+  - **Functions / Classes / Symbols Modified:** `handleSnapshot`.
+  - **Detailed Breakdown of Changes:** Runs `countSupportedFilesInSnapshot` concurrently with `streamFileBatchesFromSnapshot` behind a monotonic `reportedTotal` coordinator (`ensureReportedAtLeast`), passes `fromBacklog: true` to `fileUploadHandler`, and reconciles any unreadable files via `uploadAssetsStore.adjustBacklog(streamedCount - reportedTotal)` once both complete.
+  - **Reason & Technical Impact:** Starts uploading batch #1 immediately while updating Upload Panel to the full directory total within a fraction of a second, with zero double-counting or race drift.
+- **`web/src/lib/utils/file-uploader.ts`** (`+8 / -1`):
+  - **Functions / Classes / Symbols Modified:** `FileUploadHandlerParams`, `fileUploadHandler`.
+  - **Detailed Breakdown of Changes:** Added optional `fromBacklog?: boolean` parameter; when `accepted.length > UPLOAD_CHUNK_SIZE` and `!fromBacklog`, pre-registers `accepted.length` via `uploadAssetsStore.addQueuedTotal` and adds each 25-file chunk with `{ fromBacklog: true }`.
+  - **Reason & Technical Impact:** Direct multi-file drops and file-picker uploads >25 files now show the true total immediately instead of incrementing by 25.
+- **`server/src/repositories/job.repository.ts`** (`+11 / -3`):
+  - **Functions / Classes / Symbols Modified:** `JobRepository.getJobCounts`.
+  - **Detailed Breakdown of Changes:** Requested `'prioritized'` alongside `'active'`, `'completed'`, `'failed'`, `'delayed'`, and `'waiting'` from BullMQ and summed `waiting + prioritized` into the returned `waiting` count.
+  - **Reason & Technical Impact:** Ensures prioritized jobs (`PersonGenerateThumbnail`) are accurately reflected in `/admin/queues` `Waiting` counts instead of showing `0`.
+- **`server/src/repositories/job.repository.spec.ts`** (`+24 / -1`):
+  - **Functions / Classes / Symbols Modified:** `JobRepository` test suite.
+  - **Detailed Breakdown of Changes:** Added unit test asserting `getJobCounts` queries `'prioritized'` and folds `prioritized` into `waiting` (`4 + 120 = 124`).
+  - **Reason & Technical Impact:** Prevents regression of BullMQ v5 prioritized job counting.
+- **`web/src/routes/admin/queues/QueuePanel.svelte`** (`+25 / -1`):
+  - **Functions / Classes / Symbols Modified:** `QueuePanel` template and reactive upload state (`stats`, `remainingUploads`, `uploadedCount`).
+  - **Detailed Breakdown of Changes:** Added a live upload-progress banner (`data-testid="upload-queue-banner"`) rendered above the queue cards whenever `$remainingUploads > 0`, showing remaining uploads and `uploaded / total`.
+  - **Reason & Technical Impact:** Gives admins clear visibility on `/admin/queues` when hundreds/thousands of files are still uploading from the browser.
+- **`web/src/lib/utils/drag-drop-files.spec.ts`** (`+35 / -0`):
+  - **Functions / Classes / Symbols Modified:** `drag-drop-files` test suite.
+  - **Detailed Breakdown of Changes:** Added test verifying `countSupportedFilesInSnapshot` accurately counts nested supported files, emits matching `onDelta` totals, and never opens a single `File` handle.
+  - **Reason & Technical Impact:** Guarantees zero-handle counting accuracy.
+- **`web/src/lib/utils/file-uploader.spec.ts`** (`+22 / -0`):
+  - **Functions / Classes / Symbols Modified:** `fileUploader error handling` test suite.
+  - **Detailed Breakdown of Changes:** Added test verifying `addQueuedTotal`, `addItems(..., { fromBacklog: true })`, completion decrements, and `adjustBacklog` reconciliation keep `stats.total` and `remainingUploads` exact.
+  - **Reason & Technical Impact:** Locks in backlog arithmetic for streamed uploads.
+- **`web/src/lib/constants.ts`** (`+1 / -1`):
+  - **Functions / Classes / Symbols Modified:** `LUMINA_VERSION`.
+  - **Detailed Breakdown of Changes:** Bumped `LUMINA_VERSION` from `'v0.2.2'` to `'v0.2.3'`.
+  - **Reason & Technical Impact:** Updates displayed Lumina version across the web UI.
+- **`README.md`** (`+5 / -5`):
+  - **Functions / Classes / Symbols Modified:** Version badge, title, Fork & Version Status table, and `v0.2.2`–`v0.2.3` summary bullet.
+  - **Detailed Breakdown of Changes:** Updated version markers to `v0.2.3` and documented true backlog counting, BullMQ `prioritized` count inclusion, and the `/admin/queues` upload banner.
+  - **Reason & Technical Impact:** Keeps repository documentation aligned with tag `v0.2.3`.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich run test -- src/repositories/job.repository.spec.ts src/services/queue.service.spec.ts` — full server unit suite passed: **126/126 test files, 3,064 passed** (`job.repository.spec.ts` new `prioritized` test included).
+  - `pnpm --filter immich run build` — server compiled cleanly.
+  - `pnpm --filter immich-web run check:typescript` & `pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings**.
+  - `pnpm --filter immich-web exec vitest run src/lib/utils/drag-drop-files.spec.ts src/lib/utils/file-uploader.spec.ts src/routes/admin/queues/page.spec.ts` — all specs passed (`drag-drop-files.spec.ts`: 6, `file-uploader.spec.ts`: 13, `admin/queues/page.spec.ts`: all passed).
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`8.32s` + `30ms` SW), restarted isolated stack (`{"res":"pong"}`), production containers untouched.
+- **Breaking Changes / Side Effects:** None. OpenAPI schema unchanged.
 
 ---

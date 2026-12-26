@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-25T23:37:52Z",
+  "generated_at": "2026-12-26T00:00:01Z",
   "totals": {
-    "entries": 30,
-    "commits": 69
+    "entries": 31,
+    "commits": 70
   },
   "entries": [
     {
@@ -435,6 +435,19 @@
         "d674f5e21"
       ],
       "files": "11 files changed, 440 insertions(+), 101 deletions(-)"
+    },
+    {
+      "number": 31,
+      "title": "Fix Streamed Upload Total Count, BullMQ Prioritized Waiting Count, and Admin Queue Upload Banner (Lumina v0.2.3)",
+      "timestamp": "2026-12-26T00:00:00Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "87b3a412f"
+      ],
+      "files": "11 files changed, 283 insertions(+), 18 deletions(-)"
     }
   ]
 }
