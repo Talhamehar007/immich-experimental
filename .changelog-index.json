@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-26T03:05:14Z",
+  "generated_at": "2026-12-26T03:08:04Z",
   "totals": {
-    "entries": 41,
-    "commits": 82
+    "entries": 42,
+    "commits": 83
   },
   "entries": [
     {
@@ -580,6 +580,19 @@
         "d2e1bc760"
       ],
       "files": "47 files changed, 378 insertions(+), 303 deletions(-)"
+    },
+    {
+      "number": 42,
+      "title": "Fix Remaining ShellCheck SC2337 Pipefail Warnings in immich-macos.sh",
+      "timestamp": "2026-12-26T03:08:04Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "9c5fdad3e"
+      ],
+      "files": "1 file changed, 8 insertions(+), 6 deletions(-)"
     }
   ]
 }

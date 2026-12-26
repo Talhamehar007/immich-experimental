@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 41
-- **Total Git Commits Created Across All Entries:** 82
+- **Total Separate Work Sessions Logged:** 42
+- **Total Git Commits Created Across All Entries:** 83
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #42 | 2026-12-26T03:08:04Z | Fix Remaining ShellCheck SC2337 Pipefail Warnings in immich-macos.sh | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`9c5fdad3e`) | [Jump to Entry #42](#entry-42) |
 | Entry #41 | 2026-12-26T03:05:14Z | Fix CI ShellCheck, Prettier, ESLint, Mock Types, and Disable Upstream-Only Workflows | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`d2e1bc760`) | [Jump to Entry #41](#entry-41) |
 | Entry #40 | 2026-12-26T02:45:40Z | Fix 3s Keyframe Smearing and t=0 White Flash on 20s-2m Non-4K Trickplay Sprites | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`54b361f35`) | [Jump to Entry #40](#entry-40) |
 | Entry #39 | 2026-12-26T02:42:16Z | Add Full Admin Video Trickplay Settings, Enable/Disable Toggle, and Tunable Controls (Lumina v0.4.2) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`85c8b35b1`) | [Jump to Entry #39](#entry-39) |
@@ -2257,5 +2258,37 @@ Investigated and resolved all failing GitHub Actions CI notifications on the for
   - `pnpm --filter immich-web exec vitest run src/lib/utils/drag-drop-files.spec.ts src/lib/utils/file-uploader.spec.ts src/lib/components/asset-viewer/video-player/video-player.spec.ts` — **35/35 passed** (`6.08s`).
   - Disabled 16 upstream-only GitHub Actions workflows on `Talhamehar007/immich-experimental` via `gh workflow disable`.
 - **Breaking Changes / Side Effects:** None. Production Immich containers untouched.
+
+---
+
+<a id="entry-42"></a>
+## [Entry #42] 2026-12-26T03:08:04Z — Fix Remaining ShellCheck SC2337 Pipefail Warnings in immich-macos.sh
+
+- **Date & Exact Timestamp:** `2026-12-26T03:08:04Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`9c5fdad3e`)`
+  - Commit `9c5fdad3e` (`2026-12-26T03:08:04Z`): `chore(ci): fix remaining 6 ShellCheck SC2337 pipefail warnings in immich-macos.sh`
+- **Files Touched Summary:** `1 file changed, 8 insertions(+), 6 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Resolved the remaining 6 ShellCheck `SC2337` warnings flagged by GitHub Actions in `scripts/apple-silicon/immich-macos.sh` (`cmd_doctor` and `cmd_start_deps`), where `cmd | grep -q` under `set -euo pipefail` can race on `SIGPIPE`. Replaced each pipeline with here-string (`<<<`) inputs or direct string comparison so the GitHub `ShellCheck` job passes cleanly.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`scripts/apple-silicon/immich-macos.sh`** (`+8 / -6`):
+  - **Functions / Classes / Symbols Modified:** `cmd_doctor()`, `cmd_start_deps()`.
+  - **Detailed Breakdown of Changes:** Cached `ffmpeg -encoders` output and replaced piped `grep -q` checks for `h264_videotoolbox`, `hevc_videotoolbox`, `videotoolbox`, and `CoreMLExecutionProvider` with `grep -q ... <<< ...`; replaced `docker inspect ... | grep -q "healthy"` checks with direct `[ "$(docker inspect ...)" = "healthy" ]` comparisons.
+  - **Reason & Technical Impact:** Eliminates all `SC2337` ShellCheck warnings and avoids `SIGPIPE` flakes in `pipefail` mode.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `bash -n scripts/apple-silicon/immich-macos.sh` — passed with 0 syntax errors.
+  - Confirmed zero remaining `| grep -q` occurrences across `scripts/apple-silicon/*.sh`.
+- **Breaking Changes / Side Effects:** None.
 
 ---
