@@ -39,7 +39,10 @@ export const getQueuesQuery = () =>
       );
       return queues;
     },
-    refetchInterval: 3000,
+    staleTime: 0,
+    refetchInterval: 1000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 
 export const getQueueSnapshotsQuery = () =>
