@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-26T00:07:48Z",
+  "generated_at": "2026-12-26T00:11:02Z",
   "totals": {
-    "entries": 32,
-    "commits": 71
+    "entries": 33,
+    "commits": 72
   },
   "entries": [
     {
@@ -461,6 +461,19 @@
         "4974fc09e"
       ],
       "files": "4 files changed, 54 insertions(+), 7 deletions(-)"
+    },
+    {
+      "number": 33,
+      "title": "Fix Stale Admin Job Queue Cache and Speed Up Live Polling to 1s (Lumina v0.2.5)",
+      "timestamp": "2026-12-26T00:11:02Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "b4b9dc941"
+      ],
+      "files": "4 files changed, 12 insertions(+), 9 deletions(-)"
     }
   ]
 }

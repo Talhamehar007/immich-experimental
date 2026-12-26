@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 32
-- **Total Git Commits Created Across All Entries:** 71
+- **Total Separate Work Sessions Logged:** 33
+- **Total Git Commits Created Across All Entries:** 72
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #33 | 2026-12-26T00:11:02Z | Fix Stale Admin Job Queue Cache and Speed Up Live Polling to 1s (Lumina v0.2.5) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`b4b9dc941`) | [Jump to Entry #33](#entry-33) |
 | Entry #32 | 2026-12-26T00:07:48Z | Fix Video Thumbnail Empty-Buffer Failure on Open-GOP MP4s (Lumina v0.2.4) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`4974fc09e`) | [Jump to Entry #32](#entry-32) |
 | Entry #31 | 2026-12-26T00:00:00Z | Fix Streamed Upload Total Count, BullMQ Prioritized Waiting Count, and Admin Queue Upload Banner (Lumina v0.2.3) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`87b3a412f`) | [Jump to Entry #31](#entry-31) |
 | Entry #30 | 2026-12-25T23:37:52Z | Stream Large-Directory Uploads in Bounded Batches to Prevent Tab Crashes (Lumina v0.2.2) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`d674f5e21`) | [Jump to Entry #30](#entry-30) |
@@ -1770,5 +1771,52 @@ Inspecting a failed `AssetGenerateThumbnails` job in the isolated Redis queue re
   - `./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — isolated stack healthy (`{"res":"pong"}`).
   - Cleared failed `thumbnailGeneration` job and queued `AssetGenerateThumbnailsQueueAll` (`force: false`) on isolated Redis — both previously failed MP4s generated thumbnails cleanly (`counts: { active: 0, waiting: 0, prioritized: 0, failed: 0 }`, `1,755 / 1,755` assets with thumbnails, `0` missing).
 - **Breaking Changes / Side Effects:** None. Production Immich containers and data untouched.
+
+---
+
+<a id="entry-33"></a>
+## [Entry #33] 2026-12-26T00:11:02Z — Fix Stale Admin Job Queue Cache and Speed Up Live Polling to 1s (Lumina v0.2.5)
+
+- **Date & Exact Timestamp:** `2026-12-26T00:11:02Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Fixed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`b4b9dc941`)`
+  - Commit `b4b9dc941` (`2026-12-26T00:11:02Z`): `fix(queues): disable infinite staleTime and poll admin queues every second (v0.2.5)`
+- **Files Touched Summary:** `4 files changed, 12 insertions(+), 9 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+The Admin Job Queues page (`/admin/queues`) frequently appeared stuck on stale counts (e.g., `1, 2`) when navigating back to the page or returning focus to the browser, and updated sluggishly relative to native Apple Silicon job throughput. Inspecting `web/src/lib/queries/client.ts` and `web/src/lib/queries/queue.query.ts` revealed that the global `QueryClient` sets `staleTime: Infinity` while `getQueuesQuery()` omitted `staleTime: 0` and polled only every `3000ms`. As a result, `queryClient.query(getQueuesQuery())` in `/admin/queues/+page.ts` returned old cached counts without refetching, `refetchOnWindowFocus` did nothing, and counts sat frozen until the next 3-second tick.
+
+Updated `getQueuesQuery()` to set `staleTime: 0`, `refetchInterval: 1000`, `refetchOnWindowFocus: true`, and `refetchOnReconnect: true`, updated the polling unit test in `admin/queues/page.spec.ts`, and bumped Lumina to **`v0.2.5`**.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/lib/queries/queue.query.ts`** (`+4 / -1`):
+  - **Functions / Classes / Symbols Modified:** `getQueuesQuery`.
+  - **Detailed Breakdown of Changes:** Set `staleTime: 0`, changed `refetchInterval` from `3000` to `1000`, and explicitly enabled `refetchOnWindowFocus: true` and `refetchOnReconnect: true`.
+  - **Reason & Technical Impact:** Guarantees `/admin/queues` and `/admin/queues/[queueName]` fetch live counts immediately on navigation, tab focus, and reconnect, and refresh every 1 second.
+- **`web/src/routes/admin/queues/page.spec.ts`** (`+2 / -2`):
+  - **Functions / Classes / Symbols Modified:** Polling interval test (`refreshes the queues every second`).
+  - **Detailed Breakdown of Changes:** Updated timer assertion from `2999ms + 1ms` to `999ms + 1ms`.
+  - **Reason & Technical Impact:** Verifies the 1-second live polling cadence in Chromium Vitest.
+- **`web/src/lib/constants.ts`** (`+1 / -1`):
+  - **Functions / Classes / Symbols Modified:** `LUMINA_VERSION`.
+  - **Detailed Breakdown of Changes:** Bumped `LUMINA_VERSION` from `'v0.2.4'` to `'v0.2.5'`.
+  - **Reason & Technical Impact:** Reflects `v0.2.5` across the web UI.
+- **`README.md`** (`+5 / -5`):
+  - **Functions / Classes / Symbols Modified:** Version badge, title, Fork & Version Status table, and live queue summary bullet.
+  - **Detailed Breakdown of Changes:** Updated version markers to `v0.2.5` and noted `staleTime: 0` + 1-second live queue polling.
+  - **Reason & Technical Impact:** Keeps repository documentation aligned with tag `v0.2.5`.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich-web run check:typescript && pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings**.
+  - `pnpm --filter immich-web exec vitest run src/routes/admin/queues/page.spec.ts` — **7/7 passed** (`2.92s`).
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`17.63s` + `21ms` SW) and restarted isolated stack (`{"res":"pong"}`).
+- **Breaking Changes / Side Effects:** None. Production containers untouched.
 
 ---
