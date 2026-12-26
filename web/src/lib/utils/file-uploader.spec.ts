@@ -140,7 +140,9 @@ describe('fileUploader error handling', () => {
 
   test('batches addItems into one notification and throttles progress without NaN/Infinity', () => {
     const notifications: number[] = [];
-    const unsubscribe = uploadAssetsStore.subscribe((items) => notifications.push(items.length));
+    const unsubscribe = uploadAssetsStore.subscribe((items) => {
+      notifications.push(items.length);
+    });
     notifications.length = 0;
 
     const files = Array.from({ length: 5 }, (_, i) => ({

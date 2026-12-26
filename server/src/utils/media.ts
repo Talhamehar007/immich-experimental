@@ -1184,4 +1184,3 @@ export class VideotoolboxHwDecodeConfig extends VideotoolboxSwDecodeConfig {
     return super.getFilterOptions(videoStream);
   }
 }
-

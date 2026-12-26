@@ -84,9 +84,9 @@
       }
     };
 
-    window.addEventListener('keydown', handleKeydown, true);
+    addEventListener('keydown', handleKeydown, { capture: true });
     return () => {
-      window.removeEventListener('keydown', handleKeydown, true);
+      removeEventListener('keydown', handleKeydown, true);
     };
   });
 
@@ -169,7 +169,7 @@
   <div
     role="menu"
     aria-label="Video settings"
-    class="animate-in fade-in zoom-in-95 absolute right-1 bottom-13 z-50 w-76 overflow-hidden rounded-2xl border border-white/12 bg-neutral-950/90 text-sm text-neutral-100 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)] ring-1 ring-inset ring-white/6 backdrop-blur-2xl transition-all duration-150 select-none sm:w-80"
+    class="animate-in fade-in zoom-in-95 absolute right-1 bottom-13 z-50 w-76 overflow-hidden rounded-2xl border border-white/12 bg-neutral-950/90 text-sm text-neutral-100 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)] ring-1 ring-white/6 backdrop-blur-2xl transition-all duration-150 select-none ring-inset sm:w-80"
   >
     {#if activeView === 'main'}
       <div class="flex flex-col p-1.5">
@@ -204,7 +204,11 @@
           </div>
           <div class="flex items-center gap-1 text-xs text-neutral-300">
             <span class="max-w-32 truncate font-medium">{activeQuality?.label ?? 'Auto'}</span>
-            <Icon icon={mdiChevronRight} size="17" class="text-neutral-500 transition-colors group-hover:text-neutral-300" />
+            <Icon
+              icon={mdiChevronRight}
+              size="17"
+              class="text-neutral-500 transition-colors group-hover:text-neutral-300"
+            />
           </div>
         </button>
 
@@ -227,13 +231,17 @@
             <span class={isCustomSpeed ? 'font-semibold text-sky-400' : 'font-medium text-neutral-300'}>
               {speedLabel}
             </span>
-            <Icon icon={mdiChevronRight} size="17" class="text-neutral-500 transition-colors group-hover:text-neutral-300" />
+            <Icon
+              icon={mdiChevronRight}
+              size="17"
+              class="text-neutral-500 transition-colors group-hover:text-neutral-300"
+            />
           </div>
         </button>
 
         <div class="mx-1.5 mt-0.5 mb-1 grid grid-cols-5 gap-1 rounded-xl bg-white/5 p-1">
           {#each quickSpeeds as preset (preset.rate)}
-            {@const isSelected = Math.abs(preset.rate - currentSpeed) < 0.01}
+            {const isSelected = $derived(Math.abs(preset.rate - currentSpeed) < 0.01)}
             <button
               type="button"
               aria-pressed={isSelected}
@@ -348,7 +356,7 @@
       </div>
     {:else if activeView === 'quality'}
       <div class="flex flex-col">
-        <div class="flex items-center justify-between border-b border-white/8 px-2 py-2">
+        <div class="flex items-center justify-between border-b border-white/8 p-2">
           <button
             type="button"
             class="flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-xs font-semibold tracking-wide text-neutral-200 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
@@ -369,11 +377,11 @@
         </div>
         <div class="flex max-h-72 flex-col gap-0.5 overflow-y-auto p-1.5">
           {#each qualities as quality (quality.id)}
-            {@const isSelected = quality.id === activeQualityId}
+            {const isSelected = $derived(quality.id === activeQualityId)}
             <button
               type="button"
               class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 {isSelected
-                ? 'bg-sky-500/16 text-white ring-1 ring-inset ring-sky-400/30'
+                ? 'bg-sky-500/16 text-white ring-1 ring-sky-400/30 ring-inset'
                 : 'text-neutral-200 hover:bg-white/8 active:bg-white/12'}"
               onclick={() => {
                 onSelectQuality(quality);
@@ -406,7 +414,7 @@
       </div>
     {:else if activeView === 'speed'}
       <div class="flex flex-col">
-        <div class="flex items-center justify-between border-b border-white/8 px-2 py-2">
+        <div class="flex items-center justify-between border-b border-white/8 p-2">
           <button
             type="button"
             class="flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-xs font-semibold tracking-wide text-neutral-200 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
@@ -465,11 +473,11 @@
 
         <div class="flex max-h-56 flex-col gap-0.5 overflow-y-auto p-1.5">
           {#each speeds as speed (speed.rate)}
-            {@const isSelected = Math.abs(speed.rate - currentSpeed) < 0.01}
+            {const isSelected = $derived(Math.abs(speed.rate - currentSpeed) < 0.01)}
             <button
               type="button"
               class="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 {isSelected
-                ? 'bg-sky-500/16 font-medium text-white ring-1 ring-inset ring-sky-400/30'
+                ? 'bg-sky-500/16 font-medium text-white ring-1 ring-sky-400/30 ring-inset'
                 : 'text-neutral-200 hover:bg-white/8 active:bg-white/12'}"
               onclick={() => {
                 onSelectSpeed(speed.rate);

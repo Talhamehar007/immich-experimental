@@ -153,10 +153,10 @@
     };
 
     const resetTimer = setTimeout(clearChunkReloadState, 15_000);
-    window.addEventListener('vite:preloadError', handlePreloadError);
+    addEventListener('vite:preloadError', handlePreloadError);
     return () => {
       clearTimeout(resetTimer);
-      window.removeEventListener('vite:preloadError', handlePreloadError);
+      removeEventListener('vite:preloadError', handlePreloadError);
     };
   });
 

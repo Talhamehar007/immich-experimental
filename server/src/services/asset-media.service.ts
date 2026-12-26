@@ -337,7 +337,7 @@ export class AssetMediaService extends BaseService {
     }
 
     const orientation = Number(asset.orientation ?? 0);
-    const rotated = orientation === 5 || orientation === 6 || orientation === 7 || orientation === 8;
+    const rotated = [5, 6, 7, 8].includes(orientation);
     const rawWidth = asset.exifImageWidth ?? 0;
     const rawHeight = asset.exifImageHeight ?? 0;
     const width = rotated ? rawHeight : rawWidth;
@@ -366,7 +366,7 @@ export class AssetMediaService extends BaseService {
       throw new NotFoundException('Video trickplay is disabled');
     }
 
-    if (!Number.isInteger(index) || index < 0) {
+    if (!Number.isSafeInteger(index) || index < 0) {
       throw new NotFoundException('Invalid trickplay sheet index');
     }
 

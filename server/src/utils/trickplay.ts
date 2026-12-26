@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { StorageCore } from 'src/cores/storage.core.js';
@@ -77,12 +77,8 @@ export const parseDurationString = (duration?: string | number | null): number =
   return Number.isFinite(asNum) && asNum > 0 ? asNum : 0;
 };
 
-export const shouldSkipNonKeyframes = (
-  interval: number,
-  durationSeconds = 0,
-  width = 0,
-  height = 0,
-): boolean => interval >= 2 || durationSeconds > 120 || Math.max(width, height) >= 2160;
+export const shouldSkipNonKeyframes = (interval: number, durationSeconds = 0, width = 0, height = 0): boolean =>
+  interval >= 2 || durationSeconds > 120 || Math.max(width, height) >= 2160;
 
 export const qualityToFfmpegQ = (quality = DEFAULT_QUALITY): number => {
   const clamped = Math.max(1, Math.min(100, quality));
@@ -155,8 +151,7 @@ export const chooseTrickplayPlan = (
 export const getTrickplayDirectory = (ownerId: string, assetId: string): string =>
   StorageCore.getTrickplayFolder({ ownerId, id: assetId });
 
-export const getTrickplaySheetPath = (dir: string, sheetIndex: number): string =>
-  join(dir, `sheet_${sheetIndex}.jpg`);
+export const getTrickplaySheetPath = (dir: string, sheetIndex: number): string => join(dir, `sheet_${sheetIndex}.jpg`);
 
 export const readTrickplayManifest = async (dir: string): Promise<TrickplayManifest | null> => {
   try {
@@ -212,7 +207,7 @@ const probeVideoMetadata = async (
     const duration = Number(data.format?.duration ?? 0);
     let width = stream?.width ?? 0;
     let height = stream?.height ?? 0;
-    const rotation = Math.abs(Number(stream?.side_data_list?.find((s) => s.rotation !== undefined)?.rotation ?? 0));
+    const rotation = Math.abs(stream?.side_data_list?.find((s) => s.rotation !== undefined)?.rotation ?? 0);
     if (rotation === 90 || rotation === 270) {
       [width, height] = [height, width];
     }

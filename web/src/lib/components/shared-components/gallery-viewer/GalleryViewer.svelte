@@ -104,7 +104,7 @@
   let scrollRafId: number | undefined;
 
   const effectiveViewportHeight = $derived(
-    viewport.height > 0 ? viewport.height : typeof window !== 'undefined' ? window.innerHeight : 800,
+    viewport.height > 0 ? viewport.height : typeof window === 'undefined' ? 800 : window.innerHeight,
   );
 
   let slidingWindow = $derived.by(() => {

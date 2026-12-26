@@ -54,8 +54,7 @@
 
     const trackWidth = trackElement?.clientWidth || 0;
     const halfWidth = displayWidth / 2;
-    const clampedX =
-      trackWidth > displayWidth ? Math.min(trackWidth - halfWidth, Math.max(halfWidth, hoverX)) : hoverX;
+    const clampedX = trackWidth > displayWidth ? Math.min(trackWidth - halfWidth, Math.max(halfWidth, hoverX)) : hoverX;
 
     return {
       url: trickplaySheetUrl(sheetIndex),

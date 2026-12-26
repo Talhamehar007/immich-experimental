@@ -494,14 +494,16 @@ export class DatabaseRepository {
     } catch (error: any) {
       const code = error?.code ?? error?.errno;
       if (
-        code === 'CONNECTION_CLOSED' ||
-        code === 'CONNECTION_ENDED' ||
-        code === 'CONNECTION_DESTROYED' ||
-        code === 'ECONNRESET' ||
-        code === 'EPIPE' ||
-        code === '57P01' ||
-        code === '57P02' ||
-        code === '57P03'
+        [
+          'CONNECTION_CLOSED',
+          'CONNECTION_ENDED',
+          'CONNECTION_DESTROYED',
+          'ECONNRESET',
+          'EPIPE',
+          '57P01',
+          '57P02',
+          '57P03',
+        ].includes(code)
       ) {
         this.logger.warn(
           `Database connection closed before unlocking ${DatabaseLock[lock]}; PostgreSQL released the session lock automatically.`,

@@ -1,20 +1,20 @@
 <script lang="ts">
-  import FaceEditor from '#lib/components/asset-viewer/face-editor/FaceEditor.svelte';
-  import VideoRemoteViewer from '#lib/components/asset-viewer/VideoRemoteViewer.svelte';
   import Thumbhash from '#lib/components/Thumbhash.svelte';
+  import VideoRemoteViewer from '#lib/components/asset-viewer/VideoRemoteViewer.svelte';
+  import FaceEditor from '#lib/components/asset-viewer/face-editor/FaceEditor.svelte';
   import { assetViewerFadeDuration } from '#lib/constants.ts';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { castManager } from '#lib/managers/cast-manager.svelte.ts';
   import { mediaCapabilitiesManager } from '#lib/managers/media-capabilities-manager.svelte.ts';
+  import { createPreloadedQuery } from '#lib/queries/client.ts';
+  import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
   import {
     autoPlayVideo,
     loopVideo as loopVideoPreference,
     videoViewerMuted,
     videoViewerVolume,
   } from '#lib/stores/preferences.store.ts';
-  import { createPreloadedQuery } from '#lib/queries/client.ts';
-  import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
   import {
     getAssetHlsSessionUrl,
     getAssetHlsUrl,
@@ -31,10 +31,10 @@
   import { onDestroy, onMount } from 'svelte';
   import { useSwipe, type SwipeCustomEvent } from 'svelte-gestures';
   import { fade } from 'svelte/transition';
-  import type { QualityOption, TrickplayManifest, VideoFitMode, VideoStats } from './video-player/types.ts';
   import VideoControlsBar from './video-player/VideoControlsBar.svelte';
   import VideoFeedbackOverlay from './video-player/VideoFeedbackOverlay.svelte';
   import VideoStatsForNerds from './video-player/VideoStatsForNerds.svelte';
+  import type { QualityOption, TrickplayManifest, VideoFitMode, VideoStats } from './video-player/types.ts';
 
   const query = createPreloadedQuery(getPublicConfigQuery);
   const publicConfig = $derived(query.data);
@@ -82,7 +82,7 @@
       return Number.isFinite(value) && value > 0 ? value / 1000 : 0;
     }
     const parts = value.split(':').map(Number);
-    if (parts.length === 3 && parts.every(Number.isFinite)) {
+    if (parts.length === 3 && parts.every((part) => Number.isFinite(part))) {
       return Math.max(0, parts[0] * 3600 + parts[1] * 60 + parts[2]);
     }
     const num = Number(value);
@@ -208,7 +208,7 @@
     const controller = new AbortController();
     trickplay = null;
 
-    void fetch(getAssetTrickplayUrl(currentId), { signal: controller.signal, credentials: 'same-origin' })
+    void fetch(getAssetTrickplayUrl(currentId), { signal: controller.signal })
       .then((response) => (response.ok ? (response.json() as Promise<TrickplayManifest>) : null))
       .then((manifest) => {
         if (controller.signal.aborted || !manifest || manifest.count <= 0) {
@@ -305,7 +305,7 @@
     if (levels.length === 0) {
       return -1;
     }
-    const desiredHeight = Math.max(containerHeight || 0, typeof window !== 'undefined' ? window.innerHeight : 1080);
+    const desiredHeight = Math.max(containerHeight || 0, typeof window === 'undefined' ? 1080 : window.innerHeight);
     let chosen = levels.length - 1;
     for (let i = 0; i < levels.length; i++) {
       if (levels[i].height >= desiredHeight) {
@@ -385,10 +385,8 @@
   const updateQualitiesList = (hlsApi?: Hls) => {
     const list: QualityOption[] = [];
 
-    const origShortSide =
-      asset.width && asset.height ? Math.min(asset.width, asset.height) : (asset.height ?? 1080);
-    const origLongSide =
-      asset.width && asset.height ? Math.max(asset.width, asset.height) : (asset.height ?? 1080);
+    const origShortSide = asset.width && asset.height ? Math.min(asset.width, asset.height) : (asset.height ?? 1080);
+    const origLongSide = asset.width && asset.height ? Math.max(asset.width, asset.height) : (asset.height ?? 1080);
     const origLabel =
       origShortSide >= 4320 || origLongSide >= 7680
         ? 'Original (8K)'
@@ -596,8 +594,8 @@
     if (speedHoldTimer) {
       clearTimeout(speedHoldTimer);
     }
-    window.removeEventListener('pointerup', handleVideoPointerUp);
-    window.removeEventListener('pointercancel', handleVideoPointerUp);
+    removeEventListener('pointerup', handleVideoPointerUp);
+    removeEventListener('pointercancel', handleVideoPointerUp);
     if (seekFeedbackTimer) {
       clearTimeout(seekFeedbackTimer);
     }
@@ -628,11 +626,11 @@
         el.config = hlsConfig;
         el.src = assetFileUrl;
         queueMicrotask(() => wireHlsListeners(el, assetId, () => aborted, resumeTime));
-      } else if (lastLoadedDirectSrc !== '' && lastLoadedDirectSrc !== assetFileUrl) {
+      } else if (lastLoadedDirectSrc === '' || lastLoadedDirectSrc === assetFileUrl) {
         lastLoadedDirectSrc = assetFileUrl;
-        el.load();
       } else {
         lastLoadedDirectSrc = assetFileUrl;
+        el.load();
       }
     }
     return () => {
@@ -982,10 +980,16 @@
       return;
     }
     try {
-      if (document.pictureInPictureElement) {
-        await document.exitPictureInPicture();
-      } else if (document.pictureInPictureEnabled) {
-        await videoPlayer.requestPictureInPicture();
+      const pipDoc = document as unknown as {
+        pictureInPictureElement?: Element | null;
+        pictureInPictureEnabled?: boolean;
+        exitPictureInPicture?: () => Promise<void>;
+      };
+      const pipVideo = videoPlayer as unknown as { requestPictureInPicture?: () => Promise<void> };
+      if (pipDoc.pictureInPictureElement && pipDoc.exitPictureInPicture) {
+        await pipDoc.exitPictureInPicture();
+      } else if (pipDoc.pictureInPictureEnabled && pipVideo.requestPictureInPicture) {
+        await pipVideo.requestPictureInPicture();
       }
     } catch {
       // PiP not available or failed
@@ -1034,15 +1038,15 @@
         previousRateBeforeBoost = videoPlayer.playbackRate;
         videoPlayer.playbackRate = 2;
         isSpeedBoostActive = true;
-        window.addEventListener('pointerup', handleVideoPointerUp, { once: true });
-        window.addEventListener('pointercancel', handleVideoPointerUp, { once: true });
+        addEventListener('pointerup', handleVideoPointerUp, { once: true });
+        addEventListener('pointercancel', handleVideoPointerUp, { once: true });
       }
     }, 400);
   };
 
   const handleVideoPointerUp = () => {
-    window.removeEventListener('pointerup', handleVideoPointerUp);
-    window.removeEventListener('pointercancel', handleVideoPointerUp);
+    removeEventListener('pointerup', handleVideoPointerUp);
+    removeEventListener('pointercancel', handleVideoPointerUp);
     if (speedHoldTimer) {
       clearTimeout(speedHoldTimer);
       speedHoldTimer = undefined;
@@ -1195,7 +1199,9 @@
     },
     {
       shortcut: { key: 'F', shift: true },
-      onShortcut: whenNotFaceEditing(toggleFullscreen),
+      onShortcut: whenNotFaceEditing(() => {
+        void toggleFullscreen();
+      }),
     },
     {
       shortcut: { key: '[' },
