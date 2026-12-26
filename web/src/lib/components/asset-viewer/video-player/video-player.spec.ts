@@ -47,6 +47,43 @@ describe('YouTube Video Player Components', () => {
       );
       expect(onSeek).toHaveBeenCalled();
     });
+
+    it('renders trickplay sprite preview with correct sheet and background offset on hover', async () => {
+      const { container } = await render(VideoScrubber, {
+        currentTime: 0,
+        duration: 100,
+        buffered: null,
+        trickplay: {
+          version: 1,
+          interval: 2,
+          width: 320,
+          height: 180,
+          cols: 5,
+          rows: 5,
+          count: 50,
+          sheets: 2,
+        },
+        trickplaySheetUrl: (idx: number) => `/api/assets/test/video/trickplay/${idx}`,
+        onSeek: vi.fn(),
+      });
+
+      const slider = container.querySelector('[role="slider"]') as HTMLElement;
+      const rect = slider.getBoundingClientRect();
+      slider.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
+      slider.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          clientX: rect.left + rect.width * 0.6,
+        }),
+      );
+      await tick();
+
+      const preview = container.querySelector('[data-testid="trickplay-preview"]');
+      expect(preview).not.toBeNull();
+      const sprite = preview!.firstElementChild as HTMLElement;
+      expect(sprite.style.backgroundImage).toContain('/api/assets/test/video/trickplay/1');
+      expect(preview!.textContent).toContain('1:00');
+    });
   });
 
   describe('VideoSettingsMenu', () => {

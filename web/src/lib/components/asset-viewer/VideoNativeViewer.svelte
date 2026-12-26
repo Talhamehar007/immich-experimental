@@ -15,7 +15,14 @@
   } from '#lib/stores/preferences.store.ts';
   import { createPreloadedQuery } from '#lib/queries/client.ts';
   import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
-  import { getAssetHlsSessionUrl, getAssetHlsUrl, getAssetMediaUrl, getAssetPlaybackUrl } from '#lib/utils.ts';
+  import {
+    getAssetHlsSessionUrl,
+    getAssetHlsUrl,
+    getAssetMediaUrl,
+    getAssetPlaybackUrl,
+    getAssetTrickplaySheetUrl,
+    getAssetTrickplayUrl,
+  } from '#lib/utils.ts';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
   import { LoadingSpinner, shortcuts } from '@immich/ui';
   import 'hls-video-element';
@@ -24,7 +31,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { useSwipe, type SwipeCustomEvent } from 'svelte-gestures';
   import { fade } from 'svelte/transition';
-  import type { QualityOption, VideoFitMode, VideoStats } from './video-player/types.ts';
+  import type { QualityOption, TrickplayManifest, VideoFitMode, VideoStats } from './video-player/types.ts';
   import VideoControlsBar from './video-player/VideoControlsBar.svelte';
   import VideoFeedbackOverlay from './video-player/VideoFeedbackOverlay.svelte';
   import VideoStatsForNerds from './video-player/VideoStatsForNerds.svelte';
@@ -126,6 +133,7 @@
     playOriginalVideo ? 'original' : publicConfig.ffmpeg.realtime.enabled ? 'auto' : 'transcoded',
   );
   let availableQualities: QualityOption[] = $state([]);
+  let trickplay = $state<TrickplayManifest | null>(null);
   let currentResolutionLabel = $state('');
   let videoWidth = $state(0);
   let videoHeight = $state(0);
@@ -166,6 +174,7 @@
       currentTime = 0;
       duration = parseAssetDuration(asset.duration);
       buffered = null;
+      trickplay = null;
       videoWidth = 0;
       videoHeight = 0;
       droppedFramesCount = 0;
@@ -187,6 +196,31 @@
         selectedQualityMode = isLiveTranscoding ? 'auto' : 'transcoded';
       }
     }
+  });
+
+  $effect(() => {
+    const currentId = assetId;
+    if (!currentId || !extendedControls) {
+      trickplay = null;
+      return;
+    }
+
+    const controller = new AbortController();
+    trickplay = null;
+
+    void fetch(getAssetTrickplayUrl(currentId), { signal: controller.signal, credentials: 'same-origin' })
+      .then((response) => (response.ok ? (response.json() as Promise<TrickplayManifest>) : null))
+      .then((manifest) => {
+        if (controller.signal.aborted || !manifest || manifest.count <= 0) {
+          return;
+        }
+        trickplay = manifest;
+        const preload = new Image();
+        preload.src = getAssetTrickplaySheetUrl(currentId, 0);
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
   });
 
   const effectiveLoop = $derived($loopVideoPreference && loopVideo && !isAutoplayNext);
@@ -1337,6 +1371,8 @@
             {currentTime}
             {duration}
             {buffered}
+            {trickplay}
+            trickplaySheetUrl={(sheetIndex) => getAssetTrickplaySheetUrl(assetId, sheetIndex)}
             volume={$videoViewerVolume}
             isMuted={$videoViewerMuted}
             {playbackRate}
