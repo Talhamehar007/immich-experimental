@@ -14,9 +14,7 @@ type CacheEntry = {
   bytes: number;
 };
 
-export type VirtualSlice =
-  | { type: 'buffer'; data: Buffer }
-  | { type: 'file'; start: number; end: number };
+export type VirtualSlice = { type: 'buffer'; data: Buffer } | { type: 'file'; start: number; end: number };
 
 const planCache = new Map<string, CacheEntry>();
 let cachedBytes = 0;
@@ -62,7 +60,7 @@ async function getFaststartPlan(filePath: string, size: number, mtimeMs: number)
     planCache.set(key, cached);
     return cached.plan;
   }
-  let plan: Mp4FaststartPlan | null = null;
+  let plan: Mp4FaststartPlan | null;
   try {
     plan = await mp4FaststartPlan(filePath);
   } catch {
@@ -77,8 +75,7 @@ export function resolveVirtualSlices(plan: Mp4FaststartPlan, rangeStart: number,
   const { insertOffset, moovOffset, moovSize, fileSize, moov } = plan;
 
   const regions: Array<
-    | { vStart: number; vEnd: number; type: 'buffer' }
-    | { vStart: number; vEnd: number; type: 'file'; fileStart: number }
+    { vStart: number; vEnd: number; type: 'buffer' } | { vStart: number; vEnd: number; type: 'file'; fileStart: number }
   > = [
     { vStart: 0, vEnd: insertOffset, type: 'file', fileStart: 0 },
     { vStart: insertOffset, vEnd: insertOffset + moovSize, type: 'buffer' },
@@ -109,10 +106,12 @@ export function resolveVirtualSlices(plan: Mp4FaststartPlan, rangeStart: number,
   return slices;
 }
 
+const parseIntStrict = (value: string): number => (/^\d+$/.test(value) ? Number(value) : NaN);
+
 export function parseSingleByteRange(
   rangeHeader: string | undefined,
   totalSize: number,
-): { start: number; end: number; partial: boolean } | 'unsatisfiable' | 'fallback-full' {
+): 'unsatisfiable' | 'fallback-full' | { start: number; end: number; partial: boolean } {
   if (!rangeHeader) {
     return { start: 0, end: totalSize - 1, partial: false };
   }
@@ -127,15 +126,15 @@ export function parseSingleByteRange(
   let start: number;
   let end: number;
   if (rawStart === '') {
-    const suffix = Number.parseInt(rawEnd, 10);
+    const suffix = parseIntStrict(rawEnd);
     if (!Number.isFinite(suffix) || suffix <= 0) {
       return 'unsatisfiable';
     }
     start = Math.max(0, totalSize - suffix);
     end = totalSize - 1;
   } else {
-    start = Number.parseInt(rawStart, 10);
-    end = rawEnd === '' ? totalSize - 1 : Number.parseInt(rawEnd, 10);
+    start = parseIntStrict(rawStart);
+    end = rawEnd === '' ? totalSize - 1 : parseIntStrict(rawEnd);
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= totalSize || end < start) {
       return 'unsatisfiable';
     }
@@ -161,14 +160,16 @@ function streamFileSlice(filePath: string, start: number, end: number, res: Resp
         stream.destroy();
         return;
       }
-      if (!res.write(chunk)) {
-        stream.pause();
-        res.once('drain', () => {
-          if (!isAborted()) {
-            stream.resume();
-          }
-        });
+      if (res.write(chunk)) {
+        return;
       }
+
+      stream.pause();
+      res.once('drain', () => {
+        if (!isAborted()) {
+          stream.resume();
+        }
+      });
     });
     stream.on('error', (error) => {
       res.off('close', onClose);
@@ -236,8 +237,7 @@ export async function trySendFaststartVideo(
     return true;
   }
 
-  const range =
-    parsedRange === 'fallback-full' ? { start: 0, end: totalSize - 1, partial: false } : parsedRange;
+  const range = parsedRange === 'fallback-full' ? { start: 0, end: totalSize - 1, partial: false } : parsedRange;
 
   const contentLength = range.end - range.start + 1;
   res.setHeader('Content-Length', String(contentLength));

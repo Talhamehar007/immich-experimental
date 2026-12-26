@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LuminaLogo from '#lib/components/LuminaLogo.svelte';
   import OnEvents from '#lib/components/OnEvents.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
@@ -16,7 +17,6 @@
   import { fileUploadHandler, openFileUploadDialog } from '#lib/utils/file-uploader.ts';
   import { handleError } from '#lib/utils/handle-error.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
-  import LuminaLogo from '#lib/components/LuminaLogo.svelte';
   import { type SharedLinkResponseDto } from '@immich/sdk';
   import { IconButton, toastManager } from '@immich/ui';
   import { mdiDownload, mdiFileImagePlusOutline, mdiSelectAll } from '@mdi/js';

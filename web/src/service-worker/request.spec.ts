@@ -62,9 +62,7 @@ describe('service-worker thumbnail request manager', () => {
   });
 
   it('does not abort or evict an already settled 200 response on cancel', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(new Response('cached-ok', { status: 200 }));
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('cached-ok', { status: 200 }));
 
     const url = new URL('http://127.0.0.1:3283/api/assets/44444444-4444-4444-8444-444444444444/thumbnail');
     const first = await handleFetch(url);

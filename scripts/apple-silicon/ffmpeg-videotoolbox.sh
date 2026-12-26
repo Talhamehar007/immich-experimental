@@ -254,7 +254,7 @@ if [ ${#NEW_ARGS[@]} -gt 0 ]; then
   out_arg_lower="$(printf '%s' "$out_arg" | tr '[:upper:]' '[:lower:]')"
   if [[ "$out_arg_lower" == *.webp ]]; then
     CWEBP_BIN="${IMMICH_CWEBP:-$(command -v cwebp || echo "/opt/homebrew/bin/cwebp")}"
-    if [ -x "$CWEBP_BIN" ] && ! IMMICH_VT_WRAPPER_ACTIVE=1 "$REAL_FFMPEG" -hide_banner -encoders 2>/dev/null | grep -q "libwebp"; then
+    if [ -x "$CWEBP_BIN" ] && ! grep -q "libwebp" <<< "$(IMMICH_VT_WRAPPER_ACTIVE=1 "$REAL_FFMPEG" -hide_banner -encoders 2>/dev/null || true)"; then
       tmp_png="${out_arg}.tmp.$$.png"
       WEBP_PNG_ARGS=()
       j=0

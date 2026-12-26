@@ -334,7 +334,7 @@ describe(MediaRepository.name, () => {
 
       vi.spyOn(sut, 'transcode').mockImplementation(async (_input, output) => {
         if (typeof output === 'string') {
-          throw new Error('Expected Writable output');
+          throw new TypeError('Expected Writable output');
         }
         capturedOutput = output;
         output.on('close', () => {
@@ -360,15 +360,16 @@ describe(MediaRepository.name, () => {
     it('should retry without -skip_frame when the initial extraction produces an empty buffer', async () => {
       const seenInputOptions: string[][] = [];
 
-      vi.spyOn(sut, 'transcode').mockImplementation(async (_input, output, options) => {
+      vi.spyOn(sut, 'transcode').mockImplementation((_input, output, options) => {
         if (typeof output === 'string') {
-          throw new Error('Expected Writable output');
+          return Promise.reject(new TypeError('Expected Writable output'));
         }
         seenInputOptions.push([...options.inputOptions]);
         if (!options.inputOptions.includes('-skip_frame')) {
           output.write(Buffer.from('recovered-png-frame'));
         }
         output.end();
+        return Promise.resolve();
       });
 
       const frame = await sut.getVideoFrame('/path/to/open-gop.mp4', {

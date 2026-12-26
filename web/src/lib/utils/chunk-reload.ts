@@ -67,7 +67,7 @@ export const attemptChunkReload = (
   console.warn('[chunk-reload] Dynamic chunk load failed:', reason);
 
   const now = options.now ?? Date.now();
-  const reload = options.reload ?? (() => window.location.reload());
+  const reload = options.reload ?? (() => location.reload());
   const onExhausted =
     options.onExhausted ??
     (() => {
@@ -77,7 +77,7 @@ export const attemptChunkReload = (
       }
     });
 
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
     onExhausted();
     return false;
   }

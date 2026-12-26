@@ -286,14 +286,15 @@ describe(SmartInfoService.name, () => {
       })
         .file({ type: AssetFileType.Preview })
         .build();
-      const sampledFrames = ['/tmp/immich-video-frames-123/frame_001.jpg', '/tmp/immich-video-frames-123/frame_002.jpg'];
+      const sampledFrames = [
+        '/tmp/immich-video-frames-123/frame_001.jpg',
+        '/tmp/immich-video-frames-123/frame_002.jpg',
+      ];
       mocks.assetJob.getForClipEncoding.mockResolvedValue(asset);
       mocks.media.withVideoSampleFrames.mockImplementation(async (_input, _maxFrames, _duration, fn) =>
         fn(sampledFrames),
       );
-      mocks.machineLearning.encodeImage
-        .mockResolvedValueOnce('[1, 0]')
-        .mockResolvedValueOnce('[0, 1]');
+      mocks.machineLearning.encodeImage.mockResolvedValueOnce('[1, 0]').mockResolvedValueOnce('[0, 1]');
 
       expect(await sut.handleEncodeClip({ id: asset.id })).toEqual(JobStatus.Success);
 

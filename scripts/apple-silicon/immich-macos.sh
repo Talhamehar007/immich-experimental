@@ -310,7 +310,7 @@ cmd_start() {
   assert_no_prod_port_collision
   log_info "Starting full isolated Immich stack (Dependencies + Native Apple Silicon ML + Server)..."
 
-  if ! docker inspect --format='{{.State.Health.Status}}' immich_exp_postgres 2>/dev/null | grep -q "healthy"; then
+  if [ "$(docker inspect --format='{{.State.Health.Status}}' immich_exp_postgres 2>/dev/null || true)" != "healthy" ]; then
     cmd_start_deps
   else
     log_success "Isolated Postgres container immich_exp_postgres is already healthy."
@@ -338,11 +338,11 @@ cmd_start() {
     echo "$ml_pid" > "${PID_DIR}/ml.pid"
     log_info "Spawned ML service (PID: $ml_pid). Waiting for readiness..."
     local attempts=0
-    until curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_ML_PORT}/ping" 2>/dev/null | grep -q "pong" || [ $attempts -ge 20 ]; do
+    until [[ "$(curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_ML_PORT}/ping" 2>/dev/null || true)" == *pong* ]] || [ $attempts -ge 20 ]; do
       sleep 1
       attempts=$((attempts + 1))
     done
-    if curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_ML_PORT}/ping" 2>/dev/null | grep -q "pong"; then
+    if [[ "$(curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_ML_PORT}/ping" 2>/dev/null || true)" == *pong* ]]; then
       log_success "Native ML service is ready at http://127.0.0.1:${IMMICH_ML_PORT}"
     else
       log_warn "ML service did not report ready within timeout. Check ${PID_DIR}/ml.log."

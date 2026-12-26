@@ -3,19 +3,21 @@
   import { thumbHashToRGBA } from 'thumbhash';
 
   const MAX_THUMBHASH_CACHE_ENTRIES = 500;
-  const thumbhashCache = new Map<string, { w: number; h: number; rgba: Uint8Array }>();
+  const thumbhashCache: Record<string, { w: number; h: number; rgba: Uint8Array }> = Object.create(null);
+  const thumbhashCacheKeys: string[] = [];
 
   function getDecodedThumbhash(hash: string) {
-    let cached = thumbhashCache.get(hash);
+    let cached = thumbhashCache[hash];
     if (!cached) {
       cached = thumbHashToRGBA(decodeBase64(hash));
-      if (thumbhashCache.size >= MAX_THUMBHASH_CACHE_ENTRIES) {
-        const firstKey = thumbhashCache.keys().next().value;
+      if (thumbhashCacheKeys.length >= MAX_THUMBHASH_CACHE_ENTRIES) {
+        const firstKey = thumbhashCacheKeys.shift();
         if (firstKey) {
-          thumbhashCache.delete(firstKey);
+          delete thumbhashCache[firstKey];
         }
       }
-      thumbhashCache.set(hash, cached);
+      thumbhashCache[hash] = cached;
+      thumbhashCacheKeys.push(hash);
     }
     return cached;
   }

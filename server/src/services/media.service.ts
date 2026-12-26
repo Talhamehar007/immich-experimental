@@ -43,13 +43,8 @@ import { checkFaceVisibility, checkOcrVisibility } from 'src/utils/editor.js';
 import { BaseConfig, ThumbnailConfig } from 'src/utils/media.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { batched, clamp } from 'src/utils/misc.js';
-import {
-  ensureTrickplay,
-  getTrickplayDirectory,
-  parseDurationMs,
-  readTrickplayManifest,
-} from 'src/utils/trickplay.js';
 import { getOutputDimensions } from 'src/utils/transform.js';
+import { ensureTrickplay, getTrickplayDirectory, parseDurationMs, readTrickplayManifest } from 'src/utils/trickplay.js';
 
 interface UpsertFileOptions {
   assetId: string;
@@ -603,7 +598,7 @@ export class MediaService extends BaseService {
     }
 
     const orientation = Number(asset.orientation ?? 0);
-    const rotated = orientation === 5 || orientation === 6 || orientation === 7 || orientation === 8;
+    const rotated = [5, 6, 7, 8].includes(orientation);
     const rawWidth = asset.exifImageWidth ?? 0;
     const rawHeight = asset.exifImageHeight ?? 0;
     const width = rotated ? rawHeight : rawWidth;

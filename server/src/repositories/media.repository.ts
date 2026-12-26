@@ -457,7 +457,9 @@ export class MediaRepository {
       ...options.inputOptions.slice(0, skipFrameIndex),
       ...options.inputOptions.slice(skipFrameIndex + 2),
     ];
-    this.logger.debug(`Video frame extraction with -skip_frame returned empty buffer for ${input}, retrying without -skip_frame`);
+    this.logger.debug(
+      `Video frame extraction with -skip_frame returned empty buffer for ${input}, retrying without -skip_frame`,
+    );
     return this.extractVideoFrame(input, { ...options, inputOptions: fallbackInputOptions });
   }
 
@@ -475,7 +477,7 @@ export class MediaRepository {
     if (!duration) {
       try {
         const info = await this.probe(input);
-        duration = info.format.duration > 0 ? info.format.duration : 0;
+        duration = Math.max(0, info.format.duration);
       } catch (error: any) {
         this.logger.debug(`Could not probe video duration for frame sampling (${input}): ${error?.message ?? error}`);
       }
@@ -499,9 +501,7 @@ export class MediaRepository {
     const clearTempFrames = async () => {
       const existing = await fs.readdir(tempDir);
       await Promise.all(
-        existing
-          .filter((name) => name.endsWith('.jpg'))
-          .map((name) => fs.unlink(join(tempDir, name)).catch(() => {})),
+        existing.filter((name) => name.endsWith('.jpg')).map((name) => fs.unlink(join(tempDir, name)).catch(() => {})),
       );
     };
     const listTempFrames = async () => {
@@ -539,10 +539,10 @@ export class MediaRepository {
         proc.stderr.on('data', (chunk: string) => (stderr += chunk));
         proc.on('error', reject);
         proc.on('close', (code) => {
-          if (code !== 0) {
-            reject(new Error(`ffmpeg frame extraction exited with code ${code}: ${stderr.trim()}`));
-          } else {
+          if (code === 0) {
             resolve();
+          } else {
+            reject(new Error(`ffmpeg frame extraction exited with code ${code}: ${stderr.trim()}`));
           }
         });
       });

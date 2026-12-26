@@ -97,7 +97,8 @@
           {uploadAsset.message}
         {:else}
           {uploadAsset.message}
-          {uploadAsset.progress ?? 0}% - {getByteUnitString(uploadAsset.speed || 0, $locale)}/s - {uploadAsset.eta ?? 0}s
+          {uploadAsset.progress ?? 0}% - {getByteUnitString(uploadAsset.speed || 0, $locale)}/s - {uploadAsset.eta ??
+            0}s
         {/if}
       </p>
     </div>

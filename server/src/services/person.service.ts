@@ -532,7 +532,7 @@ export class PersonService extends BaseService {
               for (const face of frameRes.faces) {
                 const vec = parseEmbeddingVector(face.embedding);
                 let bestClusterIndex = -1;
-                let bestDistance = Number.POSITIVE_INFINITY;
+                let bestDistance = Infinity;
 
                 if (vec) {
                   for (const [idx, cluster] of clusters.entries()) {
@@ -542,10 +542,12 @@ export class PersonService extends BaseService {
                     const meanDistance = 1 - cosineSimilarity(vec, cluster.sumVector);
                     const anchorDistance = 1 - cosineSimilarity(vec, cluster.anchorVector);
                     const distance = Math.max(meanDistance, anchorDistance);
-                    if (distance <= maxDistance && distance < bestDistance) {
-                      bestDistance = distance;
-                      bestClusterIndex = idx;
+                    if (!(distance <= maxDistance && distance < bestDistance)) {
+                      continue;
                     }
+
+                    bestDistance = distance;
+                    bestClusterIndex = idx;
                   }
                 }
 
@@ -583,51 +585,55 @@ export class PersonService extends BaseService {
             }
           }
 
-          if (processedFrames > 0) {
-            const sidecarBasePath = previewFile.isEdited
-              ? previewFile.path.replace(/_edited(\.[^.]+)$/, '$1')
-              : previewFile.path;
-            await this.cleanupFaceFrameSidecars(sidecarBasePath);
-            if (sidecarBasePath !== previewFile.path) {
-              await this.cleanupFaceFrameSidecars(previewFile.path);
-            }
-            const writtenFaceSidecars = new Set<string>();
-            const clustersByScore = [...clusters].sort((a, b) => (b.bestFace.score ?? 0) - (a.bestFace.score ?? 0));
-            for (const cluster of clustersByScore) {
-              const { x1, y1, x2, y2 } = cluster.bestFace.boundingBox;
-              const faceFrameTarget = `${sidecarBasePath}.face-${x1}-${y1}-${x2}-${y2}.jpg`;
-              if (writtenFaceSidecars.has(faceFrameTarget)) {
-                continue;
-              }
-              writtenFaceSidecars.add(faceFrameTarget);
-              try {
-                await this.storageRepository.copyFile(cluster.bestFramePath, faceFrameTarget);
-              } catch (error: any) {
-                if (error?.code === 'ENOENT') {
-                  this.logger.debug(`Skipped copying video face frame sidecar ${faceFrameTarget}: ${error.message}`);
-                } else {
-                  this.logger.warn(`Failed to copy video face frame sidecar ${faceFrameTarget}: ${error?.message ?? error}`);
-                }
-              }
-            }
-            const imageHeight = clusters[0]?.imageHeight || firstHeight || 1;
-            const imageWidth = clusters[0]?.imageWidth || firstWidth || 1;
-            const faces: Face[] = clusters.map((cluster) => ({
-              boundingBox: cluster.bestFace.boundingBox,
-              score: cluster.bestFace.score,
-              embedding:
-                combineEmbeddings(cluster.embeddings, (warning) => {
-                  this.logger.warn(
-                    `Dropped face embeddings while finalizing video cluster for asset ${asset.id}: valid=${warning.validCount}/${warning.totalCount}, expectedDim=${warning.expectedDim}, mismatchedDims=[${warning.mismatchedDims.join(',')}], invalid=${warning.invalidCount}`,
-                  );
-                }) ?? cluster.bestFace.embedding,
-            }));
-            detectionResult = { imageHeight, imageWidth, faces };
-            detectedFromOriginalVideo = true;
-            this.logger.debug(
-              `${faces.length} unique face(s) clustered across ${processedFrames} sampled frames for video ${asset.id}`,
-            );
+          if (processedFrames === 0) {
+            return;
           }
+
+          const sidecarBasePath = previewFile.isEdited
+            ? previewFile.path.replace(/_edited(\.[^.]+)$/, '$1')
+            : previewFile.path;
+          await this.cleanupFaceFrameSidecars(sidecarBasePath);
+          if (sidecarBasePath !== previewFile.path) {
+            await this.cleanupFaceFrameSidecars(previewFile.path);
+          }
+          const writtenFaceSidecars = new Set<string>();
+          const clustersByScore = [...clusters].sort((a, b) => (b.bestFace.score ?? 0) - (a.bestFace.score ?? 0));
+          for (const cluster of clustersByScore) {
+            const { x1, y1, x2, y2 } = cluster.bestFace.boundingBox;
+            const faceFrameTarget = `${sidecarBasePath}.face-${x1}-${y1}-${x2}-${y2}.jpg`;
+            if (writtenFaceSidecars.has(faceFrameTarget)) {
+              continue;
+            }
+            writtenFaceSidecars.add(faceFrameTarget);
+            try {
+              await this.storageRepository.copyFile(cluster.bestFramePath, faceFrameTarget);
+            } catch (error: any) {
+              if (error?.code === 'ENOENT') {
+                this.logger.debug(`Skipped copying video face frame sidecar ${faceFrameTarget}: ${error.message}`);
+              } else {
+                this.logger.warn(
+                  `Failed to copy video face frame sidecar ${faceFrameTarget}: ${error?.message ?? error}`,
+                );
+              }
+            }
+          }
+          const imageHeight = clusters[0]?.imageHeight || firstHeight || 1;
+          const imageWidth = clusters[0]?.imageWidth || firstWidth || 1;
+          const faces: Face[] = clusters.map((cluster) => ({
+            boundingBox: cluster.bestFace.boundingBox,
+            score: cluster.bestFace.score,
+            embedding:
+              combineEmbeddings(cluster.embeddings, (warning) => {
+                this.logger.warn(
+                  `Dropped face embeddings while finalizing video cluster for asset ${asset.id}: valid=${warning.validCount}/${warning.totalCount}, expectedDim=${warning.expectedDim}, mismatchedDims=[${warning.mismatchedDims.join(',')}], invalid=${warning.invalidCount}`,
+                );
+              }) ?? cluster.bestFace.embedding,
+          }));
+          detectionResult = { imageHeight, imageWidth, faces };
+          detectedFromOriginalVideo = true;
+          this.logger.debug(
+            `${faces.length} unique face(s) clustered across ${processedFrames} sampled frames for video ${asset.id}`,
+          );
         },
       );
     }

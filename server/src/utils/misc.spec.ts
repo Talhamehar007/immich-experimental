@@ -60,7 +60,7 @@ describe('parseDurationToSeconds', () => {
   });
 
   it('should parse database millisecond values into seconds', () => {
-    expect(parseDurationToSeconds(111244)).toBe(111.244);
+    expect(parseDurationToSeconds(111_244)).toBe(111.244);
     expect(parseDurationToSeconds(7019)).toBe(7.019);
     expect(parseDurationToSeconds(2475)).toBe(2.475);
     expect(parseDurationToSeconds('111244')).toBe(111.244);
@@ -106,4 +106,3 @@ describe('combineEmbeddings', () => {
     });
   });
 });
-

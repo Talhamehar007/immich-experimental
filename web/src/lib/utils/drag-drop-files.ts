@@ -20,8 +20,7 @@ export const isSupportedFileName = (name: string, extensions?: string[]): boolea
 const isFileSystemDirectoryEntry = (entry?: FileSystemEntry | null): entry is FileSystemDirectoryEntry =>
   !!entry && entry.isDirectory;
 
-const isFileSystemFileEntry = (entry?: FileSystemEntry | null): entry is FileSystemFileEntry =>
-  !!entry && entry.isFile;
+const isFileSystemFileEntry = (entry?: FileSystemEntry | null): entry is FileSystemFileEntry => !!entry && entry.isFile;
 
 const getFileFromFileSystemEntry = (fileSystemFileEntry: FileSystemFileEntry): Promise<File | null> =>
   new Promise((resolve) => {
@@ -91,12 +90,14 @@ export async function* streamFileBatchesFromSnapshot(
       continue;
     }
     batch.push(file);
-    if (batch.length >= batchSize) {
-      yieldedAny = true;
-      yield batch;
-      batch = [];
-      await yieldToEventLoop();
+    if (!(batch.length >= batchSize)) {
+      continue;
     }
+
+    yieldedAny = true;
+    yield batch;
+    batch = [];
+    await yieldToEventLoop();
   }
 
   const stack: TraversalWorkItem[] = [];
@@ -136,9 +137,7 @@ export async function* streamFileBatchesFromSnapshot(
         if (isIgnoredSystemFile(entry.name)) {
           continue;
         }
-        if (!isSupportedFileName(entry.name, extensions)) {
-          recordUnsupported(entry.name);
-        } else {
+        if (isSupportedFileName(entry.name, extensions)) {
           const file = await getFileFromFileSystemEntry(entry);
           if (file) {
             batch.push(file);
@@ -149,6 +148,8 @@ export async function* streamFileBatchesFromSnapshot(
               await yieldToEventLoop();
             }
           }
+        } else {
+          recordUnsupported(entry.name);
         }
       }
     }
@@ -175,11 +176,13 @@ export async function* streamFileBatchesFromSnapshot(
         continue;
       }
       batch.push(file);
-      if (batch.length >= batchSize) {
-        yield batch;
-        batch = [];
-        await yieldToEventLoop();
+      if (!(batch.length >= batchSize)) {
+        continue;
       }
+
+      yield batch;
+      batch = [];
+      await yieldToEventLoop();
     }
     if (batch.length > 0) {
       yield batch;
@@ -261,10 +264,12 @@ export const countSupportedFilesInSnapshot = async (
     }
 
     processed += 1;
-    if (processed % TRAVERSAL_YIELD_INTERVAL === 0) {
-      flush();
-      await yieldToEventLoop();
+    if (processed % TRAVERSAL_YIELD_INTERVAL !== 0) {
+      continue;
     }
+
+    flush();
+    await yieldToEventLoop();
   }
 
   if (!sawEntryOrDirect && total === 0 && snapshot.fallbackFiles.length > 0) {

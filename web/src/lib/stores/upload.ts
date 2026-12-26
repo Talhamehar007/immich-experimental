@@ -177,11 +177,7 @@ function createUploadStore() {
       const uploadSpeed =
         v.speed && v.speed > 0 && instantSpeed > 0 ? v.speed * 0.7 + instantSpeed * 0.3 : instantSpeed;
       const eta =
-        isComplete || loaded >= total
-          ? 0
-          : uploadSpeed > 0
-            ? Math.max(0, Math.ceil((total - loaded) / uploadSpeed))
-            : 0;
+        !isComplete && loaded < total && uploadSpeed > 0 ? Math.max(0, Math.ceil((total - loaded) / uploadSpeed)) : 0;
       return {
         ...v,
         progress,

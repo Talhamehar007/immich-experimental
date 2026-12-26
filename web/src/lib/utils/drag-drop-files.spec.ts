@@ -121,7 +121,15 @@ describe('drag-drop-files', () => {
     }
 
     expect(batchSizes).toEqual([3, 3, 1]);
-    expect(seenNames).toEqual(['img_0.jpg', 'img_1.jpg', 'img_2.jpg', 'img_3.jpg', 'img_4.jpg', 'img_5.jpg', 'img_6.jpg']);
+    expect(seenNames).toEqual([
+      'img_0.jpg',
+      'img_1.jpg',
+      'img_2.jpg',
+      'img_3.jpg',
+      'img_4.jpg',
+      'img_5.jpg',
+      'img_6.jpg',
+    ]);
     expect(openedUnsupported).not.toHaveBeenCalled();
     expect(unsupportedCallback).toHaveBeenCalledWith(1, 'sidecar.json');
   });
@@ -147,10 +155,7 @@ describe('drag-drop-files', () => {
         createFileEntry(new File(['x'], 'a.jpg'), openedAny),
         createDirectoryEntry(
           'sub',
-          [
-            createFileEntry(new File(['x'], 'b.jpg'), openedAny),
-            createFileEntry(new File(['x'], 'c.jpg'), openedAny),
-          ],
+          [createFileEntry(new File(['x'], 'b.jpg'), openedAny), createFileEntry(new File(['x'], 'c.jpg'), openedAny)],
           '/mega/sub',
         ),
       ],
@@ -161,7 +166,9 @@ describe('drag-drop-files', () => {
     const total = await countSupportedFilesInSnapshot(
       { entries: [dir], directFiles: [], fallbackFiles: [] },
       ['.jpg'],
-      (delta) => deltas.push(delta),
+      (delta) => {
+        deltas.push(delta);
+      },
     );
 
     expect(total).toBe(3);

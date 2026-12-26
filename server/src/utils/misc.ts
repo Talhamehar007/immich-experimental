@@ -395,10 +395,10 @@ export function parseDurationToSeconds(duration: string | number | null | undefi
     return duration / 1000;
   }
   const parts = duration.split(':').map(Number);
-  if (parts.length === 3 && parts.every(Number.isFinite)) {
+  if (parts.length === 3 && parts.every((part) => Number.isFinite(part))) {
     return Math.max(0, parts[0] * 3600 + parts[1] * 60 + parts[2]);
   }
-  if (parts.length === 2 && parts.every(Number.isFinite)) {
+  if (parts.length === 2 && parts.every((part) => Number.isFinite(part))) {
     return Math.max(0, parts[0] * 60 + parts[1]);
   }
   const numeric = Number(duration);
@@ -411,7 +411,11 @@ export function parseDurationToSeconds(duration: string | number | null | undefi
 export function parseEmbeddingVector(embedding: string): number[] | null {
   try {
     const parsed = JSON.parse(embedding);
-    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+    if (
+      Array.isArray(parsed) &&
+      parsed.length > 0 &&
+      parsed.every((v) => typeof v === 'number' && Number.isFinite(v))
+    ) {
       return parsed;
     }
   } catch {
@@ -518,4 +522,3 @@ export function cosineSimilarity(vecA: number[], vecB: number[]): number {
   const denom = Math.sqrt(normASq) * Math.sqrt(normBSq);
   return denom > 1e-12 ? dot / denom : 0;
 }
-

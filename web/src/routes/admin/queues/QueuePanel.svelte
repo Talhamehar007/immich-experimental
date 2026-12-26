@@ -122,7 +122,7 @@
           <span class="font-semibold text-primary">
             Browser upload in progress — {$remainingUploads.toLocaleString($locale)} remaining
           </span>
-          <span class="text-xs opacity-80 tabular-nums">
+          <span class="text-xs tabular-nums opacity-80">
             {uploadedCount.toLocaleString($locale)} / {$stats.total.toLocaleString($locale)} uploaded. Server queues receive
             and process assets as each upload completes.
           </span>

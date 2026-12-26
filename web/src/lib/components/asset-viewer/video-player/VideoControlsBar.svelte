@@ -16,9 +16,9 @@
     mdiVolumeMute,
     mdiWindowMaximize,
   } from '@mdi/js';
-  import type { QualityOption, SpeedOption, TrickplayManifest, VideoFitMode } from './types';
   import VideoScrubber from './VideoScrubber.svelte';
   import VideoSettingsMenu from './VideoSettingsMenu.svelte';
+  import type { QualityOption, SpeedOption, TrickplayManifest, VideoFitMode } from './types';
 
   interface Props {
     isPaused: boolean;
@@ -261,14 +261,11 @@
             <!-- Background Track -->
             <div class="h-1 w-full rounded-full bg-white/30 transition-colors group-hover/volume:bg-white/40">
               <!-- Active Volume Fill -->
-              <div
-                class="h-full rounded-full bg-sky-400"
-                style="width: {(isMuted ? 0 : volume) * 100}%;"
-              ></div>
+              <div class="h-full rounded-full bg-sky-400" style="width: {(isMuted ? 0 : volume) * 100}%;"></div>
             </div>
             <!-- Circular Volume Knob / Pointer -->
             <div
-              class="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-400 shadow-md ring-2 ring-white transition-transform duration-150 group-hover/volume:scale-110"
+              class="pointer-events-none absolute top-1/2 size-3 -translate-1/2 rounded-full bg-sky-400 shadow-md ring-2 ring-white transition-transform duration-150 group-hover/volume:scale-110"
               style="left: {(isMuted ? 0 : volume) * 100}%;"
             ></div>
             <!-- Interactive Range Input -->
@@ -279,19 +276,12 @@
               step="0.01"
               aria-label="Volume"
               value={isMuted ? 0 : volume}
-              class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              class="absolute inset-0 size-full cursor-pointer opacity-0"
               onkeydown={(e) => {
                 if (
-                  [
-                    'ArrowLeft',
-                    'ArrowRight',
-                    'ArrowUp',
-                    'ArrowDown',
-                    'Home',
-                    'End',
-                    'PageUp',
-                    'PageDown',
-                  ].includes(e.key)
+                  ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(
+                    e.key,
+                  )
                 ) {
                   e.stopPropagation();
                 }

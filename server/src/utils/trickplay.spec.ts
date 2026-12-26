@@ -18,7 +18,7 @@ describe('trickplay utilities', () => {
   describe('parseDurationMs', () => {
     it('converts database millisecond durations to seconds', () => {
       expect(parseDurationMs(16_530)).toBeCloseTo(16.53);
-      expect(parseDurationMs(5_533)).toBeCloseTo(5.533);
+      expect(parseDurationMs(5533)).toBeCloseTo(5.533);
       expect(parseDurationMs(0)).toBe(0);
       expect(parseDurationMs(-100)).toBe(0);
       expect(parseDurationMs(null)).toBe(0);

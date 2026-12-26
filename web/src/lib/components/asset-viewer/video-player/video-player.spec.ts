@@ -1,6 +1,6 @@
 import { alwaysLoadOriginalVideo } from '#lib/stores/preferences.store.ts';
-import { get } from 'svelte/store';
 import { tick } from 'svelte';
+import { get } from 'svelte/store';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import VideoControlsBar from './VideoControlsBar.svelte';
@@ -130,8 +130,7 @@ describe('YouTube Video Player Components', () => {
 
       const buttonWithText = (needle: string) =>
         [...container.querySelectorAll('button')].find((el) => (el.textContent ?? '').includes(needle)) as
-          | HTMLButtonElement
-          | undefined;
+          HTMLButtonElement | undefined;
 
       buttonWithText('Quality')!.click();
       await tick();

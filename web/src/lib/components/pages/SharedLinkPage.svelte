@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LuminaLogo from '#lib/components/LuminaLogo.svelte';
   import AlbumViewer from '#lib/components/album-page/AlbumViewer.svelte';
   import IndividualSharedViewer from '#lib/components/share-page/IndividualSharedViewer.svelte';
   import ControlAppBar from '#lib/components/shared-components/ControlAppBar.svelte';
@@ -9,7 +10,6 @@
   import { sharedLinkLoginMutation } from '#lib/queries/shared-link.query.ts';
   import { setSharedLink } from '#lib/utils.ts';
   import { navigate } from '#lib/utils/navigation.ts';
-  import LuminaLogo from '#lib/components/LuminaLogo.svelte';
   import { SharedLinkType, type AssetResponseDto, type SharedLinkResponseDto } from '@immich/sdk';
   import { Button, PasswordInput } from '@immich/ui';
   import { onDestroy, tick } from 'svelte';

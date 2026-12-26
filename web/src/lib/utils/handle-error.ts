@@ -60,7 +60,9 @@ export function getServerErrorMessage(error: unknown): string | undefined {
     return;
   }
 
-  return formatErrorPayload(error.data) || (typeof error.message === 'string' && error.message ? error.message : undefined);
+  return (
+    formatErrorPayload(error.data) || (typeof error.message === 'string' && error.message ? error.message : undefined)
+  );
 }
 
 function standardizeError(error: unknown) {

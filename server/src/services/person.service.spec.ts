@@ -1715,7 +1715,10 @@ describe(PersonService.name, () => {
         .file({ type: AssetFileType.Preview })
         .exif()
         .build();
-      const sampledFrames = ['/tmp/immich-video-frames-abc/frame_001.jpg', '/tmp/immich-video-frames-abc/frame_002.jpg'];
+      const sampledFrames = [
+        '/tmp/immich-video-frames-abc/frame_001.jpg',
+        '/tmp/immich-video-frames-abc/frame_002.jpg',
+      ];
 
       mocks.assetJob.getForDetectFacesJob.mockResolvedValue(getForDetectedFaces(asset));
       mocks.media.withVideoSampleFrames.mockImplementation(async (_input, _maxFrames, _duration, fn) =>
@@ -1757,12 +1760,7 @@ describe(PersonService.name, () => {
 
       await expect(sut.handleDetectFaces({ id: asset.id })).resolves.toBe(JobStatus.Success);
 
-      expect(mocks.media.withVideoSampleFrames).toHaveBeenCalledWith(
-        '/videos/clip.mp4',
-        30,
-        20,
-        expect.any(Function),
-      );
+      expect(mocks.media.withVideoSampleFrames).toHaveBeenCalledWith('/videos/clip.mp4', 30, 20, expect.any(Function));
       expect(mocks.machineLearning.detectFaces).toHaveBeenCalledTimes(2);
       expect(mocks.person.refreshFaces).toHaveBeenCalledWith(
         [
@@ -1804,7 +1802,12 @@ describe(PersonService.name, () => {
         .file({ type: AssetFileType.Preview })
         .exif()
         .build();
-      const sampledFrames = ['/tmp/immich-video-frames-alt/f1.jpg', '/tmp/immich-video-frames-alt/f2.jpg', '/tmp/immich-video-frames-alt/f3.jpg', '/tmp/immich-video-frames-alt/f4.jpg'];
+      const sampledFrames = [
+        '/tmp/immich-video-frames-alt/f1.jpg',
+        '/tmp/immich-video-frames-alt/f2.jpg',
+        '/tmp/immich-video-frames-alt/f3.jpg',
+        '/tmp/immich-video-frames-alt/f4.jpg',
+      ];
 
       mocks.assetJob.getForDetectFacesJob.mockResolvedValue(getForDetectedFaces(asset));
       mocks.media.withVideoSampleFrames.mockImplementation(async (_input, _maxFrames, _duration, fn) =>
@@ -1827,12 +1830,16 @@ describe(PersonService.name, () => {
         .mockResolvedValueOnce({
           imageHeight: 1080,
           imageWidth: 1920,
-          faces: [{ boundingBox: { x1: 105, y1: 102, x2: 205, y2: 202 }, embedding: '[0.95, 0.05, 0, 0]', score: 0.85 }],
+          faces: [
+            { boundingBox: { x1: 105, y1: 102, x2: 205, y2: 202 }, embedding: '[0.95, 0.05, 0, 0]', score: 0.85 },
+          ],
         })
         .mockResolvedValueOnce({
           imageHeight: 1080,
           imageWidth: 1920,
-          faces: [{ boundingBox: { x1: 305, y1: 102, x2: 405, y2: 202 }, embedding: '[0.05, 0.95, 0, 0]', score: 0.88 }],
+          faces: [
+            { boundingBox: { x1: 305, y1: 102, x2: 405, y2: 202 }, embedding: '[0.05, 0.95, 0, 0]', score: 0.88 },
+          ],
         });
 
       await expect(sut.handleDetectFaces({ id: asset.id })).resolves.toBe(JobStatus.Success);
