@@ -527,7 +527,9 @@
     "version_check_settings": "Version Check",
     "version_check_settings_description": "Enable/disable the new version notification",
     "video_conversion_job": "Transcode videos",
-    "video_conversion_job_description": "Transcode videos for wider compatibility with browsers and devices"
+    "video_conversion_job_description": "Transcode videos for wider compatibility with browsers and devices",
+    "video_trickplay_job": "Generate video trickplay",
+    "video_trickplay_job_description": "Generate tiled hover preview sprites for instant video scrubbing"
   },
   "admin_email": "Admin Email",
   "admin_password": "Admin Password",

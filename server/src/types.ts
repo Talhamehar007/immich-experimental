@@ -320,6 +320,10 @@ export type JobItem =
   | { name: JobName.AssetEncodeVideoQueueAll; data: IBaseJob }
   | { name: JobName.AssetEncodeVideo; data: IEntityJob }
 
+  // Trickplay
+  | { name: JobName.AssetGenerateTrickplayQueueAll; data: IBaseJob }
+  | { name: JobName.AssetGenerateTrickplay; data: IEntityJob }
+
   // Thumbnails
   | { name: JobName.AssetGenerateThumbnailsQueueAll; data: IBaseJob }
   | { name: JobName.AssetGenerateThumbnails; data: IEntityJob }

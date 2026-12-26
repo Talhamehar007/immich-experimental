@@ -37,6 +37,10 @@
       allText: $t('all'),
       missingText: $t('missing'),
     },
+    [QueueName.VideoTrickplay]: {
+      allText: $t('all'),
+      missingText: $t('missing'),
+    },
     [QueueName.MetadataExtraction]: {
       allText: $t('all'),
       missingText: $t('missing'),

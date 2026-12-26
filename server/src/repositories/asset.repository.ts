@@ -1239,6 +1239,15 @@ export class AssetRepository {
       .executeTakeFirst();
   }
 
+  streamForVideoTrickplay() {
+    return this.db
+      .selectFrom('asset')
+      .select(['asset.id', 'asset.ownerId'])
+      .where('asset.type', '=', AssetType.Video)
+      .where('asset.deletedAt', 'is', null)
+      .stream();
+  }
+
   @GenerateSql({ params: [DummyValue.UUID] })
   async getForOcr(id: string) {
     return this.db

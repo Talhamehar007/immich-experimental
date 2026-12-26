@@ -15,6 +15,7 @@ import {
   mdiFileCheckOutline,
   mdiFileJpgBox,
   mdiFileXmlBox,
+  mdiFilmstripBoxMultiple,
   mdiFolderMove,
   mdiImageSearch,
   mdiLibraryShelves,
@@ -165,6 +166,11 @@ export const asQueueItem = ($t: MessageFormatter, queue: { name: QueueName }): Q
       icon: mdiVideo,
       title: $t('admin.video_conversion_job'),
       subtitle: $t('admin.video_conversion_job_description'),
+    },
+    [QueueName.VideoTrickplay]: {
+      icon: mdiFilmstripBoxMultiple,
+      title: $t('admin.video_trickplay_job'),
+      subtitle: $t('admin.video_trickplay_job_description'),
     },
     [QueueName.StorageTemplateMigration]: {
       icon: mdiFolderMove,

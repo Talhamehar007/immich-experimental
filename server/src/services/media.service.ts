@@ -43,7 +43,12 @@ import { checkFaceVisibility, checkOcrVisibility } from 'src/utils/editor.js';
 import { BaseConfig, ThumbnailConfig } from 'src/utils/media.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { batched, clamp } from 'src/utils/misc.js';
-import { ensureTrickplay } from 'src/utils/trickplay.js';
+import {
+  ensureTrickplay,
+  getTrickplayDirectory,
+  parseDurationMs,
+  readTrickplayManifest,
+} from 'src/utils/trickplay.js';
 import { getOutputDimensions } from 'src/utils/transform.js';
 
 interface UpsertFileOptions {
@@ -542,16 +547,6 @@ export class MediaService extends BaseService {
       this.mediaRepository.generateThumbhash(bitmap, {}),
       this.mediaRepository.generateThumbnail(bitmap, thumbnailOptions, thumbnailFile.path),
       this.mediaRepository.generateThumbnail(bitmap, previewOptions, previewFile.path),
-      ensureTrickplay({
-        assetId: asset.id,
-        ownerId: asset.ownerId,
-        originalPath: asset.originalPath,
-        durationSeconds: format.duration,
-        width: videoStream.width,
-        height: videoStream.height,
-      }).catch((error: unknown) => {
-        this.logger.warn(`Failed to generate trickplay thumbnails for video ${asset.id}: ${error}`);
-      }),
     ]);
 
     return {
@@ -559,6 +554,62 @@ export class MediaService extends BaseService {
       thumbhash,
       fullsizeDimensions: { width: videoStream.width, height: videoStream.height },
     };
+  }
+
+  @OnJob({ name: JobName.AssetGenerateTrickplayQueueAll, queue: QueueName.VideoTrickplay })
+  async handleQueueVideoTrickplay({ force }: JobOf<JobName.AssetGenerateTrickplayQueueAll>): Promise<JobStatus> {
+    for await (const assets of batched(this.assetRepository.streamForVideoTrickplay())) {
+      const jobs: JobItem[] = [];
+      if (force) {
+        for (const asset of assets) {
+          jobs.push({ name: JobName.AssetGenerateTrickplay, data: { id: asset.id, force: true } });
+        }
+      } else {
+        const checks = await Promise.all(
+          assets.map(async (asset) => ({
+            asset,
+            manifest: await readTrickplayManifest(getTrickplayDirectory(asset.ownerId, asset.id)),
+          })),
+        );
+        for (const { asset, manifest } of checks) {
+          if (!manifest) {
+            jobs.push({ name: JobName.AssetGenerateTrickplay, data: { id: asset.id } });
+          }
+        }
+      }
+      if (jobs.length > 0) {
+        await this.jobRepository.queueAll(jobs);
+      }
+    }
+
+    return JobStatus.Success;
+  }
+
+  @OnJob({ name: JobName.AssetGenerateTrickplay, queue: QueueName.VideoTrickplay })
+  async handleGenerateTrickplay({ id, force }: JobOf<JobName.AssetGenerateTrickplay>): Promise<JobStatus> {
+    const asset = await this.assetRepository.getForTrickplay(id);
+    if (!asset) {
+      return JobStatus.Skipped;
+    }
+
+    const orientation = Number(asset.orientation ?? 0);
+    const rotated = orientation === 5 || orientation === 6 || orientation === 7 || orientation === 8;
+    const rawWidth = asset.exifImageWidth ?? 0;
+    const rawHeight = asset.exifImageHeight ?? 0;
+    const width = rotated ? rawHeight : rawWidth;
+    const height = rotated ? rawWidth : rawHeight;
+
+    const manifest = await ensureTrickplay({
+      assetId: asset.id,
+      ownerId: asset.ownerId,
+      originalPath: asset.originalPath,
+      durationSeconds: parseDurationMs(asset.duration),
+      width,
+      height,
+      force,
+    });
+
+    return manifest ? JobStatus.Success : JobStatus.Skipped;
   }
 
   @OnJob({ name: JobName.AssetEncodeVideoQueueAll, queue: QueueName.VideoConversion })

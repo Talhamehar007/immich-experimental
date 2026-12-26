@@ -184,6 +184,7 @@ const adminConfig = (overrides: Partial<ResponseOf<'getAdminConfig'>> = {}): Res
     thumbnailGeneration: { concurrency: 3 },
     metadataExtraction: { concurrency: 5 },
     videoConversion: { concurrency: 1 },
+    videoTrickplay: { concurrency: 4 },
     faceDetection: { concurrency: 2 },
     smartSearch: { concurrency: 2 },
     backgroundTask: { concurrency: 5 },
@@ -313,6 +314,7 @@ const queues = (): ResponseOf<'getQueuesLegacy'> => ({
   storageTemplateMigration: idleQueue(),
   thumbnailGeneration: idleQueue(),
   videoConversion: idleQueue(),
+  videoTrickplay: idleQueue(),
   workflow: idleQueue(),
 });
 
