@@ -67,7 +67,12 @@ export const parseDurationString = (duration?: string | number | null): number =
   return Number.isFinite(asNum) && asNum > 0 ? asNum : 0;
 };
 
-export const shouldSkipNonKeyframes = (interval: number): boolean => interval >= 5;
+export const shouldSkipNonKeyframes = (
+  interval: number,
+  durationSeconds = 0,
+  width = 0,
+  height = 0,
+): boolean => interval >= 2 || durationSeconds > 20 || Math.max(width, height) >= 2160;
 
 export const chooseTrickplayPlan = (
   durationSeconds: number,
@@ -200,6 +205,7 @@ const runFfmpegTrickplay = async (
   dir: string,
   plan: TrickplayPlan,
   skipNonKey: boolean,
+  useVideoToolbox: boolean,
 ): Promise<string[]> => {
   const vf = [
     `fps=${formatFpsExpr(plan.interval)}:round=down`,
@@ -209,6 +215,9 @@ const runFfmpegTrickplay = async (
   ].join(',');
 
   const args = ['-hide_banner', '-loglevel', 'error'];
+  if (useVideoToolbox) {
+    args.push('-hwaccel', 'videotoolbox');
+  }
   if (skipNonKey) {
     args.push('-skip_frame', 'nokey');
   }
@@ -230,6 +239,21 @@ const runFfmpegTrickplay = async (
 
   await execFileAsync(resolveFfmpegBinary(), args, { timeout: 120_000 });
   return listSheets(dir);
+};
+
+const runFfmpegWithFallback = async (
+  originalPath: string,
+  dir: string,
+  plan: TrickplayPlan,
+  skipNonKey: boolean,
+): Promise<string[]> => {
+  if (process.platform === 'darwin') {
+    const hwSheets = await runFfmpegTrickplay(originalPath, dir, plan, skipNonKey, true).catch(() => []);
+    if (hwSheets.length > 0) {
+      return hwSheets;
+    }
+  }
+  return runFfmpegTrickplay(originalPath, dir, plan, skipNonKey, false);
 };
 
 const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promise<TrickplayManifest | null> => {
@@ -268,10 +292,18 @@ const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promi
   const existingSheets = await listSheets(dir).catch(() => []);
   await Promise.all(existingSheets.map((file) => rm(join(dir, file), { force: true })));
 
-  const tryKeyframeOnly = shouldSkipNonKeyframes(plan.interval);
-  let sheets = tryKeyframeOnly ? await runFfmpegTrickplay(options.originalPath, dir, plan, true).catch(() => []) : [];
+  const tryKeyframeOnly = shouldSkipNonKeyframes(plan.interval, duration, width, height);
+  let sheets = tryKeyframeOnly
+    ? await runFfmpegWithFallback(options.originalPath, dir, plan, true).catch(() => [])
+    : [];
+  if (sheets.length > 0 && tryKeyframeOnly && plan.expectedCount >= 3) {
+    const sampleStat = await stat(join(dir, sheets[0])).catch(() => null);
+    if (!sampleStat || sampleStat.size < 5120) {
+      sheets = [];
+    }
+  }
   if (sheets.length === 0) {
-    sheets = await runFfmpegTrickplay(options.originalPath, dir, plan, false);
+    sheets = await runFfmpegWithFallback(options.originalPath, dir, plan, false);
   }
   if (sheets.length === 0) {
     return null;
