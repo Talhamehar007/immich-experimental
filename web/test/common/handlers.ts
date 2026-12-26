@@ -287,6 +287,11 @@ export const createHandlers = (data: MockData): Handlers => {
     }),
     untagAssets: ({ params, body }) => ({ json: data.untagAssets(params.id, body.ids) }),
     getSearchSuggestions: ({ params }) => ({ json: data.searchSuggestions(params) as string[] }),
+    getSearchHistory: () => ({ json: { items: [], total: 0 } }),
+    recordSearchHistory: () => ({ status: 204 }),
+    deleteSearchHistory: () => ({ status: 204 }),
+    getSearchCacheStats: () => ({ json: { count: 0, totalHits: 0 } }),
+    clearSearchCache: () => ({ json: { deleted: 0 } }),
 
     createPerson: ({ body }) => ({ status: 201, json: data.createPerson(body) }),
     updatePeople: ({ body }) => ({ json: data.updatePeople(body.people) }),

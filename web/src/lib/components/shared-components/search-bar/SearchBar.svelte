@@ -11,6 +11,8 @@
   import { mdiClose, mdiMagnify } from '@mdi/js';
   import { onDestroy, onMount, tick } from 'svelte';
   import { t } from 'svelte-i18n';
+  import { afterNavigate } from '$app/navigation';
+  import { page } from '$app/state';
   import SearchFilters from './SearchFilters.svelte';
   import { getSearchTypePlaceholder, isPopoverContent } from './search-bar-utils';
 
@@ -37,7 +39,21 @@
 
   const listboxId = $props.id();
 
+  const isSearchPathname = (pathname?: string | null) =>
+    pathname === '/search' || Boolean(pathname?.startsWith('/search/'));
+
+  afterNavigate(({ to }) => {
+    if (to?.url && !isSearchPathname(to.url.pathname)) {
+      searchManager.reset();
+      searchStore.clearFilteredHistory();
+    }
+  });
+
   onMount(() => {
+    if (!isSearchPathname(page.url.pathname) && searchManager.filter.query) {
+      searchManager.reset();
+      searchStore.clearFilteredHistory();
+    }
     if (authManager.authenticated && historyEnabled) {
       void searchStore.loadRecent(recentLimit);
     }
