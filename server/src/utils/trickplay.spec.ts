@@ -26,10 +26,10 @@ describe('trickplay utilities', () => {
   });
 
   describe('shouldSkipNonKeyframes', () => {
-    it('uses full decode for short non-4K clips and keyframe-only decode for longer or 4K videos', () => {
+    it('uses full decode for <=2m non-4K clips and keyframe-only decode for >2m or 4K videos', () => {
       expect(shouldSkipNonKeyframes(0.5, 12, 1080, 1920)).toBe(false);
+      expect(shouldSkipNonKeyframes(1, 45, 1080, 1920)).toBe(false);
       expect(shouldSkipNonKeyframes(0.5, 15, 3840, 2160)).toBe(true);
-      expect(shouldSkipNonKeyframes(1, 45, 1920, 1080)).toBe(true);
       expect(shouldSkipNonKeyframes(2, 300, 1920, 1080)).toBe(true);
       expect(shouldSkipNonKeyframes(5, 2400, 1920, 1080)).toBe(true);
     });

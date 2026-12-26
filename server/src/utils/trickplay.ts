@@ -82,7 +82,7 @@ export const shouldSkipNonKeyframes = (
   durationSeconds = 0,
   width = 0,
   height = 0,
-): boolean => interval >= 2 || durationSeconds > 20 || Math.max(width, height) >= 2160;
+): boolean => interval >= 2 || durationSeconds > 120 || Math.max(width, height) >= 2160;
 
 export const qualityToFfmpegQ = (quality = DEFAULT_QUALITY): number => {
   const clamped = Math.max(1, Math.min(100, quality));
@@ -234,7 +234,7 @@ const formatFpsExpr = (interval: number): string =>
 
 const buildVideoFilter = (plan: TrickplayPlan): string =>
   [
-    `fps=${formatFpsExpr(plan.interval)}:round=down`,
+    `fps=${formatFpsExpr(plan.interval)}`,
     `scale=${plan.width}:${plan.height}:force_original_aspect_ratio=decrease:flags=fast_bilinear`,
     `pad=${plan.width}:${plan.height}:(ow-iw)/2:(oh-ih)/2:black`,
     `tile=${plan.cols}x${plan.rows}`,
@@ -404,7 +404,7 @@ const runFfmpegWithFallback = async (
       return bsfSw;
     }
   }
-  if (useHw) {
+  if (skipNonKey && useHw) {
     const hwSheets = await runFfmpegTrickplay(originalPath, dir, plan, skipNonKey, true, ffmpegQ).catch(() => []);
     if (hwSheets.length > 0) {
       return hwSheets;
