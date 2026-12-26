@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-26T02:33:59Z",
+  "generated_at": "2026-12-26T02:42:16Z",
   "totals": {
-    "entries": 38,
-    "commits": 79
+    "entries": 39,
+    "commits": 80
   },
   "entries": [
     {
@@ -541,6 +541,19 @@
         "a435e1932"
       ],
       "files": "1 file changed, 130 insertions(+), 9 deletions(-)"
+    },
+    {
+      "number": 39,
+      "title": "Add Full Admin Video Trickplay Settings, Enable/Disable Toggle, and Tunable Controls (Lumina v0.4.2)",
+      "timestamp": "2026-12-26T02:42:16Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "85c8b35b1"
+      ],
+      "files": "15 files changed, 410 insertions(+), 33 deletions(-)"
     }
   ]
 }

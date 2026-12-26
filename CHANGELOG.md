@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 38
-- **Total Git Commits Created Across All Entries:** 79
+- **Total Separate Work Sessions Logged:** 39
+- **Total Git Commits Created Across All Entries:** 80
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #39 | 2026-12-26T02:42:16Z | Add Full Admin Video Trickplay Settings, Enable/Disable Toggle, and Tunable Controls (Lumina v0.4.2) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`85c8b35b1`) | [Jump to Entry #39](#entry-39) |
 | Entry #38 | 2026-12-26T02:33:59Z | Add Zero-Decode BSF Keyframe-Drop Pipeline for VP9/MKV and 4K Trickplay Speedup | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`a435e1932`) | [Jump to Entry #38](#entry-38) |
 | Entry #37 | 2026-12-26T02:20:57Z | Add Dedicated Video Trickplay Queue, Admin UI Card, and Denser 0.5s-5s Sampling (Lumina v0.4.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`026af5129`) | [Jump to Entry #37](#entry-37) |
 | Entry #36 | 2026-12-26T01:30:17Z | Add Jellyfin-Style Video Trickplay Sprite Thumbnails and Hover Previews (Lumina v0.4.0) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`03f788360`) | [Jump to Entry #36](#entry-36) |
@@ -2102,6 +2103,60 @@ This cut 23-minute 1080p VP9 `.mkv` generation from `60–120s+` down to **`5.2 
     - 65.3s 4K 60fps 10-bit HEVC DJI `.mp4`: **`1.68 s`** (`bsf+vt`, `632 KB`), down from `54.9 s` full decode (`33×` faster).
     - Rotated portrait `.mov` (`orientation=6`): verified Matroska remux preserves `side_data_list.rotation = -90`.
   - Live `VideoTrickplay` queue check post-restart: actively draining `~8–15` long VP9 episodes per `10s`, `134` manifests written, **`0` failed**.
+- **Breaking Changes / Side Effects:** None. Production Immich containers untouched.
+
+---
+
+<a id="entry-39"></a>
+## [Entry #39] 2026-12-26T02:42:16Z — Add Full Admin Video Trickplay Settings, Enable/Disable Toggle, and Tunable Controls (Lumina v0.4.2)
+
+- **Date & Exact Timestamp:** `2026-12-26T02:42:16Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Added`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`85c8b35b1`)`
+  - Commit `85c8b35b1` (`2026-12-26T02:42:16Z`): `feat(video): add full Admin Trickplay Settings config, enable/disable toggle, and tunable parameters (v0.4.2)`
+- **Files Touched Summary:** `15 files changed, 410 insertions(+), 33 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Promoted **Video Trickplay** to full first-class system configuration parity with every native Immich subsystem (Thumbnails, Transcoding, Smart Search, OCR), so admins can turn it on/off, tune every generation parameter, and control worker concurrency directly from **Admin Settings -> Video Trickplay Settings** (as well as **Job Settings**).
+
+Added `AdminConfigTrickplayDto` (`trickplay`) to `server/src/dtos/config.dto.ts` with `enabled` (exposed in `UserConfigDto`), `tileSize`, `quality`, `intervalScale`, `maxTiles`, `hardwareAcceleration`, and `generateOnDemand`. Wired every field through `server/src/utils/trickplay.ts`, `MediaService` (skipping queue/job runs when disabled), and `AssetMediaService` (enforcing `enabled` and `generateOnDemand` on playback). Built `TrickplaySettings.svelte` in Admin System Settings with progressive disclosure when disabled, wired `disabled: !trickplay.enabled` on the `/admin/queues` card, regenerated the OpenAPI spec and `@immich/sdk`, and bumped Lumina to **`v0.4.2`**.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`server/src/dtos/config.dto.ts`** (`+22 / -0`) & **`server/src/services/system-config.service.spec.ts`** (`+9 / -0`):
+  - **Functions / Classes / Symbols Modified:** `AdminConfigSchemaWithVisibility.trickplay`, `defaults.trickplay`, `updatedConfig.trickplay`.
+  - **Detailed Breakdown of Changes:** Defined validated `AdminConfigTrickplayDto` (`enabled: true` with `visibility: User`, `tileSize: 320`, `quality: 85`, `intervalScale: 1` with `.meta({ format: 'double' })`, `maxTiles: 1200`, `hardwareAcceleration: true`, `generateOnDemand: true`).
+  - **Reason & Technical Impact:** Persists trickplay configuration in `system_metadata`, supports Admin JSON import/export, and exposes `trickplay.enabled` to authenticated web clients.
+- **`server/src/utils/trickplay.ts`** (`+69 / -33`) & **`server/src/utils/trickplay.spec.ts`** (`+21 / -0`):
+  - **Functions / Classes / Symbols Modified:** `TrickplaySettings`, `qualityToFfmpegQ`, `chooseTrickplayPlan`, `runFfmpegTrickplay`, `runFfmpegKeyframeDropPipeline`, `runFfmpegWithFallback`, `generateTrickplayInternal`.
+  - **Detailed Breakdown of Changes:** Added `qualityToFfmpegQ` mapping intuitive `1–100` JPEG quality to FFmpeg `-q:v` (`85` -> `5`); threaded `intervalScale`, `tileSize`, `maxTiles`, `quality`, and `hardwareAcceleration` into tile planning and FFmpeg execution; added unit tests for quality mapping and custom plan overrides.
+  - **Reason & Technical Impact:** Gives admins direct control over frame cadence, sharpness, disk budget, and VideoToolbox acceleration without touching code.
+- **`server/src/services/media.service.ts`** (`+11 / -0`) & **`server/src/services/asset-media.service.ts`** (`+15 / -0`):
+  - **Functions / Classes / Symbols Modified:** `MediaService.handleQueueVideoTrickplay`, `MediaService.handleGenerateTrickplay`, `AssetMediaService.getTrickplayManifest`, `AssetMediaService.getTrickplaySheet`.
+  - **Detailed Breakdown of Changes:** Guarded both queue handlers and both HTTP endpoints behind `config.trickplay.enabled`; passed `settings: trickplay` into `ensureTrickplay`; gated on-demand playback generation behind `trickplay.generateOnDemand`.
+  - **Reason & Technical Impact:** Turning trickplay off cleanly disables background processing and scrubber previews; disabling on-demand generation restricts generation strictly to the background queue.
+- **`open-api/immich-openapi-specs.json`** (`+71 / -0`) & **`packages/sdk/src/fetch-client.ts`** (`+22 / -0`):
+  - **Functions / Classes / Symbols Modified:** Generated `AdminConfigTrickplayDto`, `UserConfigTrickplayDto`, `AdminConfigDto.trickplay`, `UserConfigDto.trickplay`.
+  - **Detailed Breakdown of Changes:** Regenerated via `server/dist/bin/sync-open-api.js` and `oazapfts@7.5.0`, then rebuilt `@immich/sdk`.
+  - **Reason & Technical Impact:** Keeps frontend SDK types strictly synced with backend config DTOs.
+- **`web/src/routes/admin/system-settings/TrickplaySettings.svelte`** (`+130 / -0`), **`web/src/routes/admin/system-settings/+page.svelte`** (`+9 / -0`), **`web/src/routes/admin/queues/QueuePanel.svelte`** (`+2 / -1`), **`i18n/en.json`** (`+20 / -0`), **`web/test/common/payloads.ts`** (`+10 / -0`), **`web/src/lib/constants.ts`** (`+1 / -1`), **`README.md`** (`+4 / -4`):
+  - **Functions / Classes / Symbols Modified:** `TrickplaySettings`, Admin System Settings registry, `QueuePanel` disabled state, `i18n` `admin.trickplay_*` keys, `LUMINA_VERSION`.
+  - **Detailed Breakdown of Changes:** Built full Admin Settings panel with master Enabled toggle, Frame Density presets (`Ultra-dense` / `Dense` / `Balanced` / `Lightweight`), Tile Resolution (`240px` / `320px` / `480px`), JPEG Quality, Max Tiles, Worker Concurrency (`job.videoTrickplay.concurrency`), Hardware Acceleration switch, and Generate on First Play switch; disabled the `/admin/queues` card when `trickplay.enabled` is false; bumped Lumina to `v0.4.2`.
+  - **Reason & Technical Impact:** Treats Video Trickplay identically to every built-in Immich job and subsystem.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich exec vitest run --config test/vitest.config.mjs src/utils/trickplay.spec.ts src/services/media.service.spec.ts src/services/system-config.service.spec.ts src/services/asset-media.service.spec.ts` — **430/430 passed** (`8.61s`).
+  - `pnpm --filter immich run build && (cd server && node ./dist/bin/sync-open-api.js) && npx oazapfts@7.5.0 ... && pnpm --filter @immich/sdk build` — compiled and regenerated cleanly.
+  - `pnpm --filter immich-web run check:typescript && pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings**.
+  - `pnpm --filter immich-web exec vitest run src/routes/admin/queues/page.spec.ts src/lib/components/asset-viewer/video-player/video-player.spec.ts` — **23/23 passed** (`3.96s`).
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`9.30s` + `47ms` SW), restarted isolated stack (`{"res":"pong"}`).
+  - Verified full isolated library trickplay backfill completed: **`946 / 946` videos generated**, `0` active, `0` waiting, **`0` failed**.
 - **Breaking Changes / Side Effects:** None. Production Immich containers untouched.
 
 ---
