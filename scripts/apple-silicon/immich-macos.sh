@@ -125,17 +125,19 @@ cmd_doctor() {
   FFMPEG_BIN="$(command -v ffmpeg || echo '')"
   if [ -n "$FFMPEG_BIN" ]; then
     log_info "FFmpeg binary: ${FFMPEG_BIN}"
-    if "$FFMPEG_BIN" -encoders 2>&1 | grep -q "h264_videotoolbox"; then
+    local encoders_out
+    encoders_out="$("$FFMPEG_BIN" -encoders 2>&1 || true)"
+    if grep -q "h264_videotoolbox" <<< "$encoders_out"; then
       log_success "VideoToolbox H.264 hardware encoder found."
     else
       log_warn "h264_videotoolbox not found in FFmpeg."
     fi
-    if "$FFMPEG_BIN" -encoders 2>&1 | grep -q "hevc_videotoolbox"; then
+    if grep -q "hevc_videotoolbox" <<< "$encoders_out"; then
       log_success "VideoToolbox HEVC hardware encoder found."
     else
       log_warn "hevc_videotoolbox not found in FFmpeg."
     fi
-    if "$FFMPEG_BIN" -hwaccels 2>&1 | grep -q "videotoolbox"; then
+    if grep -q "videotoolbox" <<< "$("$FFMPEG_BIN" -hwaccels 2>&1 || true)"; then
       log_success "VideoToolbox hardware decoding acceleration supported."
     fi
   else
@@ -147,7 +149,7 @@ cmd_doctor() {
     log_success "UV package manager found: ${UV_VER}"
     ORT_PROVIDERS="$(uv run --project "${REPO_ROOT}/machine-learning" python -c "import onnxruntime as ort; print(ort.get_available_providers())" 2>/dev/null || echo 'None')"
     log_info "Available ONNX Runtime Providers: ${ORT_PROVIDERS}"
-    if echo "$ORT_PROVIDERS" | grep -q "CoreMLExecutionProvider"; then
+    if grep -q "CoreMLExecutionProvider" <<< "$ORT_PROVIDERS"; then
       log_success "CoreML Execution Provider (Apple Neural Engine / Metal GPU) is active and available."
     else
       log_warn "CoreMLExecutionProvider not listed in ORT providers."
@@ -189,12 +191,12 @@ cmd_start_deps() {
 
   log_info "Waiting for isolated database to report healthy on 127.0.0.1:${DB_PORT}..."
   local attempts=0
-  until docker inspect --format='{{.State.Health.Status}}' immich_exp_postgres 2>/dev/null | grep -q "healthy" || [ $attempts -ge 30 ]; do
+  until [ "$(docker inspect --format='{{.State.Health.Status}}' immich_exp_postgres 2>/dev/null || true)" = "healthy" ] || [ $attempts -ge 30 ]; do
     sleep 1
     attempts=$((attempts + 1))
   done
 
-  if docker inspect --format='{{.State.Health.Status}}' immich_exp_postgres 2>/dev/null | grep -q "healthy"; then
+  if [ "$(docker inspect --format='{{.State.Health.Status}}' immich_exp_postgres 2>/dev/null || true)" = "healthy" ]; then
     log_success "Isolated PostgreSQL is healthy on 127.0.0.1:${DB_PORT} (database: ${DB_DATABASE_NAME})."
   else
     log_warn "Isolated PostgreSQL started (container: immich_exp_postgres)."
