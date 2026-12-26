@@ -1,10 +1,10 @@
 {
   "schema": 2,
   "file": "CHANGELOG.md",
-  "generated_at": "2026-12-26T00:11:02Z",
+  "generated_at": "2026-12-26T01:03:19Z",
   "totals": {
-    "entries": 33,
-    "commits": 72
+    "entries": 34,
+    "commits": 73
   },
   "entries": [
     {
@@ -474,6 +474,19 @@
         "b4b9dc941"
       ],
       "files": "4 files changed, 12 insertions(+), 9 deletions(-)"
+    },
+    {
+      "number": 34,
+      "title": "Add Native Apple Vision ANE OCR Engine and Redesigned Web OCR Selector UI (Lumina v0.3.0)",
+      "timestamp": "2026-12-26T01:03:19Z",
+      "agent": "Antigravity (agy)",
+      "model": "Gemini Neon (High)",
+      "status": "committed",
+      "tier": "full",
+      "commits": [
+        "35fa58ed7"
+      ],
+      "files": "16 files changed, 885 insertions(+), 78 deletions(-)"
     }
   ]
 }

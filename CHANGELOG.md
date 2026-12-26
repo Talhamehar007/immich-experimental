@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 33
-- **Total Git Commits Created Across All Entries:** 72
+- **Total Separate Work Sessions Logged:** 34
+- **Total Git Commits Created Across All Entries:** 73
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #34 | 2026-12-26T01:03:19Z | Add Native Apple Vision ANE OCR Engine and Redesigned Web OCR Selector UI (Lumina v0.3.0) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`35fa58ed7`) | [Jump to Entry #34](#entry-34) |
 | Entry #33 | 2026-12-26T00:11:02Z | Fix Stale Admin Job Queue Cache and Speed Up Live Polling to 1s (Lumina v0.2.5) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`b4b9dc941`) | [Jump to Entry #33](#entry-33) |
 | Entry #32 | 2026-12-26T00:07:48Z | Fix Video Thumbnail Empty-Buffer Failure on Open-GOP MP4s (Lumina v0.2.4) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`4974fc09e`) | [Jump to Entry #32](#entry-32) |
 | Entry #31 | 2026-12-26T00:00:00Z | Fix Streamed Upload Total Count, BullMQ Prioritized Waiting Count, and Admin Queue Upload Banner (Lumina v0.2.3) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`87b3a412f`) | [Jump to Entry #31](#entry-31) |
@@ -1818,5 +1819,77 @@ Updated `getQueuesQuery()` to set `staleTime: 0`, `refetchInterval: 1000`, `refe
   - `pnpm --filter immich-web exec vitest run src/routes/admin/queues/page.spec.ts` — **7/7 passed** (`2.92s`).
   - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`17.63s` + `21ms` SW) and restarted isolated stack (`{"res":"pong"}`).
 - **Breaking Changes / Side Effects:** None. Production containers untouched.
+
+---
+
+<a id="entry-34"></a>
+## [Entry #34] 2026-12-26T01:03:19Z — Add Native Apple Vision ANE OCR Engine and Redesigned Web OCR Selector UI (Lumina v0.3.0)
+
+- **Date & Exact Timestamp:** `2026-12-26T01:03:19Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Added`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`35fa58ed7`)`
+  - Commit `35fa58ed7` (`2026-12-26T01:03:19Z`): `feat(ocr): add native Apple Vision ANE OCR engine and redesigned OCR selector UI (v0.3.0)`
+- **Files Touched Summary:** `16 files changed, 885 insertions(+), 78 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Added a native **Apple Vision ANE OCR** engine (`apple-vision` Accurate and `apple-vision-fast` Fast) compiled directly from Swift (`Vision`, `CoreGraphics`, `Foundation`) into an in-process `.dylib` loaded via Python `ctypes`, set `apple-vision` (Accurate) as the default OCR engine on Apple Silicon, preserved full user configurability across Apple Vision and PaddleOCR ONNX models, and redesigned the Web Admin OCR settings screen (`OcrEngineSettings.svelte`) into a clean 3-card engine selector.
+
+Previously, OCR on Apple Silicon ran two-stage PaddleOCR (`TextDetector` + `TextRecognizer`) over ONNX Runtime `CoreMLExecutionProvider`, spending minutes recompiling separate CoreML graphs for every canvas/batch shape (`640`, `736`, `992`, `width: 224/320/640/1280/2048`) plus CPU Python DBPostProcess/warping/CTC decoding. Native Apple Vision runs detection and recognition in a single pass with zero model downloads and zero shape recompilation (`~22 ms/img` on standard images in `.fast` mode; `1,393` text lines across 12 ultra-dense `2560×1440` desktop screenshots in `5.2s`). During real-host verification we also discovered that macOS's `aned` daemon can fail `.accurate` AOT model compilation (`CRImageReaderError`) when the boot volume `/` has critically low free space; `AppleVisionOcr` therefore implements self-healing `.accurate` → `.fast` session degradation so OCR jobs never stall or fail, while automatically using `.accurate` whenever `aned` succeeds.
+
+Bumped Lumina to **`v0.3.0`** across `web/src/lib/constants.ts`, `README.md`, and annotated git tag `v0.3.0`.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`machine-learning/immich_ml/models/ocr/native/vision_ocr.swift`** (`+149 / -0`):
+  - **Functions / Classes / Symbols Modified:** `vision_ocr_available`, `vision_ocr_free`, `vision_ocr_recognize_rgba`, `clamp01`, `encodeResponse`.
+  - **Detailed Breakdown of Changes:** Implemented C-ABI (`@_cdecl`) Swift Vision wrapper wrapping RGBA buffers via `CGDataProvider` inside `autoreleasepool`, configuring `VNRecognizeTextRequest` (`.accurate` with `automaticallyDetectsLanguage = true` and `VNRecognizeTextRequestRevision3`, or `.fast` with `automaticallyDetectsLanguage = false`), converting bottom-left Vision bounding quads to top-left normalized `[0..1]` 8-float quads matching Immich's OCR schema, and serializing JSON responses.
+  - **Reason & Technical Impact:** Enables zero-dependency, GIL-releasing native Apple Vision OCR in-process inside the ML worker thread pool with zero Objective-C memory leaks.
+- **`machine-learning/immich_ml/models/ocr/apple_vision.py`** (`+226 / -0`):
+  - **Functions / Classes / Symbols Modified:** `APPLE_VISION_MODEL_NAMES`, `FALLBACK_PPOCR_MODEL_NAME`, `is_apple_vision_model_name`, `is_apple_vision_available`, `should_use_apple_vision_ocr`, `AppleVisionOcr`.
+  - **Detailed Breakdown of Changes:** Added auto-compilation (`swiftc -O -emit-library`), `ctypes` loader, single-pass `InferenceModel` (`depends = []`, `identity = (ModelType.RECOGNITION, ModelTask.OCR)`, `sources = (ModelSource.APPLE_VISION,)`), `1600px` max-dimension downscaling, Vision confidence threshold calibration (`min(min_score, 0.5)`), and self-healing `.accurate` → `.fast` fallback when `aned` returns an error.
+  - **Reason & Technical Impact:** Integrates Apple Vision seamlessly into Immich's existing ML `/predict` pipeline with zero API/DB schema changes and full resilience against macOS `aned` low-disk errors.
+- **`machine-learning/immich_ml/models/ocr/test_apple_vision.py`** (`+105 / -0`):
+  - **Functions / Classes / Symbols Modified:** 5 pytest cases (`test_model_name_classification`, `test_pipeline_routes_ppocr_even_when_vision_available`, `test_pipeline_routes_apple_vision_or_falls_back_cleanly`, `test_accurate_degrades_to_fast_on_error`, `test_native_apple_vision_fast_extracts_text_and_normalized_boxes`).
+  - **Detailed Breakdown of Changes:** Verified model classification, explicit PaddleOCR routing, Apple Vision routing + Linux fallback to `PP-OCRv5_mobile`, `.accurate` → `.fast` session degradation, and live native extraction + `[0..1]` normalized quad coordinates.
+  - **Reason & Technical Impact:** Locks in cross-platform fallback and native Apple Silicon OCR behavior.
+- **`machine-learning/immich_ml/pipeline.py`** (`+41 / -4`):
+  - **Functions / Classes / Symbols Modified:** `PipelineRequest.entries`.
+  - **Detailed Breakdown of Changes:** Routes OCR requests to single-pass `AppleVisionOcr` when an Apple Vision model is selected on macOS, maps Apple Vision model names to `PP-OCRv5_mobile` on non-macOS hosts, and respects explicit PaddleOCR selections on all hosts.
+  - **Reason & Technical Impact:** Lets users switch cleanly between Apple Vision ANE and PaddleOCR from Admin Settings without breaking non-macOS deployments.
+- **`machine-learning/immich_ml/schemas.py`** (`+1 / -0`) & **`machine-learning/immich_ml/models/constants.py`** (`+9 / -0`):
+  - **Functions / Classes / Symbols Modified:** `ModelSource.APPLE_VISION`, `_APPLE_VISION_MODELS`, `get_model_source`.
+  - **Detailed Breakdown of Changes:** Registered `apple-vision`, `apple-vision-accurate`, and `apple-vision-fast` under `ModelSource.APPLE_VISION`.
+  - **Reason & Technical Impact:** Allows `InferenceEntry` validation to accept Apple Vision model names cleanly.
+- **`machine-learning/immich_ml/config.py`** (`+1 / -0`), **`machine-learning/.gitignore`** (`+1 / -0`), **`scripts/apple-silicon/immich-macos.sh`** (`+3 / -0`):
+  - **Functions / Classes / Symbols Modified:** `Settings.apple_vision_ocr`, `*.dylib` ignore rule, `MACHINE_LEARNING_APPLE_VISION_OCR` env export.
+  - **Detailed Breakdown of Changes:** Added config toggle, ignored compiled `.dylib` artifacts, and exported `MACHINE_LEARNING_APPLE_VISION_OCR` in the Apple Silicon launch script.
+  - **Reason & Technical Impact:** Keeps compiled native artifacts out of git while auto-building cleanly on Apple Silicon hosts.
+- **`server/src/dtos/config.dto.ts`** (`+4 / -1`), **`server/src/services/ocr.service.spec.ts`** (`+2 / -1`), **`server/src/services/system-config.service.spec.ts`** (`+2 / -2`):
+  - **Functions / Classes / Symbols Modified:** `defaultOcrModelName`, `defaults.machineLearning.ocr.modelName`, and unit test assertions.
+  - **Detailed Breakdown of Changes:** Set `defaultOcrModelName` to `'apple-vision'` on `darwin`/`arm64` and `'PP-OCRv5_mobile'` elsewhere; updated unit specs to reference `defaultOcrModelName`.
+  - **Reason & Technical Impact:** Makes Apple Vision ANE (Accurate) the out-of-the-box default on Apple Silicon while keeping Linux/Windows defaults and CI tests intact.
+- **`web/src/routes/admin/system-settings/OcrEngineSettings.svelte`** (`+331 / -0`) & **`web/src/routes/admin/system-settings/MachineLearningSettings.svelte`** (`+4 / -65`):
+  - **Functions / Classes / Symbols Modified:** `OcrEngineSettings` component and OCR accordion section in `MachineLearningSettings`.
+  - **Detailed Breakdown of Changes:** Replaced the flat 11-item `<select>` and bare number inputs with an accessible `radiogroup` 3-card engine selector (**Apple Vision ANE (Accurate)** with `Recommended · ANE` badge, **Apple Vision ANE (Fast)** with `Ultra-Fast` badge, and **PaddleOCR (ONNX)** with `Cross-Platform` badge), active capability callout, confidence range slider + numeric input for Apple Vision, and progressive disclosure of PaddleOCR model/language packs, detection score, and max resolution.
+  - **Reason & Technical Impact:** Dramatically clarifies OCR engine choices, hides irrelevant ONNX knobs when using Apple Vision, and supports instant switching between engines.
+- **`web/src/lib/constants.ts`** (`+1 / -1`) & **`README.md`** (`+5 / -4`):
+  - **Functions / Classes / Symbols Modified:** `LUMINA_VERSION`, version badges, and Native Apple Vision ANE OCR capability row.
+  - **Detailed Breakdown of Changes:** Bumped Lumina to `v0.3.0` and documented the native Apple Vision ANE OCR engine and selector UI.
+  - **Reason & Technical Impact:** Aligns app branding and repository docs with milestone release `v0.3.0`.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `(cd machine-learning && uv run pytest immich_ml/models/ocr/test_apple_vision.py)` — **5/5 passed** (`0.36s`), including real native Apple Vision extraction on Apple Silicon.
+  - `pnpm --filter immich exec vitest run --config test/vitest.config.mjs src/services/ocr.service.spec.ts src/services/system-config.service.spec.ts` — **81/81 passed** (`3.80s`).
+  - `pnpm --filter immich run build` — server compiled cleanly.
+  - `pnpm --filter immich-web run check:typescript && pnpm --filter immich-web run check:svelte && pnpm --filter immich-web run build` — **0 errors, 0 warnings**; web built cleanly (`7.35s` + `16ms` SW).
+  - Live HTTP `/predict` smoke test against `http://127.0.0.1:3004/predict` with `apple-vision-fast` — returned recognized text and normalized boxes (`pong` on ML + `{"res":"pong"}` on Server).
+  - Updated isolated `immich_exp` DB `machineLearning.ocr.modelName` to `"apple-vision"` and restarted isolated stack cleanly.
+- **Breaking Changes / Side Effects:** None. Production Immich containers and data untouched. Note: macOS `aned` requires free disk space on the boot volume `/` to compile Vision's `.accurate` ANE plan; when `/` is nearly full, `AppleVisionOcr` automatically degrades to `.fast` with a warning log rather than failing jobs.
 
 ---
