@@ -211,7 +211,7 @@ describe(`/oauth`, () => {
       const { url, state, codeVerifier } = await loginWithOAuth('oauth-auto-register');
       const { status, body } = await request(app)
         .post('/oauth/callback')
-        .set('Cookie', [`immich_oauth_state=${state}`, `immich_oauth_code_verifier=${codeVerifier}`])
+        .set('Cookie', [`lumina_oauth_state=${state}`, `lumina_oauth_code_verifier=${codeVerifier}`])
         .send({ url });
       expect(status).toBe(201);
       expect(body).toMatchObject({

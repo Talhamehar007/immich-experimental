@@ -38257,7 +38257,7 @@
       },
       "cookie": {
         "in": "cookie",
-        "name": "immich_access_token",
+        "name": "lumina_access_token",
         "type": "apiKey"
       }
     }

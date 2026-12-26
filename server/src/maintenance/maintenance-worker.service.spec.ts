@@ -176,14 +176,14 @@ describe(MaintenanceWorkerService.name, () => {
 
       await expect(
         sut.authenticate({
-          cookie: 'immich_maintenance_token=invalid-jwt',
+          cookie: 'lumina_maintenance_token=invalid-jwt',
         }),
       ).rejects.toThrowError(new UnauthorizedException('Invalid JWT Token'));
     });
 
     it('should block a cross-origin request', async () => {
       await expect(
-        sut.authenticate({ cookie: 'immich_maintenance_token=jwt', 'sec-fetch-site': 'same-site' }, 'POST'),
+        sut.authenticate({ cookie: 'lumina_maintenance_token=jwt', 'sec-fetch-site': 'same-site' }, 'POST'),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
   });

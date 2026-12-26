@@ -22,7 +22,7 @@ test.describe('Maintenance', () => {
     }
 
     const cookies = await context.cookies();
-    const token = cookies.find(({ name }) => name === 'immich_maintenance_token')?.value ?? maintenanceToken;
+    const token = cookies.find(({ name }) => name === 'lumina_maintenance_token')?.value ?? maintenanceToken;
     await endMaintenance(token);
   });
 
@@ -41,7 +41,7 @@ test.describe('Maintenance', () => {
     const setCookie = await utils.enterMaintenance(admin.accessToken);
     const cookie = setCookie
       ?.map((cookie) => cookie.split(';', 1)[0].split('='))
-      ?.find(([name]) => name === 'immich_maintenance_token');
+      ?.find(([name]) => name === 'lumina_maintenance_token');
 
     expect(cookie).toBeTruthy();
     maintenanceToken = cookie![1];
@@ -72,7 +72,7 @@ const endMaintenance = async (token?: string) => {
 
   await setMaintenanceMode(
     { setMaintenanceModeDto: { action: MaintenanceAction.End } },
-    { headers: { cookie: `immich_maintenance_token=${token}` } },
+    { headers: { cookie: `lumina_maintenance_token=${token}` } },
   );
   await expect.poll(getMaintenanceMode, { timeout: restartTimeout }).toBe(false);
 };

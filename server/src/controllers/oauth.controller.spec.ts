@@ -41,8 +41,8 @@ describe(OAuthController.name, () => {
       expect(status).toBe(201);
       const cookies = (headers['set-cookie'] as unknown as string[]) ?? [];
       expect(cookies).toEqual([
-        expect.stringContaining('immich_oauth_state=server-state'),
-        expect.stringContaining('immich_oauth_code_verifier=verifier'),
+        expect.stringContaining('lumina_oauth_state=server-state'),
+        expect.stringContaining('lumina_oauth_code_verifier=verifier'),
       ]);
     });
 

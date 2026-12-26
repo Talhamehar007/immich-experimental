@@ -188,7 +188,7 @@ describe(AuthController.name, () => {
       const cookies = headers['set-cookie'];
       expect(cookies).toHaveLength(3);
       expect(cookies[0].split(';').map((item) => item.trim())).toEqual([
-        `immich_access_token=${loginResponse.accessToken}`,
+        `lumina_access_token=${loginResponse.accessToken}`,
         'Max-Age=34560000',
         'Path=/',
         expect.stringContaining('Expires='),
@@ -196,7 +196,7 @@ describe(AuthController.name, () => {
         'SameSite=Lax',
       ]);
       expect(cookies[1].split(';').map((item) => item.trim())).toEqual([
-        'immich_auth_type=password',
+        'lumina_auth_type=password',
         'Max-Age=34560000',
         'Path=/',
         expect.stringContaining('Expires='),
@@ -204,7 +204,7 @@ describe(AuthController.name, () => {
         'SameSite=Lax',
       ]);
       expect(cookies[2].split(';').map((item) => item.trim())).toEqual([
-        'immich_is_authenticated=true',
+        'lumina_is_authenticated=true',
         'Max-Age=34560000',
         'Path=/',
         expect.stringContaining('Expires='),
@@ -302,9 +302,9 @@ describe(AuthController.name, () => {
         .send({ code: 'code', codeVerifier });
       expect(status).toEqual(201);
       expect(headers['set-cookie']).toEqual([
-        expect.stringContaining('immich_access_token=token; Max-Age=34560000; Path=/; Expires='),
-        expect.stringContaining('immich_auth_type=code; Max-Age=34560000; Path=/; Expires='),
-        expect.stringContaining('immich_is_authenticated=true; Max-Age=34560000; Path=/; Expires='),
+        expect.stringContaining('lumina_access_token=token; Max-Age=34560000; Path=/; Expires='),
+        expect.stringContaining('lumina_auth_type=code; Max-Age=34560000; Path=/; Expires='),
+        expect.stringContaining('lumina_is_authenticated=true; Max-Age=34560000; Path=/; Expires='),
       ]);
       expect(service.exchangeCode).toHaveBeenCalledWith({ code: 'code', codeVerifier }, expect.anything());
     });

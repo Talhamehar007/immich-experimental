@@ -62,7 +62,7 @@ export const createHandlers = (data: MockData): Handlers => {
     login: () => ({
       status: 201,
       json: data.loginResponse(),
-      headers: { 'Set-Cookie': 'immich_is_authenticated=true; Path=/' },
+      headers: { 'Set-Cookie': 'lumina_is_authenticated=true; Path=/' },
     }),
     logout: () => ({ json: { successful: true, redirectUri: '/auth/login' } }),
     signUpAdmin: ({ body }) => ({ status: 201, json: data.signUpAdmin(body) }),

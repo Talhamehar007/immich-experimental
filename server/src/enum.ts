@@ -16,13 +16,13 @@ export enum AuthChallengeType {
 }
 
 export enum ImmichCookie {
-  AccessToken = 'immich_access_token',
-  MaintenanceToken = 'immich_maintenance_token',
-  AuthType = 'immich_auth_type',
-  IsAuthenticated = 'immich_is_authenticated',
-  SharedLinkToken = 'immich_shared_link_token',
-  OAuthState = 'immich_oauth_state',
-  OAuthCodeVerifier = 'immich_oauth_code_verifier',
+  AccessToken = 'lumina_access_token',
+  MaintenanceToken = 'lumina_maintenance_token',
+  AuthType = 'lumina_auth_type',
+  IsAuthenticated = 'lumina_is_authenticated',
+  SharedLinkToken = 'lumina_shared_link_token',
+  OAuthState = 'lumina_oauth_state',
+  OAuthCodeVerifier = 'lumina_oauth_code_verifier',
 }
 
 export enum ImmichHeader {

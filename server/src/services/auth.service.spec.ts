@@ -553,7 +553,7 @@ describe(AuthService.name, () => {
 
       await expect(
         sut.authenticate({
-          headers: { cookie: 'immich_access_token=auth_token' },
+          headers: { cookie: 'lumina_access_token=auth_token' },
           queryParams: {},
           metadata: { adminRoute: false, sharedLinkRoute: false, uri: 'test' },
         }),
@@ -568,7 +568,7 @@ describe(AuthService.name, () => {
     });
 
     describe('cross-origin requests', () => {
-      const cookie = 'immich_access_token=auth_token';
+      const cookie = 'lumina_access_token=auth_token';
       const metadata = { adminRoute: false, sharedLinkRoute: false, uri: 'test' };
 
       beforeEach(() => {
@@ -656,7 +656,7 @@ describe(AuthService.name, () => {
 
       await expect(
         sut.authenticate({
-          headers: { cookie: 'immich_access_token=auth_token' },
+          headers: { cookie: 'lumina_access_token=auth_token' },
           queryParams: {},
           metadata: { adminRoute: true, sharedLinkRoute: false, uri: 'test' },
         }),
@@ -680,7 +680,7 @@ describe(AuthService.name, () => {
 
       await expect(
         sut.authenticate({
-          headers: { cookie: 'immich_access_token=auth_token' },
+          headers: { cookie: 'lumina_access_token=auth_token' },
           queryParams: {},
           metadata: { adminRoute: false, sharedLinkRoute: false, uri: 'test' },
         }),

@@ -115,7 +115,7 @@ test.describe('login', () => {
       finishAuthentication: () => ({
         status: 201,
         json: loginResponse(data),
-        headers: { 'Set-Cookie': 'immich_is_authenticated=true; Path=/' },
+        headers: { 'Set-Cookie': 'lumina_is_authenticated=true; Path=/' },
       }),
     });
     await page.goto(`${origin}${Route.login()}`);

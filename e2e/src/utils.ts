@@ -496,7 +496,7 @@ export const utils = {
   setAuthCookies: async (context: BrowserContext, accessToken: string, domain = playwrightHost) =>
     await context.addCookies([
       {
-        name: 'immich_access_token',
+        name: 'lumina_access_token',
         value: accessToken,
         domain,
         path: '/',
@@ -506,7 +506,7 @@ export const utils = {
         sameSite: 'Lax',
       },
       {
-        name: 'immich_auth_type',
+        name: 'lumina_auth_type',
         value: 'password',
         domain,
         path: '/',
@@ -516,7 +516,7 @@ export const utils = {
         sameSite: 'Lax',
       },
       {
-        name: 'immich_is_authenticated',
+        name: 'lumina_is_authenticated',
         value: 'true',
         domain,
         path: '/',
@@ -530,7 +530,7 @@ export const utils = {
   setMaintenanceAuthCookie: async (context: BrowserContext, token: string, domain = '127.0.0.1') =>
     await context.addCookies([
       {
-        name: 'immich_maintenance_token',
+        name: 'lumina_maintenance_token',
         value: token,
         domain,
         path: '/',

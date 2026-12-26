@@ -42,7 +42,7 @@ export class Mock {
   readonly logger = new MockConsole();
 
   async setup() {
-    document.cookie = 'immich_is_authenticated=true';
+    document.cookie = 'lumina_is_authenticated=true';
     localeSetting.set('en');
     this.router.setup();
     this.api.setup();
