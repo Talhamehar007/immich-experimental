@@ -31,6 +31,7 @@ import {
   mapPersonUsers,
 } from 'src/dtos/person.dto.js';
 import {
+  AssetFileType,
   AssetType,
   AssetVisibility,
   CacheControl,
@@ -193,6 +194,36 @@ export class PersonService extends BaseService {
     const assetDimensions = getDimensions(asset);
 
     return faces.map((face) => mapFaces(face, asset.edits, assetDimensions));
+  }
+
+  async getFaceFrame(auth: AuthDto, id: string): Promise<ImmichFileResponse> {
+    const face = await this.personRepository.getFaceById(id, { viewingUserId: auth.user.id }).catch(() => null);
+    if (!face) {
+      throw new NotFoundException('Face not found');
+    }
+
+    await this.requireAccess({ auth, permission: Permission.AssetRead, ids: [face.assetId] });
+
+    const asset = await this.assetRepository.getById(face.assetId, { files: true });
+    const previewFile =
+      asset?.files?.find((file) => file.type === AssetFileType.Preview && !file.isEdited) ??
+      asset?.files?.find((file) => file.type === AssetFileType.Preview);
+    if (!previewFile?.path) {
+      throw new NotFoundException('Face frame not found');
+    }
+
+    const sidecarBasePath = previewFile.isEdited
+      ? previewFile.path.replace(/_edited(\.[^.]+)$/, '$1')
+      : previewFile.path;
+    const faceFramePath = `${sidecarBasePath}.face-${face.boundingBoxX1}-${face.boundingBoxY1}-${face.boundingBoxX2}-${face.boundingBoxY2}.jpg`;
+    const hasFaceFrame = await this.storageRepository.checkFileExists(faceFramePath);
+    const targetPath = hasFaceFrame ? faceFramePath : previewFile.path;
+
+    return new ImmichFileResponse({
+      path: targetPath,
+      contentType: mimeTypes.lookup(targetPath),
+      cacheControl: CacheControl.PrivateWithCache,
+    });
   }
 
   async createNewFeaturePhoto(changeFeaturePhoto: PersonId[]) {

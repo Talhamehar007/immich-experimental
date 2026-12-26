@@ -292,6 +292,7 @@ export const createHandlers = (data: MockData): Handlers => {
     deleteSearchHistory: () => ({ status: 204 }),
     getSearchCacheStats: () => ({ json: { count: 0, totalHits: 0 } }),
     clearSearchCache: () => ({ json: { deleted: 0 } }),
+    getFaceFrame: () => ({ body: opaquePng, contentType: 'image/png' }),
 
     createPerson: ({ body }) => ({ status: 201, json: data.createPerson(body) }),
     updatePeople: ({ body }) => ({ json: data.updatePeople(body.people) }),

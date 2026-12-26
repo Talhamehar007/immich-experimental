@@ -1,5 +1,19 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Next,
+  Param,
+  Post,
+  Put,
+  Query,
+  Res,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import type { NextFunction, Response } from 'express';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
 import {
@@ -10,14 +24,21 @@ import {
   PersonResponseDto,
 } from 'src/dtos/person.dto.js';
 import { ApiTag, Permission } from 'src/enum.js';
-import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
+import { Auth, Authenticated, FileResponse } from 'src/middleware/auth.guard.js';
+import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { PersonService } from 'src/services/person.service.js';
+import { sendFile } from 'src/utils/file.js';
 import { UUIDParamDto } from 'src/validation.js';
 
 @ApiTags(ApiTag.Faces)
 @Controller('faces')
 export class FaceController {
-  constructor(private service: PersonService) {}
+  constructor(
+    private service: PersonService,
+    private logger: LoggingRepository,
+  ) {
+    this.logger.setContext(FaceController.name);
+  }
 
   @Post()
   @Authenticated({ permission: Permission.FaceCreate })
@@ -40,6 +61,23 @@ export class FaceController {
   })
   getFaces(@Auth() auth: AuthDto, @Query() dto: FaceDto): Promise<AssetFaceResponseDto[]> {
     return this.service.getFacesById(auth, dto);
+  }
+
+  @Get(':id/frame')
+  @FileResponse()
+  @Authenticated({ permission: Permission.FaceRead })
+  @Endpoint({
+    summary: 'Retrieve face frame image',
+    description: 'Retrieve the exact video frame where a detected face appeared, falling back to the asset preview.',
+    history: new HistoryBuilder().added('v4.0.0'),
+  })
+  async getFaceFrame(
+    @Res() res: Response,
+    @Next() next: NextFunction,
+    @Auth() auth: AuthDto,
+    @Param() { id }: UUIDParamDto,
+  ) {
+    await sendFile(res, next, () => this.service.getFaceFrame(auth, id), this.logger);
   }
 
   @Put(':id')

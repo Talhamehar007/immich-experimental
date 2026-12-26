@@ -1,9 +1,12 @@
 import type { Faces } from '#lib/managers/asset-viewer-manager.svelte.ts';
-import { getAssetMediaUrl } from '#lib/utils.ts';
+import { getAssetMediaUrl, getFaceFrameUrl } from '#lib/utils.ts';
 import { mapNormalizedRectToContent, type Rect, type Size } from '#lib/utils/container-utils.ts';
 import { AssetTypeEnum, type AssetFaceResponseDto } from '@immich/sdk';
 
 export type BoundingBox = Rect & { id: string; labelWidth: number };
+
+const FACE_PREVIEW_OUTPUT_SIZE = 180;
+const FACE_PREVIEW_PADDING_SCALE = 1.25;
 
 export const getBoundingBox = (faces: Faces[], imageSize: Size): BoundingBox[] => {
   const boxes: BoundingBox[] = [];
@@ -21,58 +24,68 @@ export const getBoundingBox = (faces: Faces[], imageSize: Size): BoundingBox[] =
   return boxes;
 };
 
+const loadImage = (src: string): Promise<HTMLImageElement | null> =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.addEventListener('load', () => resolve(img.naturalWidth > 0 && img.naturalHeight > 0 ? img : null));
+    img.addEventListener('error', () => resolve(null));
+    img.src = src;
+  });
+
+const clampNonNegative = (value: number, max: number) => Math.min(Math.max(value, 0), max);
+
 export const zoomImageToBase64 = async (
   face: AssetFaceResponseDto,
   assetId: string,
   assetType: AssetTypeEnum,
   photoViewer: HTMLImageElement | undefined,
 ): Promise<string | null> => {
-  let image: HTMLImageElement | undefined;
+  let image: HTMLImageElement | null = null;
   if (assetType === AssetTypeEnum.Image) {
-    image = photoViewer;
+    image = photoViewer && photoViewer.naturalWidth > 0 && photoViewer.naturalHeight > 0 ? photoViewer : null;
   } else if (assetType === AssetTypeEnum.Video) {
-    const data = getAssetMediaUrl({ id: assetId });
-    const img: HTMLImageElement = new Image();
-    img.src = data;
-
-    await new Promise<void>((resolve) => {
-      img.addEventListener('load', () => resolve());
-      img.addEventListener('error', () => resolve());
-    });
-
-    image = img;
+    image = (await loadImage(getFaceFrameUrl(face.id))) ?? (await loadImage(getAssetMediaUrl({ id: assetId })));
   }
-  if (!image) {
+
+  if (!image || face.imageWidth <= 0 || face.imageHeight <= 0) {
     return null;
   }
-  const { boundingBoxX1: x1, boundingBoxX2: x2, boundingBoxY1: y1, boundingBoxY2: y2, imageWidth, imageHeight } = face;
 
-  const coordinates = {
-    x1: (image.naturalWidth / imageWidth) * x1,
-    x2: (image.naturalWidth / imageWidth) * x2,
-    y1: (image.naturalHeight / imageHeight) * y1,
-    y2: (image.naturalHeight / imageHeight) * y2,
-  };
+  const clampedX1 = clampNonNegative(face.boundingBoxX1, face.imageWidth);
+  const clampedY1 = clampNonNegative(face.boundingBoxY1, face.imageHeight);
+  const clampedX2 = clampNonNegative(face.boundingBoxX2, face.imageWidth);
+  const clampedY2 = clampNonNegative(face.boundingBoxY2, face.imageHeight);
 
-  const faceWidth = coordinates.x2 - coordinates.x1;
-  const faceHeight = coordinates.y2 - coordinates.y1;
+  const widthScale = image.naturalWidth / face.imageWidth;
+  const heightScale = image.naturalHeight / face.imageHeight;
 
-  const faceImage = new Image();
-  faceImage.src = image.src;
+  const halfWidth = (widthScale * (clampedX2 - clampedX1)) / 2;
+  const halfHeight = (heightScale * (clampedY2 - clampedY1)) / 2;
+  if (halfWidth <= 0 || halfHeight <= 0) {
+    return null;
+  }
 
-  await new Promise((resolve) => {
-    faceImage.addEventListener('load', resolve);
-    faceImage.addEventListener('error', () => resolve(null));
-  });
+  const middleX = widthScale * clampedX1 + halfWidth;
+  const middleY = heightScale * clampedY1 + halfHeight;
+
+  const targetHalfSize = Math.max(halfWidth, halfHeight) * FACE_PREVIEW_PADDING_SCALE;
+  const maxHalfSize = Math.min(image.naturalWidth, image.naturalHeight) / 2;
+  const halfSize = Math.min(targetHalfSize, maxHalfSize);
+
+  const cropSize = halfSize * 2;
+  const cropX = clampNonNegative(middleX - halfSize, Math.max(0, image.naturalWidth - cropSize));
+  const cropY = clampNonNegative(middleY - halfSize, Math.max(0, image.naturalHeight - cropSize));
 
   const canvas = document.createElement('canvas');
-  canvas.width = faceWidth;
-  canvas.height = faceHeight;
+  canvas.width = FACE_PREVIEW_OUTPUT_SIZE;
+  canvas.height = FACE_PREVIEW_OUTPUT_SIZE;
 
   const context = canvas.getContext('2d');
   if (!context) {
     return null;
   }
-  context.drawImage(faceImage, coordinates.x1, coordinates.y1, faceWidth, faceHeight, 0, 0, faceWidth, faceHeight);
+
+  context.imageSmoothingEnabled = true;
+  context.drawImage(image, cropX, cropY, cropSize, cropSize, 0, 0, FACE_PREVIEW_OUTPUT_SIZE, FACE_PREVIEW_OUTPUT_SIZE);
   return canvas.toDataURL();
 };

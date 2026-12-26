@@ -226,6 +226,8 @@ export const getProfileImageUrl = (user: UserResponseDto) =>
 export const getPeopleThumbnailUrl = (person: PersonResponseDto) =>
   createUrl(getPeopleThumbnailPath(person.id), { updatedAt: person.updatedAt });
 
+export const getFaceFrameUrl = (id: string) => createUrl(`/faces/${id}/frame`, authManager.params);
+
 export const copyToClipboard = async (secret: string | unknown) => {
   const $t = get(t);
 

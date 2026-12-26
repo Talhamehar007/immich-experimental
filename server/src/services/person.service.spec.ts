@@ -1969,6 +1969,55 @@ describe(PersonService.name, () => {
     });
   });
 
+  describe('getFaceFrame', () => {
+    it('should return the saved video face frame sidecar when it exists', async () => {
+      const asset = AssetFactory.from({ type: AssetType.Video }).build();
+      const face = AssetFaceFactory.from({
+        assetId: asset.id,
+        boundingBoxX1: 100,
+        boundingBoxY1: 50,
+        boundingBoxX2: 200,
+        boundingBoxY2: 150,
+      }).build();
+
+      mocks.person.getFaceById.mockResolvedValue(face as never);
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+      mocks.asset.getById.mockResolvedValue({
+        ...asset,
+        files: [{ type: AssetFileType.Preview, path: '/thumbs/v_preview.jpeg', isEdited: false }],
+      } as never);
+      mocks.storage.checkFileExists.mockResolvedValue(true);
+
+      const response = await sut.getFaceFrame(authStub.user1, face.id);
+
+      expect(mocks.storage.checkFileExists).toHaveBeenCalledWith('/thumbs/v_preview.jpeg.face-100-50-200-150.jpg');
+      expect(response.path).toBe('/thumbs/v_preview.jpeg.face-100-50-200-150.jpg');
+    });
+
+    it('should fall back to the asset preview when no face frame sidecar exists', async () => {
+      const asset = AssetFactory.from({ type: AssetType.Video }).build();
+      const face = AssetFaceFactory.from({
+        assetId: asset.id,
+        boundingBoxX1: 10,
+        boundingBoxY1: 20,
+        boundingBoxX2: 30,
+        boundingBoxY2: 40,
+      }).build();
+
+      mocks.person.getFaceById.mockResolvedValue(face as never);
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+      mocks.asset.getById.mockResolvedValue({
+        ...asset,
+        files: [{ type: AssetFileType.Preview, path: '/thumbs/v_preview.jpeg', isEdited: false }],
+      } as never);
+      mocks.storage.checkFileExists.mockResolvedValue(false);
+
+      const response = await sut.getFaceFrame(authStub.user1, face.id);
+
+      expect(response.path).toBe('/thumbs/v_preview.jpeg');
+    });
+  });
+
   describe('handleRecognizeFaces', () => {
     it('should fail if face does not exist', async () => {
       expect(await sut.handleRecognizeFaces({ id: 'unknown-face' })).toBe(JobStatus.Failed);
