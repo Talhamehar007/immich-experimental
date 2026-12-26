@@ -425,7 +425,7 @@ export class MediaRepository {
     });
   }
 
-  async getVideoFrame(input: string, options: TranscodeCommand): Promise<Buffer> {
+  private async extractVideoFrame(input: string, options: TranscodeCommand): Promise<Buffer> {
     const chunks: Buffer[] = [];
     const output = new Writable({
       autoDestroy: false,
@@ -440,6 +440,25 @@ export class MediaRepository {
     } finally {
       output.destroy();
     }
+  }
+
+  async getVideoFrame(input: string, options: TranscodeCommand): Promise<Buffer> {
+    const frame = await this.extractVideoFrame(input, options);
+    if (frame.length > 0) {
+      return frame;
+    }
+
+    const skipFrameIndex = options.inputOptions.indexOf('-skip_frame');
+    if (skipFrameIndex === -1) {
+      return frame;
+    }
+
+    const fallbackInputOptions = [
+      ...options.inputOptions.slice(0, skipFrameIndex),
+      ...options.inputOptions.slice(skipFrameIndex + 2),
+    ];
+    this.logger.debug(`Video frame extraction with -skip_frame returned empty buffer for ${input}, retrying without -skip_frame`);
+    return this.extractVideoFrame(input, { ...options, inputOptions: fallbackInputOptions });
   }
 
   getImageMetadata(input: string | Buffer): Promise<ImageDimensions> {

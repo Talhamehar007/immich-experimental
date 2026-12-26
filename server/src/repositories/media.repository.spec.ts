@@ -356,5 +356,33 @@ describe(MediaRepository.name, () => {
       expect(closedBeforeEnd).toBe(false);
       expect(capturedOutput?.destroyed).toBe(true);
     });
+
+    it('should retry without -skip_frame when the initial extraction produces an empty buffer', async () => {
+      const seenInputOptions: string[][] = [];
+
+      vi.spyOn(sut, 'transcode').mockImplementation(async (_input, output, options) => {
+        if (typeof output === 'string') {
+          throw new Error('Expected Writable output');
+        }
+        seenInputOptions.push([...options.inputOptions]);
+        if (!options.inputOptions.includes('-skip_frame')) {
+          output.write(Buffer.from('recovered-png-frame'));
+        }
+        output.end();
+      });
+
+      const frame = await sut.getVideoFrame('/path/to/open-gop.mp4', {
+        inputOptions: ['-skip_frame', 'nointra', '-sws_flags', 'accurate_rnd+full_chroma_int'],
+        outputOptions: ['-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe'],
+        twoPass: false,
+        progress: { frameCount: 0, percentInterval: 5 },
+      });
+
+      expect(frame.toString()).toBe('recovered-png-frame');
+      expect(seenInputOptions).toEqual([
+        ['-skip_frame', 'nointra', '-sws_flags', 'accurate_rnd+full_chroma_int'],
+        ['-sws_flags', 'accurate_rnd+full_chroma_int'],
+      ]);
+    });
   });
 });
