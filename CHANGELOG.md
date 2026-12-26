@@ -6,11 +6,12 @@ All notable changes, commits, and technical modifications to `immich-experimenta
 
 ## Table of Contents & Work Log Index
 
-- **Total Separate Work Sessions Logged:** 34
-- **Total Git Commits Created Across All Entries:** 73
+- **Total Separate Work Sessions Logged:** 35
+- **Total Git Commits Created Across All Entries:** 74
 
 | Entry # | Date & Time | Work / Change Title | Agent & Model | Commits Count & Hashes | Jump Link |
 | :---: | :---: | :--- | :--- | :--- | :---: |
+| Entry #35 | 2026-12-26T01:10:11Z | Redesign Photo Viewer OCR Live Text Overlay and Floating Copy All Pill (Lumina v0.3.1) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`97ebde1e8`) | [Jump to Entry #35](#entry-35) |
 | Entry #34 | 2026-12-26T01:03:19Z | Add Native Apple Vision ANE OCR Engine and Redesigned Web OCR Selector UI (Lumina v0.3.0) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`35fa58ed7`) | [Jump to Entry #34](#entry-34) |
 | Entry #33 | 2026-12-26T00:11:02Z | Fix Stale Admin Job Queue Cache and Speed Up Live Polling to 1s (Lumina v0.2.5) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`b4b9dc941`) | [Jump to Entry #33](#entry-33) |
 | Entry #32 | 2026-12-26T00:07:48Z | Fix Video Thumbnail Empty-Buffer Failure on Open-GOP MP4s (Lumina v0.2.4) | Antigravity (agy) (Gemini Neon (High)) | 1 Commit (`4974fc09e`) | [Jump to Entry #32](#entry-32) |
@@ -1891,5 +1892,52 @@ Bumped Lumina to **`v0.3.0`** across `web/src/lib/constants.ts`, `README.md`, an
   - Live HTTP `/predict` smoke test against `http://127.0.0.1:3004/predict` with `apple-vision-fast` — returned recognized text and normalized boxes (`pong` on ML + `{"res":"pong"}` on Server).
   - Updated isolated `immich_exp` DB `machineLearning.ocr.modelName` to `"apple-vision"` and restarted isolated stack cleanly.
 - **Breaking Changes / Side Effects:** None. Production Immich containers and data untouched. Note: macOS `aned` requires free disk space on the boot volume `/` to compile Vision's `.accurate` ANE plan; when `/` is nearly full, `AppleVisionOcr` automatically degrades to `.fast` with a warning log rather than failing jobs.
+
+---
+
+<a id="entry-35"></a>
+## [Entry #35] 2026-12-26T01:10:11Z — Redesign Photo Viewer OCR Live Text Overlay and Floating Copy All Pill (Lumina v0.3.1)
+
+- **Date & Exact Timestamp:** `2026-12-26T01:10:11Z`
+- **Executed By Agent:** `Antigravity (agy)` | Model: `Gemini Neon (High)`
+- **Category:** `Changed`
+- **Status:** `committed`
+- **Tier:** `full`
+- **Commits Made in This Specific Work:** `1 Commit (`97ebde1e8`)`
+  - Commit `97ebde1e8` (`2026-12-26T01:10:11Z`): `feat(web): redesign photo viewer OCR Live Text overlay and glassmorphic Copy All pill (v0.3.1)`
+- **Files Touched Summary:** `7 files changed, 166 insertions(+), 34 deletions(-)`
+
+### 1. In-Depth Executive Summary of Work
+
+Upstream Immich's photo viewer OCR text-selection overlay (`OcrBoundingBox.svelte`) drew thick solid `border-2 border-blue-500` boxes around every detected word/span and rendered opaque `bg-black/60 text-white` text on hover and touch, turning dense screenshots and documents into an unreadable wall of overlapping blue rectangles and double-ghosted text. Additionally, `OcrButton.svelte` contained a broken uninterpolated string literal (`class={"dark {ocrStore.showOverlay ...}"}`) so the active button state never highlighted, and offered no way to copy all detected text.
+
+Redesigned the entire Photo Viewer OCR Live Text UX to match Apple Photos Live Text: replaced heavy solid borders and opaque hover/touch text with an ultra-subtle translucent sky wash (`bg-sky-300/[0.09]`) and hairline inset ring (`rgba(125,211,252,0.22)`), kept selectable text `text-transparent` at all times with a clean translucent `::selection` highlight (`rgba(56,189,248,0.42)`), tightened `ocr-utils.ts` font-fit padding so selections align tightly with photo glyphs, fixed `OcrButton.svelte` into a sleek glassmorphic Live Text floating pill with one-tap **Copy all** (reading-order row grouping via `formatOcrTextForCopy`), and bumped Lumina to **`v0.3.1`**.
+
+### 2. Exhaustive Change-by-Change & File Breakdown
+
+- **`web/src/lib/components/asset-viewer/OcrBoundingBox.svelte`** (`+17 / -10`):
+  - **Functions / Classes / Symbols Modified:** `selectBoxText`, `.ocr-live-text-box`, `::selection`.
+  - **Detailed Breakdown of Changes:** Removed `border-2 border-blue-500`, `border-3 border-blue-600`, `bg-black/60 text-white`, and `px-2 py-1`. Replaced with `rounded-[3px]`, subtle translucent sky wash + `1px` inset hairline that smoothly elevates on hover/focus while keeping text `text-transparent`, custom `::selection` highlight (`rgba(56, 189, 248, 0.42)`), and `ondblclick={selectBoxText}` for quick single-span selection.
+  - **Reason & Technical Impact:** Eliminates visual clutter and double-ghosted text over photos while preserving full native drag-selection and keyboard accessibility.
+- **`web/src/lib/components/asset-viewer/OcrButton.svelte`** (`+68 / -12`) & **`web/src/lib/components/asset-viewer/AssetViewer.svelte`** (`+2 / -2`):
+  - **Functions / Classes / Symbols Modified:** `OcrButton` (`ocrData` prop, `handleCopyAll`), `AssetViewer` `<OcrButton {ocrData} />` mount.
+  - **Detailed Breakdown of Changes:** Fixed the broken uninterpolated `ocrStore` class string; replaced the plain ghost icon with a glassmorphic floating pill (`backdrop-blur-xl`, `bg-neutral-950/85` when active) featuring an active sky-500 toggle button (`aria-pressed`) and an inline **Copy all** button with temporary `Copied` checkmark feedback.
+  - **Reason & Technical Impact:** Gives clear active state feedback and one-click copying of all recognized text on a photo.
+- **`web/src/lib/utils/ocr-utils.ts`** (`+44 / -3`) & **`web/src/lib/utils/ocr-utils.spec.ts`** (`+29 / -1`):
+  - **Functions / Classes / Symbols Modified:** `BORDER_SIZE`, `HORIZONTAL_PADDING`, `VERTICAL_PADDING`, `formatOcrTextForCopy`.
+  - **Detailed Breakdown of Changes:** Lowered padding from `20px`/`12px` to `4px`/`2px` for tighter glyph-to-selection alignment, and added `formatOcrTextForCopy` grouping boxes within `0.018` normalized vertical delta onto the same space-joined line and separating rows with newlines (+ unit test).
+  - **Reason & Technical Impact:** Produces clean, reading-order clipboard output and tighter text selection bounds.
+- **`web/src/lib/constants.ts`** (`+1 / -1`) & **`README.md`** (`+5 / -5`):
+  - **Functions / Classes / Symbols Modified:** `LUMINA_VERSION`, version badges, and OCR Live Text overlay description.
+  - **Detailed Breakdown of Changes:** Bumped Lumina to `v0.3.1` and documented the redesigned Live Text photo overlay and Copy All pill.
+  - **Reason & Technical Impact:** Keeps UI branding and docs aligned with tag `v0.3.1`.
+
+### 3. Verification & System Impact
+
+- **Tests & Commands Run:**
+  - `pnpm --filter immich-web run check:typescript && pnpm --filter immich-web run check:svelte` — **0 errors, 0 warnings**.
+  - `pnpm --filter immich-web exec vitest run src/lib/utils/ocr-utils.spec.ts` — **5/5 passed** (`1.50s`).
+  - `pnpm --filter immich-web run build && ./scripts/apple-silicon/immich-macos.sh restart && curl -sf http://127.0.0.1:3283/api/server/ping` — built cleanly (`6.60s` + `13ms` SW) and restarted isolated stack (`{"res":"pong"}`).
+- **Breaking Changes / Side Effects:** None. Production containers untouched.
 
 ---
