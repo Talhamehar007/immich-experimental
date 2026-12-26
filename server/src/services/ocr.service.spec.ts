@@ -1,4 +1,5 @@
 import { AssetFileType, AssetVisibility, ImmichWorker, JobName, JobStatus } from 'src/enum.js';
+import { defaultOcrModelName } from 'src/dtos/config.dto.js';
 import { OcrService } from 'src/services/ocr.service.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { systemConfigStub } from 'test/fixtures/system-config.stub.js';
@@ -102,7 +103,7 @@ describe(OcrService.name, () => {
       expect(mocks.machineLearning.ocr).toHaveBeenCalledWith(
         '/uploads/user-id/thumbs/path.jpg',
         expect.objectContaining({
-          modelName: 'PP-OCRv5_mobile',
+          modelName: defaultOcrModelName,
           minDetectionScore: 0.5,
           minRecognitionScore: 0.8,
           maxResolution: 736,

@@ -94,6 +94,7 @@ class Settings(BaseSettings):
     ann_tuning_level: int = 2
     rknn: bool = True
     rknn_threads: int | None = None
+    apple_vision_ocr: bool = False
     preload: PreloadModelData | None = None
     max_batch_size: MaxBatchSize = MaxBatchSize()
     model_organization: ModelOrganization = ModelOrganization.APP

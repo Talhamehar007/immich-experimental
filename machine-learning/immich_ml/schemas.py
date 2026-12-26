@@ -40,6 +40,7 @@ class ModelFormat(StrEnum):
 
 
 class ModelSource(StrEnum):
+    APPLE_VISION = "apple-vision"
     INSIGHTFACE = "insightface"
     MCLIP = "mclip"
     OPENCLIP = "openclip"

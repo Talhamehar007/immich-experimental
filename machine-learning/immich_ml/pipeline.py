@@ -10,6 +10,12 @@ from .models.clip.visual import OpenClipVisualEncoder
 from .models.constants import get_model_source
 from .models.facial_recognition.detection import FaceDetector
 from .models.facial_recognition.recognition import FaceRecognizer
+from .models.ocr.apple_vision import (
+    FALLBACK_PPOCR_MODEL_NAME,
+    AppleVisionOcr,
+    is_apple_vision_model_name,
+    should_use_apple_vision_ocr,
+)
 from .models.ocr.detection import TextDetector
 from .models.ocr.recognition import TextRecognizer
 from .schemas import (
@@ -79,7 +85,38 @@ class PipelineRequest:
             yield detection.entry(FaceDetector)
         if (recognition := self.facial_recognition.recognition) is not None:
             yield recognition.entry(FaceRecognizer)
-        if (boxes := self.ocr.detection) is not None:
-            yield boxes.entry(TextDetector)
-        if (reading := self.ocr.recognition) is not None:
-            yield reading.entry(TextRecognizer)
+        if (boxes := self.ocr.detection) is not None and (reading := self.ocr.recognition) is not None:
+            if should_use_apple_vision_ocr(reading.model_name):
+                yield reading.entry(AppleVisionOcr)
+            else:
+                det_slot = (
+                    Slot(FALLBACK_PPOCR_MODEL_NAME, boxes.options)
+                    if is_apple_vision_model_name(boxes.model_name)
+                    else boxes
+                )
+                rec_slot = (
+                    Slot(FALLBACK_PPOCR_MODEL_NAME, reading.options)
+                    if is_apple_vision_model_name(reading.model_name)
+                    else reading
+                )
+                yield det_slot.entry(TextDetector)
+                yield rec_slot.entry(TextRecognizer)
+        else:
+            if (boxes := self.ocr.detection) is not None:
+                if not should_use_apple_vision_ocr(boxes.model_name):
+                    det_slot = (
+                        Slot(FALLBACK_PPOCR_MODEL_NAME, boxes.options)
+                        if is_apple_vision_model_name(boxes.model_name)
+                        else boxes
+                    )
+                    yield det_slot.entry(TextDetector)
+            if (reading := self.ocr.recognition) is not None:
+                if should_use_apple_vision_ocr(reading.model_name):
+                    yield reading.entry(AppleVisionOcr)
+                else:
+                    rec_slot = (
+                        Slot(FALLBACK_PPOCR_MODEL_NAME, reading.options)
+                        if is_apple_vision_model_name(reading.model_name)
+                        else reading
+                    )
+                    yield rec_slot.entry(TextRecognizer)

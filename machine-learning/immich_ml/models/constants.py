@@ -75,6 +75,12 @@ _INSIGHTFACE_MODELS = {
 }
 
 
+_APPLE_VISION_MODELS = {
+    "apple-vision",
+    "apple-vision-accurate",
+    "apple-vision-fast",
+}
+
 _PADDLE_MODELS = {
     "PP-OCRv5_server",
     "PP-OCRv5_mobile",
@@ -174,6 +180,9 @@ def get_model_source(model_name: str) -> ModelSource | None:
 
     if cleaned_name in _OPENCLIP_MODELS:
         return ModelSource.OPENCLIP
+
+    if cleaned_name.lower() in _APPLE_VISION_MODELS:
+        return ModelSource.APPLE_VISION
 
     if cleaned_name in _PADDLE_MODELS:
         return ModelSource.PADDLE

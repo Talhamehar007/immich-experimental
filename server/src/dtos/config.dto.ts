@@ -704,6 +704,9 @@ export const resolveDefaultTranscodeHardwareAcceleration = (
   );
 };
 
+export const defaultOcrModelName =
+  process.platform === 'darwin' && process.arch === 'arm64' ? 'apple-vision' : 'PP-OCRv5_mobile';
+
 export const defaults = Object.freeze<SystemConfig>({
   backup: {
     database: {
@@ -809,7 +812,7 @@ export const defaults = Object.freeze<SystemConfig>({
     },
     ocr: {
       enabled: true,
-      modelName: 'PP-OCRv5_mobile',
+      modelName: defaultOcrModelName,
       minDetectionScore: 0.5,
       minRecognitionScore: 0.8,
       maxResolution: 736,
