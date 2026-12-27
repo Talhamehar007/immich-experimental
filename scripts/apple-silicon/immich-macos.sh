@@ -103,22 +103,62 @@ assert_no_prod_port_collision() {
   done
 }
 
+probe_host_for() {
+  local bind_host="${1:-127.0.0.1}"
+  case "$bind_host" in
+    ""|"0.0.0.0"|"::"|"[::]") printf '%s\n' "127.0.0.1" ;;
+    *) printf '%s\n' "$bind_host" ;;
+  esac
+}
+
+ensure_media_markers() {
+  local sub
+  for sub in upload thumbs library encoded-video profile backups; do
+    mkdir -p "${IMMICH_MEDIA_LOCATION}/${sub}"
+    if [ ! -f "${IMMICH_MEDIA_LOCATION}/${sub}/.immich" ]; then
+      touch "${IMMICH_MEDIA_LOCATION}/${sub}/.immich"
+    fi
+  done
+}
+
 stop_pid_group() {
   local pid="$1"
   local label="$2"
-  if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+  if [ -z "$pid" ]; then
     return 0
   fi
-  kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+  if ! kill -0 -- "-$pid" 2>/dev/null && ! kill -0 "$pid" 2>/dev/null; then
+    return 0
+  fi
+  kill -TERM -- "-$pid" 2>/dev/null || true
+  kill -TERM "$pid" 2>/dev/null || true
   local waited=0
-  while kill -0 "$pid" 2>/dev/null && [ $waited -lt 20 ]; do
+  while ( kill -0 -- "-$pid" 2>/dev/null || kill -0 "$pid" 2>/dev/null ) && [ $waited -lt 20 ]; do
     sleep 0.5
     waited=$((waited + 1))
   done
-  if kill -0 "$pid" 2>/dev/null; then
-    kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+  if kill -0 -- "-$pid" 2>/dev/null || kill -0 "$pid" 2>/dev/null; then
+    kill -KILL -- "-$pid" 2>/dev/null || true
+    kill -KILL "$pid" 2>/dev/null || true
   fi
   log_success "Stopped ${label} (PID ${pid})."
+}
+
+stop_port_listeners() {
+  local port="$1"
+  local label="$2"
+  if ! command -v lsof >/dev/null 2>&1; then
+    return 0
+  fi
+  local pids
+  pids="$(lsof -tiTCP:"${port}" -sTCP:LISTEN 2>/dev/null || true)"
+  if [ -z "$pids" ]; then
+    return 0
+  fi
+  local p
+  for p in $pids; do
+    stop_pid_group "$p" "${label} listener on port ${port}"
+  done
 }
 
 cmd_doctor() {
@@ -353,16 +393,21 @@ cmd_start() {
     local ml_pid
     ml_pid="$(IMMICH_HOST="${IMMICH_ML_HOST}" IMMICH_PORT="${IMMICH_ML_PORT}" python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/ml.log" "${REPO_ROOT}/machine-learning" uv run --project "${REPO_ROOT}/machine-learning" python -m immich_ml)"
     echo "$ml_pid" > "${PID_DIR}/ml.pid"
+    local ml_probe_host
+    ml_probe_host="$(probe_host_for "${IMMICH_ML_HOST}")"
     log_info "Spawned ML service (PID: $ml_pid). Waiting for readiness..."
     local attempts=0
-    until [[ "$(curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_ML_PORT}/ping" 2>/dev/null || true)" == *pong* ]] || [ $attempts -ge 20 ]; do
+    until [[ "$(curl -sf --max-time 2 "http://${ml_probe_host}:${IMMICH_ML_PORT}/ping" 2>/dev/null || true)" == *pong* ]] || ! kill -0 "$ml_pid" 2>/dev/null || [ $attempts -ge 20 ]; do
       sleep 1
       attempts=$((attempts + 1))
     done
-    if [[ "$(curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_ML_PORT}/ping" 2>/dev/null || true)" == *pong* ]]; then
-      log_success "Native ML service is ready at http://127.0.0.1:${IMMICH_ML_PORT}"
+    if kill -0 "$ml_pid" 2>/dev/null && [[ "$(curl -sf --max-time 2 "http://${ml_probe_host}:${IMMICH_ML_PORT}/ping" 2>/dev/null || true)" == *pong* ]]; then
+      log_success "Native ML service is ready at http://${ml_probe_host}:${IMMICH_ML_PORT}"
     else
-      log_warn "ML service did not report ready within timeout. Check ${PID_DIR}/ml.log."
+      log_warn "ML service did not report ready (or exited early). Check ${PID_DIR}/ml.log."
+      if ! kill -0 "$ml_pid" 2>/dev/null; then
+        rm -f "${PID_DIR}/ml.pid"
+      fi
     fi
   fi
 
@@ -371,6 +416,7 @@ cmd_start() {
   else
     log_info "Starting Immich Server natively outside Docker on ${IMMICH_HOST}:${IMMICH_SERVER_PORT}..."
     mkdir -p "${IMMICH_MEDIA_LOCATION}" "${IMMICH_TMP_DIR}"
+    ensure_media_markers
     ensure_build_data_links
     if [ ! -f "${REPO_ROOT}/server/dist/main.js" ]; then
       log_info "Building server..."
@@ -401,16 +447,21 @@ cmd_start() {
     local server_pid
     server_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/server.log" "${REPO_ROOT}/server" node "${REPO_ROOT}/server/dist/main.js")"
     echo "$server_pid" > "${PID_DIR}/server.pid"
+    local server_probe_host
+    server_probe_host="$(probe_host_for "${IMMICH_HOST}")"
     log_info "Spawned Immich server (PID: $(cat "${PID_DIR}/server.pid")). Waiting for /api/server/ping..."
     local attempts=0
-    until curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_SERVER_PORT}/api/server/ping" >/dev/null 2>&1 || [ $attempts -ge 30 ]; do
+    until curl -sf --max-time 2 "http://${server_probe_host}:${IMMICH_SERVER_PORT}/api/server/ping" >/dev/null 2>&1 || ! kill -0 "$server_pid" 2>/dev/null || [ $attempts -ge 30 ]; do
       sleep 1
       attempts=$((attempts + 1))
     done
-    if curl -sf --max-time 2 "http://127.0.0.1:${IMMICH_SERVER_PORT}/api/server/ping" >/dev/null 2>&1; then
-      log_success "Immich Server is UP and responding at http://${IMMICH_HOST}:${IMMICH_SERVER_PORT}!"
+    if kill -0 "$server_pid" 2>/dev/null && curl -sf --max-time 2 "http://${server_probe_host}:${IMMICH_SERVER_PORT}/api/server/ping" >/dev/null 2>&1; then
+      log_success "Immich Server is UP and responding at http://${server_probe_host}:${IMMICH_SERVER_PORT}!"
     else
-      log_warn "Server did not respond within timeout. Check ${PID_DIR}/server.log."
+      log_warn "Server did not respond (or exited early). Check ${PID_DIR}/server.log."
+      if ! kill -0 "$server_pid" 2>/dev/null; then
+        rm -f "${PID_DIR}/server.pid"
+      fi
     fi
   fi
 }
@@ -425,6 +476,7 @@ cmd_stop() {
   fi
 
   pkill -f "${REPO_ROOT}/server/dist/main.js" 2>/dev/null || true
+  stop_port_listeners "${IMMICH_SERVER_PORT}" "Native Server"
 
   if [ -f "${PID_DIR}/ml.pid" ]; then
     local mpid
@@ -434,6 +486,7 @@ cmd_stop() {
   fi
 
   pkill -f "${REPO_ROOT}/machine-learning.*immich_ml" 2>/dev/null || true
+  stop_port_listeners "${IMMICH_ML_PORT}" "Native ML"
 
   rm -rf "${IMMICH_TMP_DIR}"/immich-video-frames-* 2>/dev/null || true
 
