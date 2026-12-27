@@ -105,6 +105,7 @@ export class AssetMediaController {
     @Res() res: Response,
     @Next() next: NextFunction,
   ) {
+    res.vary('Sec-Fetch-Dest');
     const isBrowserVideoStream = req.headers['sec-fetch-dest'] === 'video';
     await sendFile(res, next, () => this.service.downloadOriginal(auth, id, dto), this.logger, {
       faststart: isBrowserVideoStream,

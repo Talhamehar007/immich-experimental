@@ -231,7 +231,19 @@ export async function trySendFaststartVideo(
     return true;
   }
 
-  const parsedRange = parseSingleByteRange(req.headers.range, totalSize);
+  const ifRange = req.headers['if-range'];
+  let allowRange = true;
+  if (typeof ifRange === 'string' && ifRange.trim().length > 0) {
+    const trimmed = ifRange.trim();
+    if (trimmed.startsWith('"') || trimmed.startsWith('W/"')) {
+      allowRange = trimmed === etag;
+    } else {
+      const parsedDate = Date.parse(trimmed);
+      allowRange = Number.isFinite(parsedDate) && Math.floor(stat.mtimeMs / 1000) <= Math.floor(parsedDate / 1000);
+    }
+  }
+
+  const parsedRange = allowRange ? parseSingleByteRange(req.headers.range, totalSize) : 'fallback-full';
   if (parsedRange === 'unsatisfiable') {
     res.status(416).setHeader('Content-Range', `bytes */${totalSize}`).end();
     return true;
