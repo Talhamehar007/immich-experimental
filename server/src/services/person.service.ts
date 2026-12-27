@@ -72,12 +72,16 @@ import {
 import { FaceBoundingBox, getOutputDimensions, inverseTransformFaceBoundingBox } from 'src/utils/transform.js';
 
 const VIDEO_SAMPLE_FRAMES = 30;
+const VIDEO_FACE_RECOVERY_COOLDOWN_MS = 5 * 60 * 1000;
+const VIDEO_FACE_RECOVERY_CACHE_MAX = 500;
 const personKey = ({ ownerId, personGroupId }: PersonId) => `${ownerId}/${personGroupId}`;
 const shareKey = ({ personId, sharedWithId }: { personId: string; sharedWithId: string }) =>
   `${personId}/${sharedWithId}`;
 
 @Injectable()
 export class PersonService extends BaseService {
+  private readonly pendingVideoFaceFrameRecoveries = new Map<string, Promise<Map<string, FaceBoundingBox>>>();
+  private readonly recentVideoFaceFrameRecoveries = new Map<string, number>();
   async getAll(auth: AuthDto, dto: PersonSearchDto): Promise<PeopleResponseDto> {
     const { withHidden = false, closestAssetId, closestPersonId, page, size, ...filters } = dto;
     const pagination = {
@@ -196,7 +200,10 @@ export class PersonService extends BaseService {
     return faces.map((face) => mapFaces(face, asset.edits, assetDimensions));
   }
 
-  async getFaceFrame(auth: AuthDto, id: string): Promise<{ file: ImmichFileResponse; rollAngle: number | null }> {
+  async getFaceFrame(
+    auth: AuthDto,
+    id: string,
+  ): Promise<{ file: ImmichFileResponse; rollAngle: number | null; boundingBox?: FaceBoundingBox | null }> {
     const face = await this.personRepository.getFaceById(id, { viewingUserId: auth.user.id }).catch(() => null);
     if (!face) {
       throw new NotFoundException('Face not found');
@@ -215,12 +222,40 @@ export class PersonService extends BaseService {
     const sidecarBasePath = previewFile.isEdited
       ? previewFile.path.replace(/_edited(\.[^.]+)$/, '$1')
       : previewFile.path;
-    const faceFramePath = `${sidecarBasePath}.face-${face.boundingBoxX1}-${face.boundingBoxY1}-${face.boundingBoxX2}-${face.boundingBoxY2}.jpg`;
-    const hasFaceFrame = await this.storageRepository.checkFileExists(faceFramePath);
+    let faceFramePath = `${sidecarBasePath}.face-${face.boundingBoxX1}-${face.boundingBoxY1}-${face.boundingBoxX2}-${face.boundingBoxY2}.jpg`;
+    let hasFaceFrame = await this.storageRepository.checkFileExists(faceFramePath);
+    let recoveredBoundingBox: FaceBoundingBox | null = null;
+
+    const { machineLearning } = await this.getConfig({ withCache: true });
+
+    if (
+      !hasFaceFrame &&
+      asset?.type === AssetType.Video &&
+      asset.originalPath &&
+      isFacialRecognitionEnabled(machineLearning)
+    ) {
+      const recoveredBoxes = await this.recoverMissingVideoFaceFrames(
+        { id: asset.id, originalPath: asset.originalPath, duration: asset.duration },
+        sidecarBasePath,
+        machineLearning,
+      );
+      const updatedBox = recoveredBoxes.get(face.id) ?? null;
+      if (updatedBox) {
+        const updatedPath = `${sidecarBasePath}.face-${updatedBox.boundingBoxX1}-${updatedBox.boundingBoxY1}-${updatedBox.boundingBoxX2}-${updatedBox.boundingBoxY2}.jpg`;
+        if (await this.storageRepository.checkFileExists(updatedPath)) {
+          faceFramePath = updatedPath;
+          hasFaceFrame = true;
+          recoveredBoundingBox = updatedBox;
+        }
+      }
+      if (!hasFaceFrame) {
+        hasFaceFrame = await this.storageRepository.checkFileExists(faceFramePath);
+      }
+    }
+
     const targetPath = hasFaceFrame ? faceFramePath : previewFile.path;
 
     let rollAngle: number | null = null;
-    const { machineLearning } = await this.getConfig({ withCache: true });
     const canUseStoredRollAngle = hasFaceFrame || asset?.type !== AssetType.Video;
     if (canUseStoredRollAngle && machineLearning.facialRecognition.autoStraightenThumbnails) {
       try {
@@ -240,7 +275,223 @@ export class PersonService extends BaseService {
         cacheControl: CacheControl.PrivateWithoutCache,
       }),
       rollAngle,
+      boundingBox: recoveredBoundingBox,
     };
+  }
+
+  private async recoverMissingVideoFaceFrames(
+    asset: { id: string; originalPath: string; duration: string | number | null },
+    sidecarBasePath: string,
+    machineLearning: Awaited<ReturnType<PersonService['getConfig']>>['machineLearning'],
+  ): Promise<Map<string, FaceBoundingBox>> {
+    const existing = this.pendingVideoFaceFrameRecoveries.get(asset.id);
+    if (existing) {
+      return existing;
+    }
+
+    const lastAttempt = this.recentVideoFaceFrameRecoveries.get(asset.id);
+    if (lastAttempt !== undefined && Date.now() - lastAttempt < VIDEO_FACE_RECOVERY_COOLDOWN_MS) {
+      return new Map();
+    }
+
+    const recoveryPromise = this.runVideoFaceFrameRecovery(asset, sidecarBasePath, machineLearning)
+      .catch((error: any) => {
+        this.logger.warn(
+          `On-demand video face frame recovery failed for asset ${asset.id}: ${error?.message ?? error}`,
+        );
+        return new Map<string, FaceBoundingBox>();
+      })
+      .finally(() => {
+        this.pendingVideoFaceFrameRecoveries.delete(asset.id);
+        this.recentVideoFaceFrameRecoveries.set(asset.id, Date.now());
+        if (this.recentVideoFaceFrameRecoveries.size <= VIDEO_FACE_RECOVERY_CACHE_MAX) {
+          return;
+        }
+        const oldestKey = this.recentVideoFaceFrameRecoveries.keys().next().value;
+        if (oldestKey) {
+          this.recentVideoFaceFrameRecoveries.delete(oldestKey);
+        }
+      });
+
+    this.pendingVideoFaceFrameRecoveries.set(asset.id, recoveryPromise);
+    return recoveryPromise;
+  }
+
+  private async runVideoFaceFrameRecovery(
+    asset: { id: string; originalPath: string; duration: string | number | null },
+    sidecarBasePath: string,
+    machineLearning: Awaited<ReturnType<PersonService['getConfig']>>['machineLearning'],
+  ): Promise<Map<string, FaceBoundingBox>> {
+    const updatedBoxes = new Map<string, FaceBoundingBox>();
+    const allFaces = (await this.personRepository.getFacesWithEmbeddingsForAsset(asset.id)) ?? [];
+    if (allFaces.length === 0) {
+      return updatedBoxes;
+    }
+
+    const missingFaces: Array<{
+      id: string;
+      boundingBoxX1: number;
+      boundingBoxY1: number;
+      boundingBoxX2: number;
+      boundingBoxY2: number;
+      imageWidth: number;
+      imageHeight: number;
+      sourceType: SourceType;
+      embeddingVec: number[] | null;
+      bestIouMatch: { iou: number; rank: number; framePath: string; rollAngle?: number } | null;
+      bestEmbedMatch: {
+        distance: number;
+        rank: number;
+        framePath: string;
+        box: FaceBoundingBox;
+        rollAngle?: number;
+      } | null;
+    }> = [];
+
+    for (const face of allFaces) {
+      const target = `${sidecarBasePath}.face-${face.boundingBoxX1}-${face.boundingBoxY1}-${face.boundingBoxX2}-${face.boundingBoxY2}.jpg`;
+      if (await this.storageRepository.checkFileExists(target)) {
+        continue;
+      }
+      missingFaces.push({
+        id: face.id,
+        boundingBoxX1: face.boundingBoxX1,
+        boundingBoxY1: face.boundingBoxY1,
+        boundingBoxX2: face.boundingBoxX2,
+        boundingBoxY2: face.boundingBoxY2,
+        imageWidth: face.imageWidth,
+        imageHeight: face.imageHeight,
+        sourceType: face.sourceType,
+        embeddingVec: face.embedding ? parseEmbeddingVector(face.embedding) : null,
+        bestIouMatch: null,
+        bestEmbedMatch: null,
+      });
+    }
+
+    if (missingFaces.length === 0) {
+      return updatedBoxes;
+    }
+
+    const preferUpright = machineLearning.facialRecognition.preferUprightFaces;
+    const maxDistance = machineLearning.facialRecognition.maxDistance ?? 0.5;
+    const durationSeconds = parseDurationToSeconds(asset.duration);
+    const rollAnglesToSave: Array<{ faceId: string; rollAngle: number }> = [];
+
+    await this.mediaRepository.withVideoSampleFrames(
+      asset.originalPath,
+      VIDEO_SAMPLE_FRAMES,
+      durationSeconds,
+      async (sampleFrames) => {
+        if (!sampleFrames || sampleFrames.length === 0) {
+          return;
+        }
+
+        for (const framePath of sampleFrames) {
+          let frameRes: { imageHeight: number; imageWidth: number; faces: Face[] };
+          try {
+            frameRes = await this.machineLearningRepository.detectFaces(framePath, machineLearning.facialRecognition);
+          } catch (error: any) {
+            this.logger.debug(`Skipping recovery frame ${framePath} for video ${asset.id}: ${error?.message ?? error}`);
+            continue;
+          }
+
+          for (const detected of frameRes.faces) {
+            const detectedBox: FaceBoundingBox = {
+              boundingBoxX1: detected.boundingBox.x1,
+              boundingBoxY1: detected.boundingBox.y1,
+              boundingBoxX2: detected.boundingBox.x2,
+              boundingBoxY2: detected.boundingBox.y2,
+              imageWidth: frameRes.imageWidth,
+              imageHeight: frameRes.imageHeight,
+            };
+            const detectedVec = parseEmbeddingVector(detected.embedding);
+            const rank = this.scoreVideoFaceCandidate(
+              detected,
+              frameRes.imageWidth,
+              frameRes.imageHeight,
+              preferUpright,
+            );
+
+            for (const targetFace of missingFaces) {
+              const iou = this.iou(targetFace, detectedBox);
+              const distance =
+                targetFace.embeddingVec && detectedVec
+                  ? 1 - cosineSimilarity(targetFace.embeddingVec, detectedVec)
+                  : null;
+
+              // Priority 1: exact spatial match (IoU >= 0.5) on the stored bounding box
+              if (iou >= 0.5 && (distance === null || distance <= maxDistance + 0.15)) {
+                const prev = targetFace.bestIouMatch;
+                if (!prev || iou > prev.iou + 0.05 || (Math.abs(iou - prev.iou) <= 0.05 && rank > prev.rank)) {
+                  targetFace.bestIouMatch = { iou, rank, framePath, rollAngle: detected.rollAngle };
+                }
+              }
+
+              // Priority 2: embedding match for legacy ML faces whose sampled timestamps shifted
+              if (targetFace.sourceType !== SourceType.MachineLearning || distance === null || distance > maxDistance) {
+                continue;
+              }
+              const prev = targetFace.bestEmbedMatch;
+              if (!prev || rank > prev.rank) {
+                targetFace.bestEmbedMatch = {
+                  distance,
+                  rank,
+                  framePath,
+                  box: detectedBox,
+                  rollAngle: detected.rollAngle,
+                };
+              }
+            }
+          }
+
+          if (missingFaces.every((f) => f.bestIouMatch && f.bestIouMatch.iou >= 0.92)) {
+            break;
+          }
+        }
+
+        for (const targetFace of missingFaces) {
+          if (targetFace.bestIouMatch) {
+            const targetPath = `${sidecarBasePath}.face-${targetFace.boundingBoxX1}-${targetFace.boundingBoxY1}-${targetFace.boundingBoxX2}-${targetFace.boundingBoxY2}.jpg`;
+            try {
+              await this.storageRepository.copyFile(targetFace.bestIouMatch.framePath, targetPath);
+              if (
+                typeof targetFace.bestIouMatch.rollAngle === 'number' &&
+                Number.isFinite(targetFace.bestIouMatch.rollAngle)
+              ) {
+                rollAnglesToSave.push({ faceId: targetFace.id, rollAngle: targetFace.bestIouMatch.rollAngle });
+              }
+            } catch (error: any) {
+              this.logger.warn(`Failed to save recovered video face sidecar ${targetPath}: ${error?.message ?? error}`);
+            }
+          } else if (targetFace.bestEmbedMatch) {
+            const { box, framePath, rollAngle } = targetFace.bestEmbedMatch;
+            const targetPath = `${sidecarBasePath}.face-${box.boundingBoxX1}-${box.boundingBoxY1}-${box.boundingBoxX2}-${box.boundingBoxY2}.jpg`;
+            try {
+              await this.storageRepository.copyFile(framePath, targetPath);
+              await this.personRepository.updateFaceBoundingBox(targetFace.id, box);
+              updatedBoxes.set(targetFace.id, box);
+              if (typeof rollAngle === 'number' && Number.isFinite(rollAngle)) {
+                rollAnglesToSave.push({ faceId: targetFace.id, rollAngle });
+              }
+            } catch (error: any) {
+              this.logger.warn(
+                `Failed to re-anchor recovered video face sidecar ${targetPath}: ${error?.message ?? error}`,
+              );
+            }
+          }
+        }
+      },
+    );
+
+    if (rollAnglesToSave.length > 0) {
+      try {
+        await this.personRepository.upsertFaceRollAngles(rollAnglesToSave);
+      } catch (error) {
+        this.logger.warn(`Failed to save recovered face roll metadata for asset ${asset.id}: ${error}`);
+      }
+    }
+
+    return updatedBoxes;
   }
 
   async createNewFeaturePhoto(changeFeaturePhoto: PersonId[]) {
@@ -780,11 +1031,27 @@ export class PersonService extends BaseService {
     }
 
     if (detectedFromOriginalVideo && writtenVideoSidecars.size > 0) {
-      for (const { source, target } of sidecarCopies) {
+      const stagedCopies: Array<{ tempPath: string; target: string }> = [];
+      const copySources = new Set(sidecarCopies.map(({ source }) => source));
+      for (const [index, { source, target }] of sidecarCopies.entries()) {
         try {
-          await this.storageRepository.copyFile(source, target);
+          if (copySources.has(target)) {
+            const tempPath = `${target}.tmp-align-${index}`;
+            await this.storageRepository.copyFile(source, tempPath);
+            stagedCopies.push({ tempPath, target });
+          } else {
+            await this.storageRepository.copyFile(source, target);
+          }
         } catch (error: any) {
           this.logger.warn(`Failed to align video face frame sidecar ${target}: ${error?.message ?? error}`);
+        }
+      }
+      for (const { tempPath, target } of stagedCopies) {
+        try {
+          await this.storageRepository.rename(tempPath, target);
+        } catch (error: any) {
+          this.logger.warn(`Failed to finalize staged video face frame sidecar ${target}: ${error?.message ?? error}`);
+          await this.storageRepository.unlink(tempPath).catch(() => {});
         }
       }
       await Promise.all(

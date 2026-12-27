@@ -2021,6 +2021,165 @@ describe(PersonService.name, () => {
       expect(response.rollAngle).toBeNull();
     });
 
+    it('should recover a missing video face frame sidecar on demand via IoU match', async () => {
+      const asset = AssetFactory.from({
+        type: AssetType.Video,
+        originalPath: '/videos/legacy.mp4',
+        duration: 10_000,
+      }).build();
+      const face = AssetFaceFactory.from({
+        assetId: asset.id,
+        boundingBoxX1: 100,
+        boundingBoxY1: 50,
+        boundingBoxX2: 200,
+        boundingBoxY2: 150,
+        imageWidth: 1080,
+        imageHeight: 1920,
+        sourceType: SourceType.MachineLearning,
+      }).build();
+      const expectedSidecar = '/thumbs/legacy_preview.jpeg.face-100-50-200-150.jpg';
+      let sidecarWritten = false;
+
+      mocks.person.getFaceById.mockResolvedValue(face as never);
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+      mocks.asset.getById.mockResolvedValue({
+        ...asset,
+        files: [{ type: AssetFileType.Preview, path: '/thumbs/legacy_preview.jpeg', isEdited: false }],
+      } as never);
+      mocks.person.getFacesWithEmbeddingsForAsset.mockResolvedValue([
+        {
+          id: face.id,
+          boundingBoxX1: 100,
+          boundingBoxY1: 50,
+          boundingBoxX2: 200,
+          boundingBoxY2: 150,
+          imageWidth: 1080,
+          imageHeight: 1920,
+          sourceType: SourceType.MachineLearning,
+          embedding: '[1,0,0,0]',
+        },
+      ] as never);
+      mocks.storage.checkFileExists.mockImplementation((p) => Promise.resolve(p === expectedSidecar && sidecarWritten));
+      mocks.storage.copyFile.mockImplementation((_src, target) => {
+        if (target === expectedSidecar) {
+          sidecarWritten = true;
+        }
+        return Promise.resolve();
+      });
+      mocks.media.withVideoSampleFrames.mockImplementation(async (_input, _maxFrames, _duration, fn) =>
+        fn(['/tmp/immich-video-frames-rec/f1.jpg', '/tmp/immich-video-frames-rec/f2.jpg']),
+      );
+      mocks.machineLearning.detectFaces
+        .mockResolvedValueOnce({ imageWidth: 1080, imageHeight: 1920, faces: [] })
+        .mockResolvedValueOnce({
+          imageWidth: 1080,
+          imageHeight: 1920,
+          faces: [
+            {
+              boundingBox: { x1: 102, y1: 51, x2: 201, y2: 149 },
+              score: 0.95,
+              embedding: '[1,0,0,0]',
+              rollAngle: -18,
+            },
+          ],
+        });
+      mocks.person.getFaceRollAngle.mockResolvedValue(-18);
+
+      const response = await sut.getFaceFrame(authStub.user1, face.id);
+
+      expect(mocks.storage.copyFile).toHaveBeenCalledWith('/tmp/immich-video-frames-rec/f2.jpg', expectedSidecar);
+      expect(mocks.person.upsertFaceRollAngles).toHaveBeenCalledWith([{ faceId: face.id, rollAngle: -18 }]);
+      expect(response.file.path).toBe(expectedSidecar);
+      expect(response.rollAngle).toBe(-18);
+      expect(response.boundingBox).toBeNull();
+    });
+
+    it('should re-anchor a missing video face frame via embedding when sampled timestamps shifted', async () => {
+      const asset = AssetFactory.from({
+        type: AssetType.Video,
+        originalPath: '/videos/shifted.mp4',
+        duration: 12_000,
+      }).build();
+      const face = AssetFaceFactory.from({
+        assetId: asset.id,
+        boundingBoxX1: 100,
+        boundingBoxY1: 100,
+        boundingBoxX2: 200,
+        boundingBoxY2: 200,
+        imageWidth: 720,
+        imageHeight: 1280,
+        sourceType: SourceType.MachineLearning,
+      }).build();
+      const reanchoredSidecar = '/thumbs/shifted_preview.jpeg.face-420-310-540-460.jpg';
+      let sidecarWritten = false;
+
+      mocks.person.getFaceById.mockResolvedValue(face as never);
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+      mocks.asset.getById.mockResolvedValue({
+        ...asset,
+        files: [{ type: AssetFileType.Preview, path: '/thumbs/shifted_preview.jpeg', isEdited: false }],
+      } as never);
+      mocks.person.getFacesWithEmbeddingsForAsset.mockResolvedValue([
+        {
+          id: face.id,
+          boundingBoxX1: 100,
+          boundingBoxY1: 100,
+          boundingBoxX2: 200,
+          boundingBoxY2: 200,
+          imageWidth: 720,
+          imageHeight: 1280,
+          sourceType: SourceType.MachineLearning,
+          embedding: '[0.6,0.8,0,0]',
+        },
+      ] as never);
+      mocks.storage.checkFileExists.mockImplementation((p) =>
+        Promise.resolve(p === reanchoredSidecar && sidecarWritten),
+      );
+      mocks.storage.copyFile.mockImplementation((_src, target) => {
+        if (target === reanchoredSidecar) {
+          sidecarWritten = true;
+        }
+        return Promise.resolve();
+      });
+      mocks.media.withVideoSampleFrames.mockImplementation(async (_input, _maxFrames, _duration, fn) =>
+        fn(['/tmp/immich-video-frames-shift/f1.jpg']),
+      );
+      mocks.machineLearning.detectFaces.mockResolvedValueOnce({
+        imageWidth: 720,
+        imageHeight: 1280,
+        faces: [
+          {
+            boundingBox: { x1: 420, y1: 310, x2: 540, y2: 460 },
+            score: 0.96,
+            embedding: '[0.6,0.8,0,0]',
+            rollAngle: 2,
+          },
+        ],
+      });
+      mocks.person.getFaceRollAngle.mockResolvedValue(2);
+
+      const response = await sut.getFaceFrame(authStub.user1, face.id);
+
+      expect(mocks.storage.copyFile).toHaveBeenCalledWith('/tmp/immich-video-frames-shift/f1.jpg', reanchoredSidecar);
+      expect(mocks.person.updateFaceBoundingBox).toHaveBeenCalledWith(face.id, {
+        boundingBoxX1: 420,
+        boundingBoxY1: 310,
+        boundingBoxX2: 540,
+        boundingBoxY2: 460,
+        imageWidth: 720,
+        imageHeight: 1280,
+      });
+      expect(response.file.path).toBe(reanchoredSidecar);
+      expect(response.boundingBox).toEqual({
+        boundingBoxX1: 420,
+        boundingBoxY1: 310,
+        boundingBoxX2: 540,
+        boundingBoxY2: 460,
+        imageWidth: 720,
+        imageHeight: 1280,
+      });
+    });
+
     it('should prefer an upright video frame over a higher-score tilted frame when preferUprightFaces is enabled', async () => {
       const asset = AssetFactory.from({ type: AssetType.Video, originalPath: '/videos/tilt.mp4', duration: 10_000 })
         .file({ type: AssetFileType.Preview, isEdited: false, path: '/thumbs/tilt_preview.jpeg' })

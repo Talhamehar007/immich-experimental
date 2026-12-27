@@ -32,9 +32,33 @@ const loadImage = (src: string): Promise<HTMLImageElement | null> =>
     img.src = src;
   });
 
+type FaceBoxOverride = {
+  boundingBoxX1: number;
+  boundingBoxY1: number;
+  boundingBoxX2: number;
+  boundingBoxY2: number;
+  imageWidth: number;
+  imageHeight: number;
+};
+
+const parseFaceBoxHeader = (header: string | null): FaceBoxOverride | null => {
+  if (!header) {
+    return null;
+  }
+  const parts = header.split(',').map(Number);
+  if (parts.length !== 6 || parts.some((value) => !Number.isFinite(value))) {
+    return null;
+  }
+  const [boundingBoxX1, boundingBoxY1, boundingBoxX2, boundingBoxY2, imageWidth, imageHeight] = parts;
+  if (imageWidth <= 0 || imageHeight <= 0) {
+    return null;
+  }
+  return { boundingBoxX1, boundingBoxY1, boundingBoxX2, boundingBoxY2, imageWidth, imageHeight };
+};
+
 const loadFaceFrameWithRoll = async (
   faceId: string,
-): Promise<{ image: HTMLImageElement; rollAngle: number | null } | null> => {
+): Promise<{ image: HTMLImageElement; rollAngle: number | null; boundingBox: FaceBoxOverride | null } | null> => {
   try {
     const response = await fetch(getFaceFrameUrl(faceId), { credentials: 'include' });
     if (!response.ok) {
@@ -43,11 +67,12 @@ const loadFaceFrameWithRoll = async (
     const header = response.headers.get('X-Face-Roll-Angle');
     const parsedRoll = header === null ? null : Number(header);
     const rollAngle = parsedRoll !== null && Number.isFinite(parsedRoll) ? parsedRoll : null;
+    const boundingBox = parseFaceBoxHeader(response.headers.get('X-Face-Box'));
     const blob = await response.blob();
     const objectUrl = URL.createObjectURL(blob);
     try {
       const image = await loadImage(objectUrl);
-      return image ? { image, rollAngle } : null;
+      return image ? { image, rollAngle, boundingBox } : null;
     } finally {
       URL.revokeObjectURL(objectUrl);
     }
@@ -66,30 +91,37 @@ export const zoomImageToBase64 = async (
 ): Promise<string | null> => {
   let image: HTMLImageElement | null = null;
   let rollAngle: number | null = null;
+  let box: FaceBoxOverride = face;
 
   if (assetType === AssetTypeEnum.Image) {
-    image = photoViewer && photoViewer.naturalWidth > 0 && photoViewer.naturalHeight > 0 ? photoViewer : null;
+    image =
+      photoViewer && photoViewer.naturalWidth > 0 && photoViewer.naturalHeight > 0
+        ? photoViewer
+        : await loadImage(getAssetMediaUrl({ id: assetId }));
   } else if (assetType === AssetTypeEnum.Video) {
     const frameResult = await loadFaceFrameWithRoll(face.id);
     if (frameResult) {
       image = frameResult.image;
       rollAngle = frameResult.rollAngle;
+      if (frameResult.boundingBox) {
+        box = frameResult.boundingBox;
+      }
     } else {
       image = await loadImage(getAssetMediaUrl({ id: assetId }));
     }
   }
 
-  if (!image || face.imageWidth <= 0 || face.imageHeight <= 0) {
+  if (!image || box.imageWidth <= 0 || box.imageHeight <= 0) {
     return null;
   }
 
-  const clampedX1 = clampNonNegative(face.boundingBoxX1, face.imageWidth);
-  const clampedY1 = clampNonNegative(face.boundingBoxY1, face.imageHeight);
-  const clampedX2 = clampNonNegative(face.boundingBoxX2, face.imageWidth);
-  const clampedY2 = clampNonNegative(face.boundingBoxY2, face.imageHeight);
+  const clampedX1 = clampNonNegative(box.boundingBoxX1, box.imageWidth);
+  const clampedY1 = clampNonNegative(box.boundingBoxY1, box.imageHeight);
+  const clampedX2 = clampNonNegative(box.boundingBoxX2, box.imageWidth);
+  const clampedY2 = clampNonNegative(box.boundingBoxY2, box.imageHeight);
 
-  const widthScale = image.naturalWidth / face.imageWidth;
-  const heightScale = image.naturalHeight / face.imageHeight;
+  const widthScale = image.naturalWidth / box.imageWidth;
+  const heightScale = image.naturalHeight / box.imageHeight;
 
   const halfWidth = (widthScale * (clampedX2 - clampedX1)) / 2;
   const halfHeight = (heightScale * (clampedY2 - clampedY1)) / 2;

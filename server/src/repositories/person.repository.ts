@@ -535,6 +535,40 @@ export class PersonRepository {
       .executeTakeFirstOrThrow();
   }
 
+  getFacesWithEmbeddingsForAsset(assetId: string) {
+    return this.db
+      .selectFrom('asset_face')
+      .leftJoin('face_search', 'face_search.faceId', 'asset_face.id')
+      .select([
+        'asset_face.id',
+        'asset_face.boundingBoxX1',
+        'asset_face.boundingBoxY1',
+        'asset_face.boundingBoxX2',
+        'asset_face.boundingBoxY2',
+        'asset_face.imageWidth',
+        'asset_face.imageHeight',
+        'asset_face.sourceType',
+        'face_search.embedding',
+      ])
+      .where('asset_face.assetId', '=', assetId)
+      .where('asset_face.deletedAt', 'is', null)
+      .execute();
+  }
+
+  async updateFaceBoundingBox(
+    id: string,
+    box: {
+      boundingBoxX1: number;
+      boundingBoxY1: number;
+      boundingBoxX2: number;
+      boundingBoxY2: number;
+      imageWidth: number;
+      imageHeight: number;
+    },
+  ): Promise<void> {
+    await this.db.updateTable('asset_face').set(box).where('id', '=', id).where('deletedAt', 'is', null).execute();
+  }
+
   @GenerateSql({ params: [DummyValue.UUID] })
   getFaceForFacialRecognitionJob(id: string) {
     return this.db

@@ -81,9 +81,15 @@ export class FaceController {
       res,
       next,
       async () => {
-        const { file, rollAngle } = await this.service.getFaceFrame(auth, id);
+        const { file, rollAngle, boundingBox } = await this.service.getFaceFrame(auth, id);
         if (rollAngle !== null) {
           res.setHeader('X-Face-Roll-Angle', String(rollAngle));
+        }
+        if (boundingBox) {
+          res.setHeader(
+            'X-Face-Box',
+            `${boundingBox.boundingBoxX1},${boundingBox.boundingBoxY1},${boundingBox.boundingBoxX2},${boundingBox.boundingBoxY2},${boundingBox.imageWidth},${boundingBox.imageHeight}`,
+          );
         }
         return file;
       },
