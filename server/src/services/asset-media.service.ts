@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { extname } from 'node:path';
 import sanitize from 'sanitize-filename';
 import { StorageCore } from 'src/cores/storage.core.js';
 import { Asset } from 'src/database.js';
@@ -23,6 +24,7 @@ import {
   AssetVisibility,
   CacheControl,
   ChecksumAlgorithm,
+  ColorTransfer,
   JobName,
   Permission,
   StorageFolder,
@@ -52,6 +54,21 @@ import {
 
 export interface AssetMediaRedirectResponse {
   targetSize: AssetMediaSize | 'original';
+}
+
+export interface VideoPlaybackInfoResponse {
+  hasEncodedVideo: boolean;
+  codecName: string | null;
+  pixelFormat: string | null;
+  colorTransfer: number | null;
+  colorPrimaries: number | null;
+  dvProfile: number | null;
+  isHdr: boolean;
+  bitrate: number | null;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  container: string | null;
 }
 
 @Injectable()
@@ -311,6 +328,39 @@ export class AssetMediaService extends BaseService {
       contentType: mimeTypes.lookup(filepath),
       cacheControl: CacheControl.PrivateWithCache,
     });
+  }
+
+  async getVideoPlaybackInfo(auth: AuthDto, id: string): Promise<VideoPlaybackInfoResponse> {
+    await this.requireAccess({ auth, permission: Permission.AssetView, ids: [id] });
+
+    const asset = await this.assetRepository.getForVideoInfo(id);
+    if (!asset) {
+      throw new NotFoundException('Asset not found or asset is not a video');
+    }
+
+    const hasEncodedVideo = Boolean(
+      asset.encodedVideoPath && (await this.storageRepository.checkFileExists(asset.encodedVideoPath)),
+    );
+    const isHdr =
+      asset.colorTransfer === ColorTransfer.Smpte2084 ||
+      asset.colorTransfer === ColorTransfer.AribStdB67 ||
+      asset.dvProfile !== null;
+    const ext = extname(asset.originalPath).toLowerCase();
+
+    return {
+      hasEncodedVideo,
+      codecName: asset.codecName ?? null,
+      pixelFormat: asset.pixelFormat ?? null,
+      colorTransfer: asset.colorTransfer ?? null,
+      colorPrimaries: asset.colorPrimaries ?? null,
+      dvProfile: asset.dvProfile ?? null,
+      isHdr,
+      bitrate: asset.bitrate ?? null,
+      width: asset.exifImageWidth ?? null,
+      height: asset.exifImageHeight ?? null,
+      fps: asset.fps ?? null,
+      container: ext || null,
+    };
   }
 
   async getTrickplayManifest(auth: AuthDto, id: string): Promise<TrickplayManifest> {

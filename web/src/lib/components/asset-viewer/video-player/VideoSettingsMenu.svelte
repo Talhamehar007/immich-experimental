@@ -148,6 +148,9 @@
     if (badge === '4K' || badge === '8K') {
       return 'bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/25';
     }
+    if (badge === 'N/A') {
+      return 'bg-white/5 text-neutral-500 ring-1 ring-white/8';
+    }
     return 'bg-white/10 text-neutral-300 ring-1 ring-white/10';
   };
 
@@ -378,12 +381,20 @@
         <div class="flex max-h-72 flex-col gap-0.5 overflow-y-auto p-1.5">
           {#each qualities as quality (quality.id)}
             {const isSelected = $derived(quality.id === activeQualityId)}
+            {const isDisabled = $derived(Boolean(quality.disabled))}
             <button
               type="button"
-              class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 {isSelected
-                ? 'bg-sky-500/16 text-white ring-1 ring-sky-400/30 ring-inset'
-                : 'text-neutral-200 hover:bg-white/8 active:bg-white/12'}"
+              disabled={isDisabled}
+              aria-disabled={isDisabled}
+              class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 {isDisabled
+                ? 'cursor-not-allowed text-neutral-500 opacity-50'
+                : isSelected
+                  ? 'bg-sky-500/16 text-white ring-1 ring-sky-400/30 ring-inset'
+                  : 'text-neutral-200 hover:bg-white/8 active:bg-white/12'}"
               onclick={() => {
+                if (isDisabled) {
+                  return;
+                }
                 onSelectQuality(quality);
                 activeView = 'main';
               }}

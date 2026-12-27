@@ -216,10 +216,14 @@ export const getAssetTrickplayUrl = (id: string) => {
   return createUrl(`/assets/${id}/video/trickplay`, authManager.params);
 };
 
+export const getAssetVideoInfoUrl = (id: string) => {
+  return createUrl(`/assets/${id}/video/info`, authManager.params);
+};
+
 export const getAssetTrickplaySheetUrl = (id: string, index: number, cacheKey?: number | string) => {
   return createUrl(`/assets/${id}/video/trickplay/${index}`, {
     ...authManager.params,
-    ...(cacheKey ? { v: String(cacheKey) } : {}),
+    ...(cacheKey && { v: String(cacheKey) }),
   });
 };
 

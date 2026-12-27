@@ -22,6 +22,7 @@
     getAssetPlaybackUrl,
     getAssetTrickplaySheetUrl,
     getAssetTrickplayUrl,
+    getAssetVideoInfoUrl,
   } from '#lib/utils.ts';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
   import { LoadingSpinner, shortcuts } from '@immich/ui';
@@ -34,7 +35,13 @@
   import VideoControlsBar from './video-player/VideoControlsBar.svelte';
   import VideoFeedbackOverlay from './video-player/VideoFeedbackOverlay.svelte';
   import VideoStatsForNerds from './video-player/VideoStatsForNerds.svelte';
-  import type { QualityOption, TrickplayManifest, VideoFitMode, VideoStats } from './video-player/types.ts';
+  import type {
+    QualityOption,
+    TrickplayManifest,
+    VideoFitMode,
+    VideoPlaybackInfo,
+    VideoStats,
+  } from './video-player/types.ts';
 
   const query = createPreloadedQuery(getPublicConfigQuery);
   const publicConfig = $derived(query.data);
@@ -128,10 +135,10 @@
   let speedHoldTimer: ReturnType<typeof setTimeout> | undefined;
   let suppressNextClick = false;
 
-  let isLiveTranscoding = $state(!playOriginalVideo && publicConfig.ffmpeg.realtime.enabled);
-  let selectedQualityMode = $state<string | number>(
-    playOriginalVideo ? 'original' : publicConfig.ffmpeg.realtime.enabled ? 'auto' : 'transcoded',
-  );
+  let isLiveTranscoding = $state(false);
+  let selectedQualityMode = $state<string | number>('original');
+  let videoInfo = $state<VideoPlaybackInfo | null>(null);
+  let isPlaybackModeReady = $state(false);
   let availableQualities: QualityOption[] = $state([]);
   let trickplay = $state<TrickplayManifest | null>(null);
   let currentResolutionLabel = $state('');
@@ -162,6 +169,90 @@
   let containerWidth = $state(0);
   let containerHeight = $state(0);
 
+  const DIRECT_PLAY_CONTAINERS = new Set(['.mp4', '.m4v', '.mov', '.webm']);
+
+  const canBrowserDecodeCodec = (codecName: string, container: string | null): boolean => {
+    if (typeof document === 'undefined') {
+      return true;
+    }
+    const probe = document.createElement('video');
+    const lower = codecName.toLowerCase();
+    const isWebm = container === '.webm';
+    switch (lower) {
+      case 'h264':
+      case 'avc1': {
+        return !isWebm && probe.canPlayType('video/mp4; codecs="avc1.640028"') !== '';
+      }
+      case 'hevc':
+      case 'h265':
+      case 'hvc1':
+      case 'hev1': {
+        return !isWebm && probe.canPlayType('video/mp4; codecs="hvc1.1.6.L120.B0"') !== '';
+      }
+      case 'vp9': {
+        return probe.canPlayType(isWebm ? 'video/webm; codecs="vp9"' : 'video/mp4; codecs="vp09.00.41.08"') !== '';
+      }
+      case 'vp8': {
+        return isWebm && probe.canPlayType('video/webm; codecs="vp8"') !== '';
+      }
+      case 'av1': {
+        return (
+          probe.canPlayType(isWebm ? 'video/webm; codecs="av01.0.08M.08"' : 'video/mp4; codecs="av01.0.08M.08"') !== ''
+        );
+      }
+      default: {
+        return false;
+      }
+    }
+  };
+
+  const canDirectPlayVideo = (info: VideoPlaybackInfo): boolean => {
+    // HDR (HLG/PQ/Dolby Vision) defaults to Live Transcoding for reliable SDR tone-mapping without browser flicker
+    if (info.isHdr) {
+      return false;
+    }
+    if (info.container && !DIRECT_PLAY_CONTAINERS.has(info.container)) {
+      return false;
+    }
+    const pixFmt = info.pixelFormat?.toLowerCase() ?? '';
+    if (
+      pixFmt &&
+      (pixFmt.includes('10') || pixFmt.includes('12') || pixFmt.includes('422') || pixFmt.includes('444'))
+    ) {
+      return false;
+    }
+    if (info.codecName && !canBrowserDecodeCodec(info.codecName, info.container)) {
+      return false;
+    }
+    return true;
+  };
+
+  const applyDefaultPlaybackMode = (info: VideoPlaybackInfo | null) => {
+    if (playOriginalVideo) {
+      selectedQualityMode = 'original';
+      isLiveTranscoding = false;
+      return;
+    }
+
+    const directPlaySupported = !info || canDirectPlayVideo(info);
+    if (!directPlaySupported) {
+      if (publicConfig.ffmpeg.realtime.enabled) {
+        isLiveTranscoding = true;
+        selectedQualityMode = 'auto';
+      } else if (info?.hasEncodedVideo) {
+        isLiveTranscoding = false;
+        selectedQualityMode = 'transcoded';
+      } else {
+        isLiveTranscoding = false;
+        selectedQualityMode = 'original';
+      }
+      return;
+    }
+
+    isLiveTranscoding = false;
+    selectedQualityMode = 'original';
+  };
+
   let previousAssetId = assetId;
   let previousPlayOriginalVideo = playOriginalVideo;
   $effect(() => {
@@ -176,6 +267,8 @@
       isLocalAutoplayMuted = false;
       isSpeedBoostActive = false;
       suppressNextClick = false;
+      videoInfo = null;
+      isPlaybackModeReady = false;
       if (clickTimer) {
         clearTimeout(clickTimer);
         clickTimer = undefined;
@@ -193,22 +286,50 @@
       droppedFramesCount = 0;
       totalFramesCount = 0;
       currentResolutionLabel = '';
-      isLiveTranscoding = !playOriginalVideo && publicConfig.ffmpeg.realtime.enabled;
-      selectedQualityMode = playOriginalVideo ? 'original' : isLiveTranscoding ? 'auto' : 'transcoded';
       updateQualitiesList();
       return;
     }
 
     if (playOriginalVideo !== previousPlayOriginalVideo) {
       previousPlayOriginalVideo = playOriginalVideo;
-      if (playOriginalVideo) {
-        selectedQualityMode = 'original';
-        isLiveTranscoding = false;
-      } else {
-        isLiveTranscoding = publicConfig.ffmpeg.realtime.enabled;
-        selectedQualityMode = isLiveTranscoding ? 'auto' : 'transcoded';
-      }
+      applyDefaultPlaybackMode(videoInfo);
+      updateQualitiesList(isHlsElement(videoPlayer) ? videoPlayer.api : undefined);
     }
+  });
+
+  $effect(() => {
+    const currentId = assetId;
+    if (!currentId) {
+      videoInfo = null;
+      isPlaybackModeReady = true;
+      return;
+    }
+
+    const controller = new AbortController();
+    isPlaybackModeReady = false;
+
+    void fetch(getAssetVideoInfoUrl(currentId), { signal: controller.signal })
+      .then((response) => (response.ok ? (response.json() as Promise<VideoPlaybackInfo>) : null))
+      .then((info) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        videoInfo = info;
+        applyDefaultPlaybackMode(info);
+        isPlaybackModeReady = true;
+        updateQualitiesList();
+      })
+      .catch(() => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        videoInfo = null;
+        applyDefaultPlaybackMode(null);
+        isPlaybackModeReady = true;
+        updateQualitiesList();
+      });
+
+    return () => controller.abort();
   });
 
   $effect(() => {
@@ -247,6 +368,9 @@
   );
 
   let assetFileUrl = $derived.by(() => {
+    if (!isPlaybackModeReady) {
+      return '';
+    }
     if (selectedQualityMode === 'original') {
       return getAssetMediaUrl({ id: assetId, size: 'original', cacheKey });
     }
@@ -256,7 +380,7 @@
     if (useHls) {
       return getAssetHlsUrl(assetId);
     }
-    return getAssetPlaybackUrl({ id: assetId, cacheKey });
+    return getAssetMediaUrl({ id: assetId, size: 'original', cacheKey });
   });
 
   const activeQualityId = $derived.by(() => {
@@ -340,17 +464,8 @@
     if (levels.length === 0) {
       return -1;
     }
-    const cssHeight = Math.max(containerHeight || 0, typeof window === 'undefined' ? 1080 : window.innerHeight);
-    const dpr = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
-    const desiredHeight = Math.round(cssHeight * dpr);
-    let chosen = levels.length - 1;
-    for (let i = 0; i < levels.length; i++) {
-      if (levels[i].height >= desiredHeight) {
-        chosen = i;
-        break;
-      }
-    }
-    return chosen;
+    // Server already caps HLS variants at the source video's resolution, so the highest level matches original resolution
+    return levels.length - 1;
   };
 
   const hlsConfig: Partial<HlsConfig> = {
@@ -435,11 +550,16 @@
               ? 'Original (1080p)'
               : 'Original (Source)';
     const origDimensions = asset.width && asset.height ? `${asset.width}×${asset.height}` : undefined;
+    const origMetaParts = [
+      'Direct Play',
+      origDimensions ?? 'Full quality',
+      videoInfo?.isHdr ? 'HDR' : undefined,
+    ].filter(Boolean);
 
     list.push({
       id: 'original',
       label: origLabel,
-      description: origDimensions ? `Direct Play · ${origDimensions}` : 'Direct Play · Full quality',
+      description: origMetaParts.join(' · '),
       resolutionLabel: 'SOURCE',
       height: asset.height || undefined,
       width: asset.width || undefined,
@@ -481,11 +601,13 @@
       }
     }
 
+    const hasEncodedVideo = Boolean(videoInfo?.hasEncodedVideo);
     list.push({
       id: 'transcoded',
       label: 'Optimized (Web MP4)',
-      description: 'Compatibility stream',
-      resolutionLabel: 'MP4',
+      description: hasEncodedVideo ? 'Pre-transcoded compatibility MP4' : 'Not available · No transcoded file',
+      resolutionLabel: hasEncodedVideo ? 'MP4' : 'N/A',
+      disabled: !hasEncodedVideo,
     });
 
     availableQualities = list;
@@ -578,7 +700,7 @@
         if (data.fatal && isLiveTranscoding) {
           console.warn('HLS stream fatal error, falling back to direct video stream');
           isLiveTranscoding = false;
-          selectedQualityMode = hasOriginalFallbackTriggered ? 'transcoded' : 'original';
+          selectedQualityMode = hasOriginalFallbackTriggered && videoInfo?.hasEncodedVideo ? 'transcoded' : 'original';
         }
         return;
       }
@@ -959,7 +1081,7 @@
   };
 
   const handleSelectQuality = (quality: QualityOption) => {
-    if (!videoPlayer) {
+    if (!videoPlayer || quality.disabled) {
       return;
     }
     const curTime = videoPlayer.currentTime;
@@ -1058,12 +1180,19 @@
   };
 
   const handleDirectVideoError = (video: HTMLVideoElement) => {
-    if (selectedQualityMode === 'original' && !hasOriginalFallbackTriggered && publicConfig.ffmpeg.realtime.enabled) {
+    if (selectedQualityMode === 'original' && !hasOriginalFallbackTriggered) {
       hasOriginalFallbackTriggered = true;
       pendingResume = { time: video.currentTime || 0, play: $autoPlayVideo || !video.paused };
-      isLiveTranscoding = true;
-      selectedQualityMode = 'auto';
-      return;
+      if (publicConfig.ffmpeg.realtime.enabled) {
+        isLiveTranscoding = true;
+        selectedQualityMode = 'auto';
+        return;
+      }
+      if (videoInfo?.hasEncodedVideo) {
+        isLiveTranscoding = false;
+        selectedQualityMode = 'transcoded';
+        return;
+      }
     }
     isLoading = false;
   };
@@ -1190,6 +1319,9 @@
       ? (videoPlayer.api?.levels?.[videoPlayer.api.currentLevel]?.videoCodec ??
         videoPlayer.api?.levels?.[0]?.videoCodec)
       : undefined;
+    const directCodecLabel = videoInfo?.codecName
+      ? `${videoInfo.codecName}${videoInfo.pixelFormat ? ` · ${videoInfo.pixelFormat}` : ''}${videoInfo.isHdr ? ' · HDR' : ''}`
+      : 'mp4 / avc1';
     return {
       assetId: asset.id.slice(0, 13) + '...',
       viewport: `${containerWidth}x${containerHeight}`,
@@ -1200,8 +1332,8 @@
         ? 'HLS Live Transcode'
         : selectedQualityMode === 'original'
           ? 'Direct Play (Original)'
-          : 'Direct MP4 Stream',
-      codecs: activeHlsCodec ?? 'mp4 / avc1',
+          : 'Optimized MP4 Stream',
+      codecs: activeHlsCodec ?? directCodecLabel,
       currentTime: `${currentTime.toFixed(1)}s`,
       duration: `${duration.toFixed(1)}s`,
       bufferHealth: bufferHealthStr,
@@ -1317,6 +1449,7 @@
       <!-- Video Element Area with Gestures -->
       <div
         role="presentation"
+        style="contain: layout paint size;"
         class="relative flex size-full items-center justify-center overflow-hidden"
         onclick={handleVideoAreaClick}
         onpointerdown={handleVideoPointerDown}
@@ -1381,7 +1514,7 @@
         {:else}
           <video
             bind:this={videoPlayer}
-            src={assetFileUrl}
+            src={assetFileUrl || undefined}
             preload="auto"
             loop={effectiveLoop}
             muted={$videoViewerMuted || isLocalAutoplayMuted}
@@ -1389,7 +1522,8 @@
             disablePictureInPicture={!extendedControls}
             playsinline
             {...useSwipe(onSwipe)}
-            class="size-full transform-gpu backface-hidden {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
+            style:dynamic-range-limit={videoInfo?.isHdr ? 'standard' : undefined}
+            class="size-full {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
             onloadedmetadata={(e) => handleLoadedMetadata(e.currentTarget)}
             onloadeddata={(e) => handleLoadedData(e.currentTarget)}
             oncanplay={(e) => handleCanPlay(e.currentTarget)}

@@ -9,6 +9,22 @@ export interface QualityOption {
   codec?: string;
   isHls?: boolean;
   levelIndex?: number;
+  disabled?: boolean;
+}
+
+export interface VideoPlaybackInfo {
+  hasEncodedVideo: boolean;
+  codecName: string | null;
+  pixelFormat: string | null;
+  colorTransfer: number | null;
+  colorPrimaries: number | null;
+  dvProfile: number | null;
+  isHdr: boolean;
+  bitrate: number | null;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  container: string | null;
 }
 
 export interface SpeedOption {

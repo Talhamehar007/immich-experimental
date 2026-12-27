@@ -176,6 +176,13 @@ export class AssetMediaController {
     await sendFile(res, next, () => this.service.playbackVideo(auth, id), this.logger, { faststart: true, req });
   }
 
+  @Get(':id/video/info')
+  @Authenticated({ permission: Permission.AssetView, sharedLink: true })
+  @CrossOriginResource()
+  getVideoPlaybackInfo(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto) {
+    return this.service.getVideoPlaybackInfo(auth, id);
+  }
+
   @Get(':id/video/trickplay')
   @Authenticated({ permission: Permission.AssetView, sharedLink: true })
   @CrossOriginResource()

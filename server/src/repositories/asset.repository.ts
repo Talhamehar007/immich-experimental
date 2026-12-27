@@ -1222,6 +1222,30 @@ export class AssetRepository {
       .executeTakeFirst();
   }
 
+  async getForVideoInfo(id: string) {
+    return this.db
+      .selectFrom('asset')
+      .leftJoin('asset_video', 'asset_video.assetId', 'asset.id')
+      .leftJoin('asset_exif', 'asset_exif.assetId', 'asset.id')
+      .select([
+        'asset.originalPath',
+        'asset_video.codecName',
+        'asset_video.pixelFormat',
+        'asset_video.colorTransfer',
+        'asset_video.colorPrimaries',
+        'asset_video.dvProfile',
+        'asset_video.bitrate',
+        'asset_video.formatName',
+        'asset_exif.exifImageWidth',
+        'asset_exif.exifImageHeight',
+        'asset_exif.fps',
+      ])
+      .select((eb) => withFilePath(eb, AssetFileType.EncodedVideo).as('encodedVideoPath'))
+      .where('asset.id', '=', id)
+      .where('asset.type', '=', AssetType.Video)
+      .executeTakeFirst();
+  }
+
   async getForTrickplay(id: string) {
     return this.db
       .selectFrom('asset')
