@@ -254,6 +254,15 @@ pub fn build_faststart_plan(path: impl AsRef<Path>) -> io::Result<Option<Faststa
         return Ok(None);
     }
 
+    // ISO BMFF allows a trailing moov at EOF to encode raw size == 0 ("extends to EOF").
+    // Once relocated before mdat, it must carry an explicit byte size or players swallow mdat.
+    if u32::from_be_bytes([moov[0], moov[1], moov[2], moov[3]]) == 0 {
+        let Ok(explicit_size) = u32::try_from(moov_len) else {
+            return Ok(None);
+        };
+        moov[0..4].copy_from_slice(&explicit_size.to_be_bytes());
+    }
+
     let mut found_table = false;
     if !patch_container(
         &mut moov[header_len..],
@@ -412,5 +421,29 @@ mod tests {
         let frag_plan = build_faststart_plan(&frag_path).unwrap();
         std::fs::remove_file(&frag_path).ok();
         assert!(frag_plan.is_none());
+    }
+
+    #[test]
+    fn rewrites_eof_sized_moov_header_before_relocating() {
+        let ftyp = make_box(b"ftyp", b"isom\0\0\x02\0isommp41");
+        let mdat = make_box(b"mdat", &[0xCC; 32]);
+        let chunk_offset = (ftyp.len() + 8) as u32;
+        let stco = make_stco(&[chunk_offset]);
+        let trak = make_box(b"trak", &make_box(b"mdia", &make_box(b"minf", &make_box(b"stbl", &stco))));
+        let mut moov = make_box(b"moov", &trak);
+        // Simulate ISO BMFF EOF-sized trailing moov (size == 0)
+        moov[0..4].copy_from_slice(&0u32.to_be_bytes());
+
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&ftyp);
+        bytes.extend_from_slice(&mdat);
+        bytes.extend_from_slice(&moov);
+
+        let path = write_temp_mp4("eof_moov", &bytes);
+        let plan = build_faststart_plan(&path).unwrap().expect("expected plan for EOF moov");
+        std::fs::remove_file(&path).ok();
+
+        let rewritten_size = u32::from_be_bytes(plan.moov[0..4].try_into().unwrap()) as usize;
+        assert_eq!(rewritten_size, moov.len());
     }
 }
