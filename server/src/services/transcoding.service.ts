@@ -147,7 +147,8 @@ export class TranscodingService extends BaseService {
       segmentIndex >= session.startSegment &&
       segmentIndex <= session.lastCompletedSegment
     ) {
-      this.resumeTranscode(session);
+      session.lastClientRequestedSegment = segmentIndex;
+      this.applyBackpressure(session);
       this.websocketRepository.serverSend('HlsSegmentResult', { sessionId, variantIndex, segmentIndex });
       return;
     }

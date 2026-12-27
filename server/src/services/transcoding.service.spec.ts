@@ -283,13 +283,30 @@ describe(TranscodingService.name, () => {
       expect(proc.kill).not.toHaveBeenCalled();
     });
 
-    it('resumes the paused transcode when the client requests the next in-range segment', async () => {
+    it('keeps the paused transcode paused when replaying a far-behind completed segment', async () => {
       completeSegmentsThrough(0, HLS_BACKPRESSURE_PAUSE_SEGMENTS + 1);
       await sut.onHeartbeat({ sessionId, segmentIndex: 0 });
       expect(proc.kill).toHaveBeenCalledWith('SIGSTOP');
       vi.mocked(proc.kill).mockClear();
 
       await sut.onSegmentRequest({ sessionId, assetId, variantIndex: 0, segmentIndex: 1 });
+
+      expect(proc.kill).not.toHaveBeenCalledWith('SIGCONT');
+      expect(mocks.process.spawn).toHaveBeenCalledTimes(1);
+    });
+
+    it('resumes the paused transcode when the client requests the next in-range segment', async () => {
+      completeSegmentsThrough(0, HLS_BACKPRESSURE_PAUSE_SEGMENTS + 1);
+      await sut.onHeartbeat({ sessionId, segmentIndex: 0 });
+      expect(proc.kill).toHaveBeenCalledWith('SIGSTOP');
+      vi.mocked(proc.kill).mockClear();
+
+      await sut.onSegmentRequest({
+        sessionId,
+        assetId,
+        variantIndex: 0,
+        segmentIndex: HLS_BACKPRESSURE_PAUSE_SEGMENTS + 2,
+      });
 
       expect(proc.kill).toHaveBeenCalledWith('SIGCONT');
       expect(mocks.process.spawn).toHaveBeenCalledTimes(1);
