@@ -22,6 +22,7 @@ import { findOrFail } from 'src/utils/misc.js';
 const DAYS = 3;
 const DAYS_UNTIL_BIRTHDAY = 3;
 const BIRTHDAY_MEMORY_ASSETS_PER_YEAR = 5;
+const ON_THIS_DAY_MEMORY_ASSET_LIMIT = 20;
 const MEMORY_ASSET_LIMIT = 25;
 
 @Injectable()
@@ -101,7 +102,9 @@ export class MemoryService extends BaseService {
         const match = existingByYear.get(year);
         if (match) {
           const existingIds = await this.memoryRepository.getAssetIds(match.id, assetIds);
-          const missingIds = assetIds.filter((id) => !existingIds.has(id));
+          const existingCount = Math.max(match.assets?.length ?? 0, existingIds.size);
+          const remaining = Math.max(0, ON_THIS_DAY_MEMORY_ASSET_LIMIT - existingCount);
+          const missingIds = assetIds.filter((id) => !existingIds.has(id)).slice(0, remaining);
           if (missingIds.length > 0) {
             await this.memoryRepository.addAssetIds(match.id, missingIds);
           }
@@ -153,7 +156,9 @@ export class MemoryService extends BaseService {
         const match = existingByPersonId.get(personGroupId);
         if (match) {
           const existingIds = await this.memoryRepository.getAssetIds(match.id, assetIds);
-          const missingIds = assetIds.filter((id) => !existingIds.has(id));
+          const existingCount = Math.max(match.assets?.length ?? 0, existingIds.size);
+          const remaining = Math.max(0, MEMORY_ASSET_LIMIT - existingCount);
+          const missingIds = assetIds.filter((id) => !existingIds.has(id)).slice(0, remaining);
           if (missingIds.length > 0) {
             await this.memoryRepository.addAssetIds(match.id, missingIds);
           }

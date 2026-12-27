@@ -522,7 +522,8 @@ export class AssetRepository {
                   ),
                 )
                 .where('asset.deletedAt', 'is', null)
-                .orderBy(sql`(asset."localDateTime" at time zone 'UTC')::date`, 'desc')
+                .orderBy('asset.localDateTime', 'desc')
+                .orderBy('asset.id', 'asc')
                 .limit(20)
                 .as('a'),
             (join) => join.onTrue(),
