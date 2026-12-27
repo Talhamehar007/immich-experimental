@@ -93,7 +93,7 @@ class SearchStore {
     this.matchedHistoryTerms = null;
   }
 
-  async recordTerm(term: string, recentLimit = 5): Promise<void> {
+  async recordTerm(term: string, recentLimit = 5, persistRemote = true): Promise<void> {
     const trimmed = term.trim();
     const normalized = normalizeTerm(trimmed);
     if (!normalized) {
@@ -104,6 +104,10 @@ class SearchStore {
     const updated = [trimmed, ...filtered].slice(0, Math.max(1, recentLimit));
     this.savedSearchTerms = updated;
     writeStoredTerms(updated);
+
+    if (!persistRemote) {
+      return;
+    }
 
     try {
       await recordSearchHistory({ searchHistoryCreateDto: { query: trimmed } });

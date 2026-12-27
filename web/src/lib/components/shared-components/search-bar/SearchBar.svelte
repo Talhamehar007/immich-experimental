@@ -71,7 +71,8 @@
     closeDropdown();
     searchStore.isSearchEnabled = false;
     if (authManager.authenticated && historyEnabled && searchManager.filter.query.trim()) {
-      void searchStore.recordTerm(searchManager.filter.query, recentLimit);
+      const persistRemote = searchManager.filter.queryType !== 'smart';
+      void searchStore.recordTerm(searchManager.filter.query, recentLimit, persistRemote);
     }
     await searchManager.submit();
   };

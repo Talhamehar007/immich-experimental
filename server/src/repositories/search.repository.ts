@@ -781,7 +781,7 @@ export class SearchRepository {
     options: { limit: number; query?: string },
   ): Promise<{ items: string[]; total: number }> {
     await this.ensureSearchCacheTables();
-    const normalizedFilter = options.query?.trim().toLowerCase() ?? '';
+    const normalizedFilter = options.query?.trim().toLowerCase().replaceAll(/\s+/g, ' ') ?? '';
     const countResult = await sql<{ total: number }>`
       SELECT COUNT(*)::int AS total
       FROM lumina_search_history
@@ -801,9 +801,9 @@ export class SearchRepository {
         SELECT query_display
         FROM lumina_search_history
         WHERE user_id = ${asUuid(userId)}
-          AND lower(query_display) LIKE ${containsPattern} ESCAPE '\\'
+          AND query_norm LIKE ${containsPattern} ESCAPE '\\'
         ORDER BY
-          CASE WHEN lower(query_display) LIKE ${prefixPattern} ESCAPE '\\' THEN 0 ELSE 1 END,
+          CASE WHEN query_norm LIKE ${prefixPattern} ESCAPE '\\' THEN 0 ELSE 1 END,
           last_searched_at DESC
         LIMIT ${options.limit}
       `.execute(this.db);
