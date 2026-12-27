@@ -6,7 +6,7 @@ import { executeMutation } from '#lib/queries/client.ts';
 import { uploadAssetsStore } from '#lib/stores/upload.ts';
 import { UploadState } from '#lib/types.ts';
 import { ApiError, uploadRequest } from '#lib/utils.ts';
-import { isIgnoredSystemFile, isSupportedFileName } from '#lib/utils/drag-drop-files.ts';
+import { getDroppedFilePath, isIgnoredSystemFile, isSupportedFileName } from '#lib/utils/drag-drop-files.ts';
 import { ExecutorQueue } from '#lib/utils/executor-queue.ts';
 import { asQueryString } from '#lib/utils/shared-links.ts';
 import {
@@ -98,13 +98,18 @@ export const fileUploadHandler = async ({
   const extensions = uploadManager.getExtensions();
   const accepted: Array<{ id: string; file: File; albumId?: string }> = [];
   const unsupported: File[] = [];
+  const seenIds = new Map<string, number>();
 
   for (const file of files) {
     if (isIgnoredSystemFile(file.name)) {
       continue;
     }
     if (isSupportedFileName(file.name, extensions)) {
-      accepted.push({ id: getDeviceAssetId(file), file, albumId });
+      const baseId = getDeviceAssetId(file);
+      const count = seenIds.get(baseId) ?? 0;
+      seenIds.set(baseId, count + 1);
+      const id = count > 0 ? `${baseId}-${count}` : baseId;
+      accepted.push({ id, file, albumId });
     } else {
       unsupported.push(file);
     }
@@ -158,7 +163,8 @@ export const fileUploadHandler = async ({
 };
 
 function getDeviceAssetId(asset: File) {
-  const pathPrefix = asset.webkitRelativePath ? `${asset.webkitRelativePath}-` : '';
+  const relativePath = getDroppedFilePath(asset);
+  const pathPrefix = relativePath ? `${relativePath}-` : '';
   return `web-${pathPrefix}${asset.name}-${asset.size}-${asset.lastModified}`;
 }
 

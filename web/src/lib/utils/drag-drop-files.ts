@@ -22,10 +22,22 @@ const isFileSystemDirectoryEntry = (entry?: FileSystemEntry | null): entry is Fi
 
 const isFileSystemFileEntry = (entry?: FileSystemEntry | null): entry is FileSystemFileEntry => !!entry && entry.isFile;
 
+const droppedFilePaths = new WeakMap<File, string>();
+
+export const getDroppedFilePath = (file: File): string => droppedFilePaths.get(file) ?? file.webkitRelativePath;
+
 const getFileFromFileSystemEntry = (fileSystemFileEntry: FileSystemFileEntry): Promise<File | null> =>
   new Promise((resolve) => {
     try {
-      fileSystemFileEntry.file(resolve, () => resolve(null));
+      fileSystemFileEntry.file(
+        (file) => {
+          if (fileSystemFileEntry.fullPath) {
+            droppedFilePaths.set(file, fileSystemFileEntry.fullPath.replace(/^\/+/, ''));
+          }
+          resolve(file);
+        },
+        () => resolve(null),
+      );
     } catch {
       resolve(null);
     }
