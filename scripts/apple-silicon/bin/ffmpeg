@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ -n "${IMMICH_REAL_FFMPEG:-}" ] && [ -x "${IMMICH_REAL_FFMPEG}" ]; then
-  case " $* " in
-    *" -version "*|*" image2pipe "*|*"h264_videotoolbox"*|*"hevc_videotoolbox"*)
-      exec "${IMMICH_REAL_FFMPEG}" "$@"
-      ;;
-  esac
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ "${IMMICH_VT_WRAPPER_ACTIVE:-0}" != "1" ] && [ -n "${IMMICH_REAL_FFMPEG:-}" ] && [ -x "${IMMICH_REAL_FFMPEG}" ]; then
+  real_dir="$(cd -P "$(dirname "${IMMICH_REAL_FFMPEG}")" 2>/dev/null && pwd || true)"
+  if [ "$real_dir" != "$SCRIPT_DIR" ]; then
+    case " $* " in
+      *"tonemapx="*|*" .webp "*|*.webp" "*)
+        ;;
+      *" -version "*|*" image2pipe "*|*"h264_videotoolbox"*|*"hevc_videotoolbox"*)
+        export IMMICH_VT_WRAPPER_ACTIVE=1
+        exec "${IMMICH_REAL_FFMPEG}" "$@"
+        ;;
+    esac
+  fi
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 exec "${SCRIPT_DIR}/../ffmpeg-videotoolbox.sh" "$@"

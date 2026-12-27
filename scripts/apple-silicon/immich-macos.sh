@@ -66,6 +66,22 @@ log_success() { echo -e "${GREEN}[SUCCESS]${NC} $*"; }
 log_warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $*" >&2; }
 
+resolve_real_ffmpeg() {
+  if [ -n "${IMMICH_REAL_FFMPEG:-}" ] && [ -x "${IMMICH_REAL_FFMPEG}" ]; then
+    local explicit_dir
+    explicit_dir="$(cd -P "$(dirname "${IMMICH_REAL_FFMPEG}")" 2>/dev/null && pwd || true)"
+    if [ "$explicit_dir" != "${SHIM_BIN_DIR}" ]; then
+      printf '%s\n' "${IMMICH_REAL_FFMPEG}"
+      return 0
+    fi
+  fi
+  local clean_path=":${PATH}:"
+  clean_path="${clean_path//:${SHIM_BIN_DIR}:/:}"
+  clean_path="${clean_path#:}"
+  clean_path="${clean_path%:}"
+  PATH="$clean_path" command -v ffmpeg 2>/dev/null || printf '%s\n' "/opt/homebrew/bin/ffmpeg"
+}
+
 assert_port_available() {
   local port="$1"
   local desc="$2"
@@ -285,7 +301,7 @@ cmd_start_server() {
   export REDIS_PORT="${REDIS_PORT}"
   export REDIS_DBINDEX="${REDIS_DBINDEX}"
   export IMMICH_BUILD_DATA="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
-  export IMMICH_REAL_FFMPEG="${IMMICH_REAL_FFMPEG:-$(command -v ffmpeg || echo /opt/homebrew/bin/ffmpeg)}"
+  export IMMICH_REAL_FFMPEG="$(resolve_real_ffmpeg)"
   export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
   export TMPDIR="${IMMICH_TMP_DIR}"
   export TEMP="${IMMICH_TMP_DIR}"
@@ -373,7 +389,7 @@ cmd_start() {
     export REDIS_PORT="${REDIS_PORT}"
     export REDIS_DBINDEX="${REDIS_DBINDEX}"
     export IMMICH_BUILD_DATA="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
-    export IMMICH_REAL_FFMPEG="${IMMICH_REAL_FFMPEG:-$(command -v ffmpeg || echo /opt/homebrew/bin/ffmpeg)}"
+    export IMMICH_REAL_FFMPEG="$(resolve_real_ffmpeg)"
     export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
     export TMPDIR="${IMMICH_TMP_DIR}"
     export TEMP="${IMMICH_TMP_DIR}"
