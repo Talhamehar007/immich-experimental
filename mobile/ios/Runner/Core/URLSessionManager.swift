@@ -25,7 +25,11 @@ enum AuthCookie: CaseIterable {
     }
   }
 
-  static let names: Set<String> = Set(allCases.map(\.name))
+  static let names: Set<String> = Set(allCases.map(\.name)).union([
+    "lumina_access_token",
+    "lumina_is_authenticated",
+    "lumina_auth_type",
+  ])
 }
 
 extension UserDefaults {

@@ -567,6 +567,48 @@ describe(AuthService.name, () => {
       });
     });
 
+    it('should accept legacy immich_access_token cookie for non-localhost-browser clients', async () => {
+      const session = SessionFactory.create();
+      const sessionWithToken = {
+        id: session.id,
+        updatedAt: session.updatedAt,
+        user: UserFactory.create(),
+        pinExpiresAt: null,
+        appVersion: null,
+        oauthSid: null,
+      };
+      mocks.session.getByToken.mockResolvedValue(sessionWithToken);
+
+      await expect(
+        sut.authenticate({
+          headers: { cookie: 'immich_access_token=mobile_token', host: '192.168.1.5:3283' },
+          queryParams: {},
+          metadata: { adminRoute: false, sharedLinkRoute: false, uri: 'test' },
+        }),
+      ).resolves.toEqual({
+        user: sessionWithToken.user,
+        session: {
+          id: session.id,
+          hasElevatedPermission: false,
+          explicit: false,
+        },
+      });
+    });
+
+    it('should ignore legacy immich_access_token cookie for localhost browser requests', async () => {
+      await expect(
+        sut.authenticate({
+          headers: {
+            cookie: 'immich_access_token=prod_token',
+            host: 'localhost:3283',
+            'sec-fetch-site': 'same-origin',
+          },
+          queryParams: {},
+          metadata: { adminRoute: false, sharedLinkRoute: false, uri: 'test' },
+        }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
     describe('cross-origin requests', () => {
       const cookie = 'lumina_access_token=auth_token';
       const metadata = { adminRoute: false, sharedLinkRoute: false, uri: 'test' };

@@ -68,7 +68,11 @@ private enum class AuthCookie(val cookieName: String, val httpOnly: Boolean) {
   AUTH_TYPE("immich_auth_type", httpOnly = true);
 
   companion object {
-    val names = entries.map { it.cookieName }.toSet()
+    val names = entries.map { it.cookieName }.toSet() + setOf(
+      "lumina_access_token",
+      "lumina_is_authenticated",
+      "lumina_auth_type",
+    )
   }
 }
 

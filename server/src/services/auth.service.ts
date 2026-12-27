@@ -542,9 +542,23 @@ export class AuthService extends BaseService {
     return null;
   }
 
+  private isLocalhostBrowserRequest(headers: IncomingHttpHeaders): boolean {
+    const rawHost = (Array.isArray(headers.host) ? headers.host[0] : headers.host || '').trim().toLowerCase();
+    const hostname = rawHost.startsWith('[') ? rawHost.slice(1, rawHost.indexOf(']')) : rawHost.split(':', 1)[0];
+    const isLocalhost = ['localhost', '127.0.0.1', '::1'].includes(hostname);
+    const hasBrowserFetchHeaders = Boolean(headers['sec-fetch-site'] || headers['sec-fetch-mode']);
+    return isLocalhost && hasBrowserFetchHeaders;
+  }
+
   private getCookieToken(headers: IncomingHttpHeaders): string | null {
     const cookies = parseCookie(headers.cookie || '');
-    return cookies[ImmichCookie.AccessToken] || null;
+    if (cookies[ImmichCookie.AccessToken]) {
+      return cookies[ImmichCookie.AccessToken];
+    }
+    if (cookies.immich_access_token && !this.isLocalhostBrowserRequest(headers)) {
+      return cookies.immich_access_token;
+    }
+    return null;
   }
 
   private getCookieOauthState(headers: IncomingHttpHeaders): string | null {
