@@ -143,6 +143,7 @@
   let showVideo = $state(true);
   let hasFocused = $state(false);
   let hasAppliedInitialSettings = false;
+  let hasAttemptedAutoplay = false;
   let hasNotifiedVideoStarted = false;
   let isLocalAutoplayMuted = false;
   let activeSession: { assetId: string; id: string } | undefined;
@@ -615,6 +616,7 @@
       hasFocused = false;
       hasLoadedMetadata = false;
       hasAppliedInitialSettings = false;
+      hasAttemptedAutoplay = false;
       hasNotifiedVideoStarted = false;
       isLocalAutoplayMuted = false;
       isLoading = true;
@@ -718,7 +720,11 @@
           video.playbackRate = playbackRate;
         }
       }
-      if (!video.paused) {
+      const shouldAutoplay = $autoPlayVideo && !pendingResume && !hasAttemptedAutoplay;
+      if (shouldAutoplay || !video.paused) {
+        if (shouldAutoplay) {
+          hasAttemptedAutoplay = true;
+        }
         await video.play();
         if (!hasNotifiedVideoStarted) {
           hasNotifiedVideoStarted = true;
