@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import platform
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -25,6 +27,7 @@ DYLIB_PATH = NATIVE_DIR / "libvision_ocr.dylib"
 
 _lib: ctypes.CDLL | None = None
 _lib_checked = False
+_lib_lock = threading.Lock()
 
 
 def is_apple_vision_model_name(model_name: str) -> bool:
@@ -36,6 +39,7 @@ def _compile_dylib_if_needed() -> Path | None:
         return None
     if DYLIB_PATH.exists() and DYLIB_PATH.stat().st_mtime >= SWIFT_SOURCE.stat().st_mtime:
         return DYLIB_PATH
+    tmp_path = NATIVE_DIR / f".libvision_ocr.{os.getpid()}.{threading.get_ident()}.tmp.dylib"
     try:
         subprocess.run(
             [
@@ -51,56 +55,70 @@ def _compile_dylib_if_needed() -> Path | None:
                 "-framework",
                 "Foundation",
                 "-o",
-                str(DYLIB_PATH),
+                str(tmp_path),
                 str(SWIFT_SOURCE),
             ],
             check=True,
             capture_output=True,
             text=True,
         )
+        if not tmp_path.exists():
+            return None
+        os.replace(tmp_path, DYLIB_PATH)
         return DYLIB_PATH if DYLIB_PATH.exists() else None
     except Exception as error:
         log.warning(f"Failed to compile Apple Vision OCR dylib: {error}")
         return None
+    finally:
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except OSError:
+            pass
 
 
 def _load_vision_library() -> ctypes.CDLL | None:
     global _lib, _lib_checked
     if _lib_checked:
         return _lib
-    _lib_checked = True
 
-    if platform.system() != "Darwin":
-        return None
+    with _lib_lock:
+        if _lib_checked:
+            return _lib
+        try:
+            if platform.system() != "Darwin":
+                return None
 
-    dylib = _compile_dylib_if_needed()
-    if dylib is None:
-        return None
+            dylib = _compile_dylib_if_needed()
+            if dylib is None:
+                return None
 
-    try:
-        lib = ctypes.CDLL(str(dylib))
-        lib.vision_ocr_available.argtypes = []
-        lib.vision_ocr_available.restype = ctypes.c_int32
+            try:
+                lib = ctypes.CDLL(str(dylib))
+                lib.vision_ocr_available.argtypes = []
+                lib.vision_ocr_available.restype = ctypes.c_int32
 
-        lib.vision_ocr_free.argtypes = [ctypes.c_void_p]
-        lib.vision_ocr_free.restype = None
+                lib.vision_ocr_free.argtypes = [ctypes.c_void_p]
+                lib.vision_ocr_free.restype = None
 
-        lib.vision_ocr_recognize_rgba.argtypes = [
-            ctypes.c_char_p,
-            ctypes.c_int32,
-            ctypes.c_int32,
-            ctypes.c_int32,
-            ctypes.c_float,
-            ctypes.c_int32,
-        ]
-        lib.vision_ocr_recognize_rgba.restype = ctypes.c_void_p
+                lib.vision_ocr_recognize_rgba.argtypes = [
+                    ctypes.c_char_p,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_float,
+                    ctypes.c_int32,
+                ]
+                lib.vision_ocr_recognize_rgba.restype = ctypes.c_void_p
 
-        if lib.vision_ocr_available() == 1:
-            _lib = lib
-            log.info(f"Loaded native Apple Vision ANE OCR library from {dylib}")
-    except Exception as error:
-        log.warning(f"Failed to load Apple Vision OCR library: {error}")
-        _lib = None
+                if lib.vision_ocr_available() == 1:
+                    _lib = lib
+                    log.info(f"Loaded native Apple Vision ANE OCR library from {dylib}")
+            except Exception as error:
+                log.warning(f"Failed to load Apple Vision OCR library: {error}")
+                _lib = None
+        finally:
+            _lib_checked = True
 
     return _lib
 
