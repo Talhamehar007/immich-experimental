@@ -511,11 +511,12 @@ const runFfmpegKeyframeDropPipeline = async (
 
     let demuxExit: number | null = null;
     let decodeExit: number | null = null;
+    let demuxKilledByDecoder = false;
     const checkDone = () => {
       if (demuxExit === null || decodeExit === null) {
         return;
       }
-      if (decodeExit === 0) {
+      if (decodeExit === 0 && (demuxExit === 0 || demuxKilledByDecoder)) {
         finish();
       } else {
         finish(new Error(`Trickplay pipeline failed (demux=${demuxExit}, decode=${decodeExit})`));
@@ -529,6 +530,7 @@ const runFfmpegKeyframeDropPipeline = async (
     decoder.on('close', (code) => {
       decodeExit = code ?? 1;
       if (demuxExit === null) {
+        demuxKilledByDecoder = true;
         demuxer.kill('SIGTERM');
       }
       checkDone();
@@ -538,9 +540,14 @@ const runFfmpegKeyframeDropPipeline = async (
   return listSheets(dir);
 };
 
+const resetStagingDir = async (stagingDir: string): Promise<void> => {
+  await rm(stagingDir, { recursive: true, force: true });
+  await mkdir(stagingDir, { recursive: true });
+};
+
 const runFfmpegWithFallback = async (
   originalPath: string,
-  dir: string,
+  stagingDir: string,
   plan: TrickplayPlan,
   skipNonKey: boolean,
   settings?: TrickplaySettings,
@@ -549,23 +556,29 @@ const runFfmpegWithFallback = async (
   const ffmpegQ = qualityToFfmpegQ(settings?.quality);
   if (skipNonKey) {
     if (useHw) {
-      const bsfHw = await runFfmpegKeyframeDropPipeline(originalPath, dir, plan, true, ffmpegQ).catch(() => []);
+      await resetStagingDir(stagingDir);
+      const bsfHw = await runFfmpegKeyframeDropPipeline(originalPath, stagingDir, plan, true, ffmpegQ).catch(() => []);
       if (bsfHw.length > 0) {
         return bsfHw;
       }
     }
-    const bsfSw = await runFfmpegKeyframeDropPipeline(originalPath, dir, plan, false, ffmpegQ).catch(() => []);
+    await resetStagingDir(stagingDir);
+    const bsfSw = await runFfmpegKeyframeDropPipeline(originalPath, stagingDir, plan, false, ffmpegQ).catch(() => []);
     if (bsfSw.length > 0) {
       return bsfSw;
     }
   }
   if (useHw) {
-    const hwSheets = await runFfmpegTrickplay(originalPath, dir, plan, skipNonKey, true, ffmpegQ).catch(() => []);
+    await resetStagingDir(stagingDir);
+    const hwSheets = await runFfmpegTrickplay(originalPath, stagingDir, plan, skipNonKey, true, ffmpegQ).catch(
+      () => [],
+    );
     if (hwSheets.length > 0) {
       return hwSheets;
     }
   }
-  return runFfmpegTrickplay(originalPath, dir, plan, skipNonKey, false, ffmpegQ);
+  await resetStagingDir(stagingDir);
+  return runFfmpegTrickplay(originalPath, stagingDir, plan, skipNonKey, false, ffmpegQ);
 };
 
 const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promise<TrickplayManifest | null> => {
@@ -601,56 +614,66 @@ const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promi
   }
 
   await mkdir(dir, { recursive: true });
-  const existingSheets = await listSheets(dir).catch(() => []);
-  await Promise.all(existingSheets.map((file) => rm(join(dir, file), { force: true })));
+  const stagingDir = join(dir, `.staging-${process.pid}-${Date.now()}`);
 
-  const candidateKeyframeOnly = shouldSkipNonKeyframes(plan.interval, duration, width, height);
-  let tryKeyframeOnly = false;
-  if (candidateKeyframeOnly) {
-    const coverage = await probeKeyframeCoverage(options.originalPath, duration);
-    tryKeyframeOnly = hasAdequateKeyframeDensity(coverage, plan, duration);
-  }
-
-  let sheets = tryKeyframeOnly
-    ? await runFfmpegWithFallback(options.originalPath, dir, plan, true, options.settings).catch(() => [])
-    : [];
-  const expectedSheets = Math.max(1, Math.ceil(plan.expectedCount / (plan.cols * plan.rows)));
-  if (sheets.length > 0 && tryKeyframeOnly && plan.expectedCount >= 3) {
-    const sampleStat = await stat(join(dir, sheets[0])).catch(() => null);
-    if (!sampleStat || sampleStat.size < 5120 || sheets.length < expectedSheets) {
-      sheets = [];
+  try {
+    const candidateKeyframeOnly = shouldSkipNonKeyframes(plan.interval, duration, width, height);
+    let tryKeyframeOnly = false;
+    if (candidateKeyframeOnly) {
+      const coverage = await probeKeyframeCoverage(options.originalPath, duration);
+      tryKeyframeOnly = hasAdequateKeyframeDensity(coverage, plan, duration);
     }
-  }
-  if (sheets.length === 0) {
-    sheets = await runFfmpegWithFallback(options.originalPath, dir, plan, false, options.settings);
-  }
-  if (sheets.length === 0) {
-    return null;
-  }
 
-  const firstStat = await stat(join(dir, sheets[0])).catch(() => null);
-  if (!firstStat || firstStat.size === 0) {
-    return null;
+    let sheets = tryKeyframeOnly
+      ? await runFfmpegWithFallback(options.originalPath, stagingDir, plan, true, options.settings).catch(() => [])
+      : [];
+    const expectedSheets = Math.max(1, Math.ceil(plan.expectedCount / (plan.cols * plan.rows)));
+    if (sheets.length > 0 && tryKeyframeOnly && plan.expectedCount >= 3) {
+      const sampleStat = await stat(join(stagingDir, sheets[0])).catch(() => null);
+      if (!sampleStat || sampleStat.size < 5120 || sheets.length < expectedSheets) {
+        sheets = [];
+      }
+    }
+    if (sheets.length === 0) {
+      sheets = await runFfmpegWithFallback(options.originalPath, stagingDir, plan, false, options.settings);
+    }
+    if (sheets.length === 0) {
+      return null;
+    }
+
+    const firstStat = await stat(join(stagingDir, sheets[0])).catch(() => null);
+    if (!firstStat || firstStat.size === 0) {
+      return null;
+    }
+
+    const existingSheets = await listSheets(dir).catch(() => []);
+    const nextSheets = new Set(sheets);
+    await Promise.all(sheets.map((file) => rename(join(stagingDir, file), join(dir, file))));
+    await Promise.all(
+      existingSheets.filter((file) => !nextSheets.has(file)).map((file) => rm(join(dir, file), { force: true })),
+    );
+
+    const maxTilesOnSheets = sheets.length * plan.cols * plan.rows;
+    const manifest: TrickplayManifest = {
+      version: TRICKPLAY_VERSION,
+      interval: plan.interval,
+      width: plan.width,
+      height: plan.height,
+      cols: plan.cols,
+      rows: plan.rows,
+      count: Math.min(plan.expectedCount, maxTilesOnSheets),
+      sheets: sheets.length,
+      generatedAt: Date.now(),
+    };
+
+    const tmpPath = join(dir, `${MANIFEST_FILENAME}.tmp`);
+    await writeFile(tmpPath, JSON.stringify(manifest), 'utf8');
+    await rename(tmpPath, join(dir, MANIFEST_FILENAME));
+
+    return manifest;
+  } finally {
+    await rm(stagingDir, { recursive: true, force: true }).catch(() => {});
   }
-
-  const maxTilesOnSheets = sheets.length * plan.cols * plan.rows;
-  const manifest: TrickplayManifest = {
-    version: TRICKPLAY_VERSION,
-    interval: plan.interval,
-    width: plan.width,
-    height: plan.height,
-    cols: plan.cols,
-    rows: plan.rows,
-    count: Math.min(plan.expectedCount, maxTilesOnSheets),
-    sheets: sheets.length,
-    generatedAt: Date.now(),
-  };
-
-  const tmpPath = join(dir, `${MANIFEST_FILENAME}.tmp`);
-  await writeFile(tmpPath, JSON.stringify(manifest), 'utf8');
-  await rename(tmpPath, join(dir, MANIFEST_FILENAME));
-
-  return manifest;
 };
 
 export const ensureTrickplay = async (options: EnsureTrickplayOptions): Promise<TrickplayManifest | null> => {
