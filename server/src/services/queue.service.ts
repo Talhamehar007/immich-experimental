@@ -89,9 +89,9 @@ export class QueueService extends BaseService {
     }
   }
 
-  @OnEvent({ name: 'AppShutdown' })
+  @OnEvent({ name: 'AppShutdown', priority: -100 })
   onShutdown() {
-    this.jobRepository.teardown();
+    return this.jobRepository.teardown();
   }
 
   private updateConcurrency(config: SystemConfig) {

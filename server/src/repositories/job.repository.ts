@@ -104,18 +104,26 @@ export class JobRepository {
     this.workerWatcher ??= setInterval(() => void this.checkWorkers(), WORKER_WATCH_INTERVAL_MS);
   }
 
-  teardown() {
+  async teardown() {
     if (this.workerWatcher) {
       clearInterval(this.workerWatcher);
       this.workerWatcher = undefined;
     }
 
-    for (const [queueName, worker] of Object.entries(this.workers)) {
-      if (worker) {
-        void worker.close().catch((error) => this.logger.warn(`Failed to close worker for ${queueName}: ${error}`));
-      }
-    }
+    const workers = Object.entries(this.workers);
     this.workers = {};
+    await Promise.allSettled(
+      workers.map(async ([queueName, worker]) => {
+        if (!worker) {
+          return;
+        }
+        try {
+          await worker.close();
+        } catch (error) {
+          this.logger.warn(`Failed to close worker for ${queueName}: ${error}`);
+        }
+      }),
+    );
   }
 
   private async checkWorkers() {
