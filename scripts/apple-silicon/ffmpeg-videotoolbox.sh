@@ -250,9 +250,13 @@ done
 
 if [ ${#NEW_ARGS[@]} -gt 0 ]; then
   last_idx=$((${#NEW_ARGS[@]} - 1))
+  prev_arg=""
+  if [ $last_idx -gt 0 ]; then
+    prev_arg="${NEW_ARGS[$((last_idx - 1))]}"
+  fi
   out_arg="${NEW_ARGS[$last_idx]}"
   out_arg_lower="$(printf '%s' "$out_arg" | tr '[:upper:]' '[:lower:]')"
-  if [[ "$out_arg_lower" == *.webp ]]; then
+  if [ "$prev_arg" != "-i" ] && [[ "$out_arg_lower" == *.webp ]]; then
     CWEBP_BIN="${IMMICH_CWEBP:-$(command -v cwebp || echo "/opt/homebrew/bin/cwebp")}"
     if [ -x "$CWEBP_BIN" ] && ! grep -q "libwebp" <<< "$(IMMICH_VT_WRAPPER_ACTIVE=1 "$REAL_FFMPEG" -hide_banner -encoders 2>/dev/null || true)"; then
       tmp_png="${out_arg}.tmp.$$.png"
