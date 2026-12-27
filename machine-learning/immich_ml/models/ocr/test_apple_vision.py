@@ -53,6 +53,12 @@ def test_pipeline_routes_apple_vision_or_falls_back_cleanly(monkeypatch: pytest.
     assert [entry.model for entry in entries_linux] == [TextDetector, TextRecognizer]
     assert [entry.name for entry in entries_linux] == [FALLBACK_PPOCR_MODEL_NAME, FALLBACK_PPOCR_MODEL_NAME]
 
+    monkeypatch.setattr("immich_ml.models.ocr.apple_vision.is_apple_vision_available", lambda: True)
+    monkeypatch.setattr("immich_ml.models.ocr.apple_vision.settings.apple_vision_ocr", False)
+    entries_disabled = list(request.entries())
+    assert [entry.model for entry in entries_disabled] == [TextDetector, TextRecognizer]
+    assert [entry.name for entry in entries_disabled] == [FALLBACK_PPOCR_MODEL_NAME, FALLBACK_PPOCR_MODEL_NAME]
+
 
 def test_accurate_degrades_to_fast_on_error(monkeypatch: pytest.MonkeyPatch) -> None:
     model = AppleVisionOcr("apple-vision")

@@ -12,7 +12,7 @@ import numpy as np
 import orjson
 from PIL import Image
 
-from immich_ml.config import log
+from immich_ml.config import log, settings
 from immich_ml.models.base import InferenceModel
 from immich_ml.schemas import ModelSource, ModelTask, ModelType, TextRecognitionOptions
 
@@ -128,7 +128,7 @@ def is_apple_vision_available() -> bool:
 
 
 def should_use_apple_vision_ocr(model_name: str) -> bool:
-    return is_apple_vision_model_name(model_name) and is_apple_vision_available()
+    return settings.apple_vision_ocr and is_apple_vision_model_name(model_name) and is_apple_vision_available()
 
 
 class AppleVisionOcr(InferenceModel[TextRecognitionOptions]):
