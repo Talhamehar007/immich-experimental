@@ -643,41 +643,45 @@ export class SearchRepository {
 
   private ensureSearchCacheTables(): Promise<void> {
     if (!this.searchCacheInitPromise) {
-      this.searchCacheInitPromise = (async () => {
-        await sql`
-          CREATE TABLE IF NOT EXISTS lumina_search_embedding_cache (
-            model_name text NOT NULL,
-            language text NOT NULL DEFAULT '',
-            query_norm text NOT NULL,
-            embedding text NOT NULL,
-            hit_count integer NOT NULL DEFAULT 1,
-            created_at timestamptz NOT NULL DEFAULT now(),
-            last_used_at timestamptz NOT NULL DEFAULT now(),
-            PRIMARY KEY (model_name, language, query_norm)
-          )
-        `.execute(this.db);
-        await sql`
-          CREATE INDEX IF NOT EXISTS idx_lumina_search_embedding_cache_last_used
-          ON lumina_search_embedding_cache (last_used_at ASC)
-        `.execute(this.db);
-        await sql`
-          CREATE TABLE IF NOT EXISTS lumina_search_history (
-            user_id uuid NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
-            query_norm text NOT NULL,
-            query_display text NOT NULL,
-            search_count integer NOT NULL DEFAULT 1,
-            last_searched_at timestamptz NOT NULL DEFAULT now(),
-            PRIMARY KEY (user_id, query_norm)
-          )
-        `.execute(this.db);
-        await sql`
-          CREATE INDEX IF NOT EXISTS idx_lumina_search_history_user_recent
-          ON lumina_search_history (user_id, last_searched_at DESC)
-        `.execute(this.db);
-      })().catch((error) => {
-        this.searchCacheInitPromise = undefined;
-        throw error;
-      });
+      this.searchCacheInitPromise = this.db
+        .transaction()
+        .execute(async (tx) => {
+          await sql`SELECT pg_advisory_xact_lock(734918273)`.execute(tx);
+          await sql`
+            CREATE TABLE IF NOT EXISTS lumina_search_embedding_cache (
+              model_name text NOT NULL,
+              language text NOT NULL DEFAULT '',
+              query_norm text NOT NULL,
+              embedding text NOT NULL,
+              hit_count integer NOT NULL DEFAULT 1,
+              created_at timestamptz NOT NULL DEFAULT now(),
+              last_used_at timestamptz NOT NULL DEFAULT now(),
+              PRIMARY KEY (model_name, language, query_norm)
+            )
+          `.execute(tx);
+          await sql`
+            CREATE INDEX IF NOT EXISTS idx_lumina_search_embedding_cache_last_used
+            ON lumina_search_embedding_cache (last_used_at ASC)
+          `.execute(tx);
+          await sql`
+            CREATE TABLE IF NOT EXISTS lumina_search_history (
+              user_id uuid NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+              query_norm text NOT NULL,
+              query_display text NOT NULL,
+              search_count integer NOT NULL DEFAULT 1,
+              last_searched_at timestamptz NOT NULL DEFAULT now(),
+              PRIMARY KEY (user_id, query_norm)
+            )
+          `.execute(tx);
+          await sql`
+            CREATE INDEX IF NOT EXISTS idx_lumina_search_history_user_recent
+            ON lumina_search_history (user_id, last_searched_at DESC)
+          `.execute(tx);
+        })
+        .catch((error) => {
+          this.searchCacheInitPromise = undefined;
+          throw error;
+        });
     }
     return this.searchCacheInitPromise;
   }
