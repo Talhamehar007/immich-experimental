@@ -4,6 +4,7 @@
   import type { AssetOcrResponseDto } from '@immich/sdk';
   import { Icon, toastManager } from '@immich/ui';
   import { mdiCheck, mdiContentCopy, mdiTextRecognition } from '@mdi/js';
+  import { onDestroy } from 'svelte';
   import { t } from 'svelte-i18n';
 
   type Props = {
@@ -13,6 +14,21 @@
   let { ocrData = [] }: Props = $props();
   let copied = $state(false);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const resetCopied = () => {
+    if (copiedTimer) {
+      clearTimeout(copiedTimer);
+      copiedTimer = undefined;
+    }
+    copied = false;
+  };
+
+  $effect(() => {
+    void ocrData;
+    resetCopied();
+  });
+
+  onDestroy(resetCopied);
 
   const handleCopyAll = async () => {
     const text = formatOcrTextForCopy(ocrData);
@@ -25,6 +41,7 @@
       copied = true;
       clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => {
+        copiedTimer = undefined;
         copied = false;
       }, 1800);
       toastManager.info($t('copied_to_clipboard'));
