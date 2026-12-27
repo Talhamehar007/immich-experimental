@@ -139,6 +139,13 @@
   const preventContextMenu = (evt: Event) => evt.preventDefault();
   const disposeables: (() => void)[] = [];
 
+  const clearDisposeables = () => {
+    for (const dispose of disposeables) {
+      dispose();
+    }
+    disposeables.length = 0;
+  };
+
   const detachGlobalLongPressListeners = () => {
     if (!globalListenersAttached) {
       return;
@@ -148,6 +155,8 @@
     document.removeEventListener('wheel', clearLongPressTimer, true);
     document.removeEventListener('contextmenu', clearLongPressTimer, true);
     document.removeEventListener('pointermove', moveHandler, true);
+    window.removeEventListener('pointerup', clearLongPressTimer, true);
+    window.removeEventListener('pointercancel', clearLongPressTimer, true);
   };
 
   const attachGlobalLongPressListeners = () => {
@@ -159,19 +168,21 @@
     document.addEventListener('wheel', clearLongPressTimer, { capture: true, passive: true });
     document.addEventListener('contextmenu', clearLongPressTimer, { capture: true, passive: true });
     document.addEventListener('pointermove', moveHandler, { capture: true, passive: true });
+    window.addEventListener('pointerup', clearLongPressTimer, { capture: true, passive: true });
+    window.addEventListener('pointercancel', clearLongPressTimer, { capture: true, passive: true });
   };
 
   const clearLongPressTimer = () => {
     detachGlobalLongPressListeners();
-    if (!timer) {
-      return;
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
     }
-    clearTimeout(timer);
-    timer = null;
-    for (const dispose of disposeables) {
-      dispose();
-    }
-    disposeables.length = 0;
+  };
+
+  const cleanupLongPress = () => {
+    clearLongPressTimer();
+    clearDisposeables();
   };
 
   let startX: number = 0;
@@ -181,11 +192,13 @@
     return (element: HTMLElement) => {
       let didPress = false;
       const start = (evt: PointerEvent) => {
+        cleanupLongPress();
         startX = evt.clientX;
         startY = evt.clientY;
         didPress = false;
         attachGlobalLongPressListeners();
         timer = setTimeout(() => {
+          timer = null;
           detachGlobalLongPressListeners();
           onLongPress();
           element.addEventListener('contextmenu', preventContextMenu, { once: true });
@@ -203,11 +216,13 @@
       element.addEventListener('click', click);
       element.addEventListener('pointerdown', start, { capture: true });
       element.addEventListener('pointerup', clearLongPressTimer, { capture: true, passive: true });
+      element.addEventListener('pointercancel', clearLongPressTimer, { capture: true, passive: true });
       return () => {
-        clearLongPressTimer();
+        cleanupLongPress();
         element.removeEventListener('click', click);
         element.removeEventListener('pointerdown', start, true);
         element.removeEventListener('pointerup', clearLongPressTimer, true);
+        element.removeEventListener('pointercancel', clearLongPressTimer, true);
       };
     };
   }
@@ -216,7 +231,7 @@
       clearLongPressTimer();
     }
   }
-  onDestroy(clearLongPressTimer);
+  onDestroy(cleanupLongPress);
   const backgroundColorClass = $derived.by(() => {
     if (loaded && !selected) {
       return 'bg-transparent';
