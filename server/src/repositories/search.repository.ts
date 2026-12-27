@@ -786,9 +786,9 @@ export class SearchRepository {
         SELECT query_display
         FROM lumina_search_history
         WHERE user_id = ${asUuid(userId)}
-          AND lower(query_display) LIKE ${containsPattern} ESCAPE '\'
+          AND lower(query_display) LIKE ${containsPattern} ESCAPE '\\'
         ORDER BY
-          CASE WHEN lower(query_display) LIKE ${prefixPattern} ESCAPE '\' THEN 0 ELSE 1 END,
+          CASE WHEN lower(query_display) LIKE ${prefixPattern} ESCAPE '\\' THEN 0 ELSE 1 END,
           last_searched_at DESC
         LIMIT ${options.limit}
       `.execute(this.db);
