@@ -278,7 +278,12 @@ export class JobRepository {
   }
 
   async searchJobs(name: QueueName, dto: QueueJobSearchDto): Promise<QueueJobResponseDto[]> {
-    const jobs = await this.getQueue(name).getJobs(dto.status ?? Object.values(QueueJobStatus), 0, 1000);
+    const requestedStatuses = dto.status ?? Object.values(QueueJobStatus);
+    const bullStatuses: JobType[] = [...requestedStatuses];
+    if (requestedStatuses.includes(QueueJobStatus.Waiting)) {
+      bullStatuses.push('prioritized', 'paused' as JobType);
+    }
+    const jobs = await this.getQueue(name).getJobs(bullStatuses, 0, 1000);
     return jobs.map((job) => {
       const { id, name, timestamp, data } = job;
       return { id, name: name as JobName, timestamp, data };

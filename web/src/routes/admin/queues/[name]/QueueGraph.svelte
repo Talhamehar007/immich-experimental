@@ -36,7 +36,7 @@
       if (statistics) {
         items[1].push(statistics.failed);
         items[2].push(statistics.active);
-        items[3].push(statistics.waiting);
+        items[3].push(statistics.waiting + (statistics.delayed ?? 0) + (statistics.paused ?? 0));
       } else {
         items[0].push(timestamp);
         items[1].push(null);
