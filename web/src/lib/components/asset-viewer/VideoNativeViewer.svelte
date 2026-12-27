@@ -352,9 +352,9 @@
       const targetPosition =
         pendingResume?.time ?? (videoPlayer && Number.isFinite(videoPlayer.currentTime) ? videoPlayer.currentTime : 0);
       if (authenticatedUrl.pathname.endsWith('/playlist.m3u8')) {
-        xhr.setRequestHeader('x-immich-hls-position', String(Math.max(0, targetPosition)));
+        xhr.setRequestHeader('x-immich-hls-pos', String(Math.max(0, targetPosition)));
       } else if (authenticatedUrl.pathname.endsWith('/init.mp4')) {
-        xhr.setRequestHeader('x-immich-hls-init-segment', String(Math.max(0, Math.floor(targetPosition / 2))));
+        xhr.setRequestHeader('x-immich-hls-msn', String(Math.max(0, Math.floor(targetPosition / 2))));
       }
     },
   };
