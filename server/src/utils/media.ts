@@ -1145,12 +1145,15 @@ export class VideotoolboxSwDecodeConfig extends BaseHWConfig {
 }
 
 export class VideotoolboxHwDecodeConfig extends VideotoolboxSwDecodeConfig {
+  private static readonly HW_DECODE_CODECS = new Set(['h264', 'hevc', 'prores', 'mpeg2video', 'mpeg1video']);
+
   private canUseZeroCopyScale(videoStream: VideoStreamInfo) {
     return (
       this.tune.lowLatency &&
       !this.shouldToneMap(videoStream) &&
       videoStream.rotation === 0 &&
-      videoStream.pixelFormat.endsWith('420p')
+      videoStream.pixelFormat.endsWith('420p') &&
+      VideotoolboxHwDecodeConfig.HW_DECODE_CODECS.has(videoStream.codecName.toLowerCase())
     );
   }
 
