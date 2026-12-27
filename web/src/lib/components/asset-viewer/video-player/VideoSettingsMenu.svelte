@@ -468,6 +468,13 @@
             value={currentSpeed}
             class="h-1 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-sky-400"
             oninput={(e) => onSelectSpeed(Number((e.currentTarget as HTMLInputElement).value))}
+            onkeydown={(e) => {
+              if (
+                ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)
+              ) {
+                e.stopPropagation();
+              }
+            }}
           />
         </div>
 

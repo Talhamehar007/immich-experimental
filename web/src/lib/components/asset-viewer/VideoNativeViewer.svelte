@@ -145,7 +145,7 @@
   let hasAppliedInitialSettings = false;
   let hasAttemptedAutoplay = false;
   let hasNotifiedVideoStarted = false;
-  let isLocalAutoplayMuted = false;
+  let isLocalAutoplayMuted = $state(false);
   let activeSession: { assetId: string; id: string } | undefined;
   let pendingResume: { time: number; play: boolean } | null = null;
   let rebuildCount = 0;
@@ -171,7 +171,19 @@
       pendingResume = null;
       hasOriginalFallbackTriggered = false;
       isLoading = true;
+      isPaused = true;
       hasLoadedMetadata = false;
+      isLocalAutoplayMuted = false;
+      isSpeedBoostActive = false;
+      suppressNextClick = false;
+      if (clickTimer) {
+        clearTimeout(clickTimer);
+        clickTimer = undefined;
+      }
+      if (speedHoldTimer) {
+        clearTimeout(speedHoldTimer);
+        speedHoldTimer = undefined;
+      }
       currentTime = 0;
       duration = parseAssetDuration(asset.duration);
       buffered = null;
@@ -596,7 +608,7 @@
       clearTimeout(speedHoldTimer);
     }
     removeEventListener('pointerup', handleVideoPointerUp);
-    removeEventListener('pointercancel', handleVideoPointerUp);
+    removeEventListener('pointercancel', handleVideoPointerCancel);
     if (seekFeedbackTimer) {
       clearTimeout(seekFeedbackTimer);
     }
@@ -1045,26 +1057,31 @@
         videoPlayer.playbackRate = 2;
         isSpeedBoostActive = true;
         addEventListener('pointerup', handleVideoPointerUp, { once: true });
-        addEventListener('pointercancel', handleVideoPointerUp, { once: true });
+        addEventListener('pointercancel', handleVideoPointerCancel, { once: true });
       }
     }, 400);
   };
 
-  const handleVideoPointerUp = () => {
+  const finishSpeedBoost = (shouldSuppressNextClick: boolean) => {
     removeEventListener('pointerup', handleVideoPointerUp);
-    removeEventListener('pointercancel', handleVideoPointerUp);
+    removeEventListener('pointercancel', handleVideoPointerCancel);
     if (speedHoldTimer) {
       clearTimeout(speedHoldTimer);
       speedHoldTimer = undefined;
     }
     if (isSpeedBoostActive) {
       isSpeedBoostActive = false;
-      suppressNextClick = true;
+      if (shouldSuppressNextClick) {
+        suppressNextClick = true;
+      }
       if (videoPlayer) {
         videoPlayer.playbackRate = previousRateBeforeBoost;
       }
     }
   };
+
+  const handleVideoPointerUp = () => finishSpeedBoost(true);
+  const handleVideoPointerCancel = () => finishSpeedBoost(false);
 
   const handleVideoAreaClick = (event: MouseEvent) => {
     if (isSpeedBoostActive || suppressNextClick) {
@@ -1267,8 +1284,8 @@
         onclick={handleVideoAreaClick}
         onpointerdown={handleVideoPointerDown}
         onpointerup={handleVideoPointerUp}
-        onpointercancel={handleVideoPointerUp}
-        onpointerleave={handleVideoPointerUp}
+        onpointercancel={handleVideoPointerCancel}
+        onpointerleave={handleVideoPointerCancel}
       >
         <!-- Instant placeholder underneath video while loading/switching to prevent black flash -->
         {#if !hasLoadedMetadata}
@@ -1291,7 +1308,7 @@
           <hls-video
             bind:this={videoPlayer}
             loop={effectiveLoop}
-            muted={$videoViewerMuted}
+            muted={$videoViewerMuted || isLocalAutoplayMuted}
             autoplay={$autoPlayVideo}
             disablePictureInPicture={!extendedControls}
             playsinline
@@ -1327,7 +1344,7 @@
             src={assetFileUrl}
             preload="auto"
             loop={effectiveLoop}
-            muted={$videoViewerMuted}
+            muted={$videoViewerMuted || isLocalAutoplayMuted}
             autoplay={$autoPlayVideo}
             disablePictureInPicture={!extendedControls}
             playsinline
@@ -1386,7 +1403,7 @@
             {trickplay}
             trickplaySheetUrl={(sheetIndex) => getAssetTrickplaySheetUrl(assetId, sheetIndex, trickplay?.generatedAt)}
             volume={$videoViewerVolume}
-            isMuted={$videoViewerMuted}
+            isMuted={$videoViewerMuted || isLocalAutoplayMuted}
             {playbackRate}
             {fitMode}
             {isAutoplayNext}
