@@ -236,7 +236,12 @@ while [ $i -lt ${#ARGS[@]} ]; do
 
     -vf|-filter:v|-filter_complex)
       if [[ "$next" == *"tonemapx="* ]]; then
-        next="$(printf '%s' "$next" | sed -E 's/tonemapx=[^,;[]*/format=yuv420p/g')"
+        if [[ "$next" == *"p=bt2020"* ]] || [[ "$next" == *"format=yuv420p10le"* ]]; then
+          next="$(printf '%s' "$next" | sed -E 's/tonemapx=[^,;[]*/format=yuv420p10le/g')"
+        else
+          next="$(printf '%s' "$next" | sed -E 's/tonemapx=[^,;[]*/format=yuv420p/g')"
+          NEW_ARGS+=("-color_primaries" "bt709" "-color_trc" "bt709" "-colorspace" "bt709")
+        fi
       fi
       NEW_ARGS+=("$arg" "$next")
       i=$((i + 2))

@@ -1119,6 +1119,9 @@ export class VideotoolboxSwDecodeConfig extends BaseHWConfig {
     const options: string[] = ['-allow_sw', '1'];
     if (this.tune.lowLatency) {
       options.push('-prio_speed', '1', '-bf', '0');
+      if (this.config.targetVideoCodec === VideoCodec.Hevc) {
+        options.push('-profile:v', 'main');
+      }
     }
     return options;
   }
@@ -1148,11 +1151,13 @@ export class VideotoolboxHwDecodeConfig extends VideotoolboxSwDecodeConfig {
   private static readonly HW_DECODE_CODECS = new Set(['h264', 'hevc', 'prores', 'mpeg2video', 'mpeg1video']);
 
   private canUseZeroCopyScale(videoStream: VideoStreamInfo) {
+    const isSupportedPixelFormat =
+      videoStream.pixelFormat.endsWith('420p') ||
+      (this.shouldToneMap(videoStream) && videoStream.pixelFormat.endsWith('420p10le'));
     return (
       this.tune.lowLatency &&
-      !this.shouldToneMap(videoStream) &&
       videoStream.rotation === 0 &&
-      videoStream.pixelFormat.endsWith('420p') &&
+      isSupportedPixelFormat &&
       Boolean(videoStream.codecName) &&
       VideotoolboxHwDecodeConfig.HW_DECODE_CODECS.has(videoStream.codecName!.toLowerCase())
     );
@@ -1176,14 +1181,21 @@ export class VideotoolboxHwDecodeConfig extends VideotoolboxSwDecodeConfig {
 
   getFilterOptions(videoStream: VideoStreamInfo): string[] {
     if (this.canUseZeroCopyScale(videoStream)) {
-      if (!this.shouldScale(videoStream)) {
+      const toneMap = this.shouldToneMap(videoStream);
+      if (!this.shouldScale(videoStream) && !toneMap) {
         return [];
       }
-      const targetResolution = this.getTargetResolution(videoStream);
-      const scale = this.isFrameVertical(videoStream)
-        ? `scale_vt=w=${targetResolution}:h=-2`
-        : `scale_vt=w=-2:h=${targetResolution}`;
-      return [scale];
+      const scaleArgs: string[] = [];
+      if (this.shouldScale(videoStream)) {
+        const targetResolution = this.getTargetResolution(videoStream);
+        scaleArgs.push(
+          this.isFrameVertical(videoStream) ? `w=${targetResolution}:h=-2` : `w=-2:h=${targetResolution}`,
+        );
+      }
+      if (toneMap) {
+        scaleArgs.push('color_primaries=bt709', 'color_transfer=bt709', 'color_matrix=bt709');
+      }
+      return [`scale_vt=${scaleArgs.join(':')}`];
     }
     return super.getFilterOptions(videoStream);
   }

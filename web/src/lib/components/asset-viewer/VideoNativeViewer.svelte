@@ -237,6 +237,7 @@
   });
 
   const effectiveLoop = $derived($loopVideoPreference && loopVideo && !isAutoplayNext);
+  const isControlsVisible = $derived(showControls || isPaused || isSettingsOpen || isScrubbing);
 
   let useHls = $derived(
     isLiveTranscoding &&
@@ -572,7 +573,7 @@
     updateQualitiesList();
 
     statsUpdateTimer = setInterval(() => {
-      if (videoPlayer) {
+      if (videoPlayer && (isControlsVisible || showStatsForNerds)) {
         if (!isScrubbing) {
           currentTime = videoPlayer.currentTime;
         }
@@ -581,11 +582,13 @@
         videoWidth = videoPlayer.videoWidth;
         videoHeight = videoPlayer.videoHeight;
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const quality = (videoPlayer as any).getVideoPlaybackQuality?.();
-        if (quality) {
-          droppedFramesCount = quality.droppedVideoFrames;
-          totalFramesCount = quality.totalVideoFrames;
+        if (showStatsForNerds) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const quality = (videoPlayer as any).getVideoPlaybackQuality?.();
+          if (quality) {
+            droppedFramesCount = quality.droppedVideoFrames;
+            totalFramesCount = quality.totalVideoFrames;
+          }
         }
       }
     }, 500);
@@ -676,7 +679,18 @@
     };
   });
 
+  const syncPlaybackProgress = () => {
+    if (videoPlayer && !isScrubbing) {
+      currentTime = videoPlayer.currentTime;
+      duration = getSafeDuration(videoPlayer);
+      buffered = videoPlayer.buffered;
+    }
+  };
+
   const resetHideControlsTimer = () => {
+    if (!showControls) {
+      syncPlaybackProgress();
+    }
     showControls = true;
     if (hideControlsTimer) {
       clearTimeout(hideControlsTimer);
@@ -1259,7 +1273,7 @@
     role="region"
     aria-label="Video player"
     transition:fade={{ duration: assetViewerFadeDuration }}
-    class="relative flex size-full place-content-center place-items-center overflow-hidden bg-black select-none {showControls
+    class="relative isolate flex size-full place-content-center place-items-center overflow-hidden bg-black select-none {showControls
       ? 'cursor-default'
       : 'cursor-none'}"
     bind:clientWidth={containerWidth}
@@ -1314,15 +1328,18 @@
             playsinline
             {...useSwipe(onSwipe)}
             style:--media-object-fit={fitMode}
-            class="size-full {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
+            class="size-full transform-gpu backface-hidden {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
             onloadedmetadata={(e: Event) => handleLoadedMetadata(e.currentTarget as HTMLVideoElement)}
             onloadeddata={(e: Event) => handleLoadedData(e.currentTarget as HTMLVideoElement)}
             oncanplay={(e: Event) => handleCanPlay(e.currentTarget as HTMLVideoElement)}
             onvolumechange={(e: Event) => handleNativeVolumeChange(e.currentTarget as HTMLVideoElement)}
             onplay={() => (isPaused = false)}
-            onpause={() => (isPaused = true)}
+            onpause={() => {
+              isPaused = true;
+              syncPlaybackProgress();
+            }}
             ontimeupdate={() => {
-              if (videoPlayer && !isScrubbing) {
+              if (videoPlayer && !isScrubbing && (isControlsVisible || showStatsForNerds)) {
                 currentTime = videoPlayer.currentTime;
                 buffered = videoPlayer.buffered;
               }
@@ -1349,16 +1366,19 @@
             disablePictureInPicture={!extendedControls}
             playsinline
             {...useSwipe(onSwipe)}
-            class="size-full {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
+            class="size-full transform-gpu backface-hidden {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
             onloadedmetadata={(e) => handleLoadedMetadata(e.currentTarget)}
             onloadeddata={(e) => handleLoadedData(e.currentTarget)}
             oncanplay={(e) => handleCanPlay(e.currentTarget)}
             onerror={(e) => handleDirectVideoError(e.currentTarget as HTMLVideoElement)}
             onvolumechange={(e) => handleNativeVolumeChange(e.currentTarget)}
             onplay={() => (isPaused = false)}
-            onpause={() => (isPaused = true)}
+            onpause={() => {
+              isPaused = true;
+              syncPlaybackProgress();
+            }}
             ontimeupdate={() => {
-              if (videoPlayer && !isScrubbing) {
+              if (videoPlayer && !isScrubbing && (isControlsVisible || showStatsForNerds)) {
                 currentTime = videoPlayer.currentTime;
                 buffered = videoPlayer.buffered;
               }
@@ -1388,12 +1408,9 @@
       <!-- YouTube Controls Bar (Bottom) -->
       {#if extendedControls}
         <div
-          class="absolute inset-x-0 bottom-0 z-30 transition-opacity duration-300 {showControls ||
-          isPaused ||
-          isSettingsOpen ||
-          isScrubbing
-            ? 'opacity-100'
-            : 'pointer-events-none opacity-0'}"
+          class="absolute inset-x-0 bottom-0 z-30 transform-gpu transition-[opacity,visibility] duration-300 {isControlsVisible
+            ? 'visible opacity-100'
+            : 'pointer-events-none invisible opacity-0'}"
         >
           <VideoControlsBar
             {isPaused}
