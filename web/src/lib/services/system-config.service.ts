@@ -8,8 +8,13 @@ import { copyToClipboard, downloadJson } from '#lib/utils.ts';
 import type { AdminConfigDto, AdminConfigFieldDto } from '@immich/sdk';
 import type { ActionItem } from '@immich/ui';
 import { mdiContentCopy, mdiDownload, mdiUpload } from '@mdi/js';
-import { cloneDeep, get, set } from 'lodash-es';
+import { cloneDeep, get, mergeWith, set } from 'lodash-es';
 import type { MessageFormatter } from 'svelte-i18n';
+
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const replaceArrays = (_objValue: unknown, srcValue: unknown) => (Array.isArray(srcValue) ? srcValue : undefined);
 
 export const mergeImportedAdminConfig = (
   imported: Partial<AdminConfigDto>,
@@ -17,9 +22,30 @@ export const mergeImportedAdminConfig = (
   fields: AdminConfigFieldDto[],
 ): Partial<AdminConfigDto> => {
   const merged = cloneDeep(imported);
+  const hydratedSections = new Set<string>();
+
   for (const field of fields) {
-    if (!field.isEditable) {
-      set(merged, field.key, cloneDeep(get(current, field.key)));
+    if (field.isEditable) {
+      continue;
+    }
+
+    const [section] = field.key.split('.', 1);
+    if (!section || !Object.hasOwn(merged, section)) {
+      continue;
+    }
+
+    if (!hydratedSections.has(section)) {
+      hydratedSections.add(section);
+      const currentSection = get(current, section);
+      const importedSection = get(merged, section);
+      if (isPlainRecord(currentSection) && isPlainRecord(importedSection)) {
+        set(merged, section, mergeWith(cloneDeep(currentSection), importedSection, replaceArrays));
+      }
+    }
+
+    const currentValue = get(current, field.key);
+    if (currentValue !== undefined) {
+      set(merged, field.key, cloneDeep(currentValue));
     }
   }
   return merged;
