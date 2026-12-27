@@ -32,6 +32,7 @@ type Session = {
   ownerId: string;
   paused: boolean;
   process: ChildProcess | null;
+  startGeneration: number;
   starting: boolean;
   startSegment: number | null;
   variantIndex: number | null;
@@ -78,6 +79,7 @@ export class TranscodingService extends BaseService {
         ownerId,
         paused: false,
         process: null,
+        startGeneration: 0,
         starting: false,
         startSegment: null,
         variantIndex: null,
@@ -159,6 +161,9 @@ export class TranscodingService extends BaseService {
         this.websocketRepository.serverSend('HlsSegmentResult', { sessionId, variantIndex, segmentIndex });
         return;
       }
+      if (this.sessions.get(sessionId) !== session) {
+        return;
+      }
     }
 
     session.variantIndex ??= variantIndex;
@@ -178,14 +183,17 @@ export class TranscodingService extends BaseService {
       return;
     }
 
+    const generation = ++session.startGeneration;
     session.starting = true;
     try {
-      const process = await this.startTranscode(session, variantIndex, segmentIndex);
-      if (process) {
+      const process = await this.startTranscode(session, variantIndex, segmentIndex, generation);
+      if (process && session.startGeneration === generation) {
         session.process = process;
       }
     } finally {
-      session.starting = false;
+      if (session.startGeneration === generation) {
+        session.starting = false;
+      }
     }
   }
 
@@ -202,8 +210,11 @@ export class TranscodingService extends BaseService {
     }
   }
 
-  private async startTranscode(session: Session, variantIndex: number, startSegment: number) {
+  private async startTranscode(session: Session, variantIndex: number, startSegment: number, generation: number) {
     const { ffmpeg } = await this.getConfig({ withCache: true });
+    if (session.startGeneration !== generation || this.sessions.get(session.id) !== session) {
+      return;
+    }
 
     const asset = await this.videoStreamRepository.getForTranscoding(session.assetId);
     if (!asset) {
@@ -211,7 +222,12 @@ export class TranscodingService extends BaseService {
       return;
     }
 
-    if (session.variantIndex !== variantIndex || session.startSegment !== startSegment) {
+    if (
+      session.startGeneration !== generation ||
+      this.sessions.get(session.id) !== session ||
+      session.variantIndex !== variantIndex ||
+      session.startSegment !== startSegment
+    ) {
       return;
     }
 
@@ -362,6 +378,7 @@ export class TranscodingService extends BaseService {
   }
 
   private stopTranscode(session: Session) {
+    session.startGeneration += 1;
     if (!session.process) {
       return;
     }
