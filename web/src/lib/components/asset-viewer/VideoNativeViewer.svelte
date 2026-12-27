@@ -269,6 +269,8 @@
   class NoAbandonAbrController extends AbrController {
     private switchTarget = -1;
     private recentTransferBps = 0;
+    private loadedMediaFrags = 0;
+    private consecutiveSlowTranscodes = 0;
 
     protected override onFragLoading(_event: Events.FRAG_LOADING, data: FragLoadingData) {
       if (data.frag.sn === 'initSegment') {
@@ -279,12 +281,21 @@
     protected override onFragLoaded(event: Events.FRAG_LOADED, data: FragLoadedData) {
       if (data.frag.sn !== 'initSegment') {
         this.switchTarget = -1;
+        this.loadedMediaFrags += 1;
         const { loading, total } = data.frag.stats;
-        if (total > 0 && loading.end > loading.first && loading.first > 0) {
+        if (total > 0 && loading.first > 0 && loading.end >= loading.first) {
           const transferMs = Math.max(1, loading.end - loading.first);
           const transferBps = (total * 8000) / transferMs;
           this.recentTransferBps =
             this.recentTransferBps > 0 ? this.recentTransferBps * 0.6 + transferBps * 0.4 : transferBps;
+        }
+        if (this.loadedMediaFrags > 1 && loading.start > 0 && loading.end > loading.start && data.frag.duration > 0) {
+          const totalMs = loading.end - loading.start;
+          if (totalMs > data.frag.duration * 1000 * 1.25) {
+            this.consecutiveSlowTranscodes += 1;
+          } else {
+            this.consecutiveSlowTranscodes = 0;
+          }
         }
       }
       super.onFragLoaded(event, data);
@@ -296,16 +307,26 @@
       if (target && level < this.switchTarget && target.loadError === 0 && target.fragmentError === 0) {
         return this.switchTarget;
       }
-      const currentIdx = this.hls.currentLevel >= 0 ? this.hls.currentLevel : this.hls.loadLevel;
+      const currentIdx =
+        this.hls.currentLevel >= 0
+          ? this.hls.currentLevel
+          : this.hls.loadLevel >= 0
+            ? this.hls.loadLevel
+            : this.hls.startLevel;
       const currentLevel = this.hls.levels[currentIdx];
-      if (
-        currentLevel &&
-        level < currentIdx &&
-        currentLevel.loadError === 0 &&
-        currentLevel.fragmentError === 0 &&
-        this.recentTransferBps >= currentLevel.bitrate * 1.25
-      ) {
-        return currentIdx;
+      if (currentLevel && currentLevel.loadError === 0 && currentLevel.fragmentError === 0) {
+        // Hold initial startLevel for the first 2 segments to avoid killing FFmpeg mid-startup
+        if (this.loadedMediaFrags < 2) {
+          return currentIdx;
+        }
+        // Prevent TTFB-induced downswitches when wire transfer speed is fast and transcoding keeps up
+        if (
+          level < currentIdx &&
+          this.consecutiveSlowTranscodes < 2 &&
+          this.recentTransferBps >= currentLevel.bitrate * 1.15
+        ) {
+          return currentIdx;
+        }
       }
       return level;
     }
@@ -319,7 +340,9 @@
     if (levels.length === 0) {
       return -1;
     }
-    const desiredHeight = Math.max(containerHeight || 0, typeof window === 'undefined' ? 1080 : window.innerHeight);
+    const cssHeight = Math.max(containerHeight || 0, typeof window === 'undefined' ? 1080 : window.innerHeight);
+    const dpr = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const desiredHeight = Math.round(cssHeight * dpr);
     let chosen = levels.length - 1;
     for (let i = 0; i < levels.length; i++) {
       if (levels[i].height >= desiredHeight) {
