@@ -34,6 +34,12 @@ export interface TrickplaySettings {
   hardwareAcceleration?: boolean;
 }
 
+export interface KeyframeCoverage {
+  keyframeCount: number;
+  maxGapSeconds: number;
+  tailGapSeconds: number;
+}
+
 export interface EnsureTrickplayOptions {
   assetId: string;
   ownerId: string;
@@ -79,6 +85,71 @@ export const parseDurationString = (duration?: string | number | null): number =
 
 export const shouldSkipNonKeyframes = (interval: number, durationSeconds = 0, width = 0, height = 0): boolean =>
   interval >= 2 || durationSeconds > 120 || Math.max(width, height) >= 2160;
+
+export const computeKeyframeCoverage = (keyframeTimestamps: number[], durationSeconds: number): KeyframeCoverage => {
+  if (keyframeTimestamps.length === 0) {
+    return {
+      keyframeCount: 0,
+      maxGapSeconds: Math.max(0, durationSeconds),
+      tailGapSeconds: Math.max(0, durationSeconds),
+    };
+  }
+
+  const sorted = [...keyframeTimestamps]
+    .filter((t) => Number.isFinite(t))
+    .map((t) => Math.max(0, t))
+    .sort((a, b) => a - b);
+
+  if (sorted.length === 0) {
+    return {
+      keyframeCount: 0,
+      maxGapSeconds: Math.max(0, durationSeconds),
+      tailGapSeconds: Math.max(0, durationSeconds),
+    };
+  }
+
+  let maxGapSeconds = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    const gap = sorted[i] - sorted[i - 1];
+    if (gap > maxGapSeconds) {
+      maxGapSeconds = gap;
+    }
+  }
+
+  const tailGapSeconds = durationSeconds > 0 ? Math.max(0, durationSeconds - (sorted.at(-1) ?? 0)) : 0;
+  if (tailGapSeconds > maxGapSeconds) {
+    maxGapSeconds = tailGapSeconds;
+  }
+
+  return {
+    keyframeCount: sorted.length,
+    maxGapSeconds,
+    tailGapSeconds,
+  };
+};
+
+export const hasAdequateKeyframeDensity = (
+  coverage: KeyframeCoverage | null,
+  plan: TrickplayPlan,
+  durationSeconds: number,
+): boolean => {
+  if (!coverage || coverage.keyframeCount <= 0) {
+    return false;
+  }
+
+  const minRequiredKeyframes = Math.min(plan.expectedCount, Math.max(3, Math.ceil(plan.expectedCount * 0.5)));
+  if (coverage.keyframeCount < minRequiredKeyframes) {
+    return false;
+  }
+
+  const maxAllowedGap = Math.max(plan.interval * 3, 6);
+  if (coverage.maxGapSeconds > maxAllowedGap) {
+    return false;
+  }
+
+  const maxAllowedTailGap = Math.max(plan.interval * 2, 4);
+  return !(durationSeconds > 0 && coverage.tailGapSeconds > maxAllowedTailGap);
+};
 
 export const qualityToFfmpegQ = (quality = DEFAULT_QUALITY): number => {
   const clamped = Math.max(1, Math.min(100, quality));
@@ -174,6 +245,87 @@ export const readTrickplayManifest = async (dir: string): Promise<TrickplayManif
 };
 
 const resolveFfmpegBinary = (): string => process.env.IMMICH_REAL_FFMPEG || 'ffmpeg';
+
+const probeKeyframeCoverage = async (
+  originalPath: string,
+  durationSeconds: number,
+): Promise<KeyframeCoverage | null> => {
+  const ffprobeBin = process.env.IMMICH_REAL_FFPROBE || 'ffprobe';
+  return new Promise((resolve) => {
+    const proc = spawn(
+      ffprobeBin,
+      [
+        '-v',
+        'error',
+        '-select_streams',
+        'v:0',
+        '-show_entries',
+        'packet=pts_time,dts_time,flags',
+        '-of',
+        'csv=p=0',
+        originalPath,
+      ],
+      { stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+
+    const keyframes: number[] = [];
+    let buffer = '';
+    let settled = false;
+
+    const finish = (result: KeyframeCoverage | null) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+
+    const timer = setTimeout(() => {
+      proc.kill('SIGKILL');
+      finish(null);
+    }, 15_000);
+
+    const parseLine = (line: string) => {
+      if (!line || !line.includes('K')) {
+        return;
+      }
+      const parts = line.split(',');
+      if (parts.length < 3 || !parts[2].includes('K')) {
+        return;
+      }
+      const pts = Number(parts[0]);
+      const dts = Number(parts[1]);
+      if (Number.isFinite(pts)) {
+        keyframes.push(pts);
+      } else if (Number.isFinite(dts)) {
+        keyframes.push(dts);
+      }
+    };
+
+    proc.stdout.on('data', (chunk: Buffer) => {
+      buffer += chunk.toString('utf8');
+      let newlineIdx = buffer.indexOf('\n');
+      while (newlineIdx !== -1) {
+        parseLine(buffer.slice(0, newlineIdx).trim());
+        buffer = buffer.slice(newlineIdx + 1);
+        newlineIdx = buffer.indexOf('\n');
+      }
+    });
+
+    proc.on('error', () => finish(null));
+    proc.on('close', (code) => {
+      if (buffer.trim()) {
+        parseLine(buffer.trim());
+      }
+      if (code !== 0) {
+        finish(null);
+        return;
+      }
+      finish(computeKeyframeCoverage(keyframes, durationSeconds));
+    });
+  });
+};
 
 const probeVideoMetadata = async (
   originalPath: string,
@@ -399,7 +551,7 @@ const runFfmpegWithFallback = async (
       return bsfSw;
     }
   }
-  if (skipNonKey && useHw) {
+  if (useHw) {
     const hwSheets = await runFfmpegTrickplay(originalPath, dir, plan, skipNonKey, true, ffmpegQ).catch(() => []);
     if (hwSheets.length > 0) {
       return hwSheets;
@@ -444,13 +596,20 @@ const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promi
   const existingSheets = await listSheets(dir).catch(() => []);
   await Promise.all(existingSheets.map((file) => rm(join(dir, file), { force: true })));
 
-  const tryKeyframeOnly = shouldSkipNonKeyframes(plan.interval, duration, width, height);
+  const candidateKeyframeOnly = shouldSkipNonKeyframes(plan.interval, duration, width, height);
+  let tryKeyframeOnly = false;
+  if (candidateKeyframeOnly) {
+    const coverage = await probeKeyframeCoverage(options.originalPath, duration);
+    tryKeyframeOnly = hasAdequateKeyframeDensity(coverage, plan, duration);
+  }
+
   let sheets = tryKeyframeOnly
     ? await runFfmpegWithFallback(options.originalPath, dir, plan, true, options.settings).catch(() => [])
     : [];
+  const expectedSheets = Math.max(1, Math.ceil(plan.expectedCount / (plan.cols * plan.rows)));
   if (sheets.length > 0 && tryKeyframeOnly && plan.expectedCount >= 3) {
     const sampleStat = await stat(join(dir, sheets[0])).catch(() => null);
-    if (!sampleStat || sampleStat.size < 5120) {
+    if (!sampleStat || sampleStat.size < 5120 || sheets.length < expectedSheets) {
       sheets = [];
     }
   }

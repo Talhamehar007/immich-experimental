@@ -1,5 +1,7 @@
 import {
   chooseTrickplayPlan,
+  computeKeyframeCoverage,
+  hasAdequateKeyframeDensity,
   parseDurationMs,
   parseDurationString,
   qualityToFfmpegQ,
@@ -92,6 +94,44 @@ describe('trickplay utilities', () => {
     it('returns null for zero or invalid durations', () => {
       expect(chooseTrickplayPlan(0, 1920, 1080)).toBeNull();
       expect(chooseTrickplayPlan(-5, 1920, 1080)).toBeNull();
+    });
+  });
+
+  describe('computeKeyframeCoverage & hasAdequateKeyframeDensity', () => {
+    it('rejects sparse-keyframe 4K 5fps videos (50s GOP -> 2 keyframes in 60s) to prevent frozen single-frame sheets', () => {
+      const plan = chooseTrickplayPlan(60, 3840, 2160)!;
+      const coverage = computeKeyframeCoverage([0, 50], 60);
+      expect(coverage).toEqual({ keyframeCount: 2, maxGapSeconds: 50, tailGapSeconds: 10 });
+      expect(hasAdequateKeyframeDensity(coverage, plan, 60)).toBe(false);
+    });
+
+    it('rejects short 4K clips with sparse GOPs (2 keyframes in 5.3s for 0.5s interval)', () => {
+      const plan = chooseTrickplayPlan(5.3, 2160, 2164)!;
+      const coverage = computeKeyframeCoverage([-0.0417, 2.9613], 5.3);
+      expect(coverage.keyframeCount).toBe(2);
+      expect(hasAdequateKeyframeDensity(coverage, plan, 5.3)).toBe(false);
+    });
+
+    it('rejects null or zero-keyframe coverage and falls back to full decode', () => {
+      const plan = chooseTrickplayPlan(60, 3840, 2160)!;
+      expect(hasAdequateKeyframeDensity(null, plan, 60)).toBe(false);
+      expect(hasAdequateKeyframeDensity(computeKeyframeCoverage([], 60), plan, 60)).toBe(false);
+    });
+
+    it('accepts dense-keyframe 4K camera clips (1s GOP across 65s) for fast keyframe-only decode', () => {
+      const plan = chooseTrickplayPlan(65, 3840, 2160)!;
+      const keyframes = Array.from({ length: 65 }, (_, i) => i);
+      const coverage = computeKeyframeCoverage(keyframes, 65);
+      expect(coverage.maxGapSeconds).toBe(1);
+      expect(coverage.tailGapSeconds).toBe(1);
+      expect(hasAdequateKeyframeDensity(coverage, plan, 65)).toBe(true);
+    });
+
+    it('accepts long VP9/MKV videos with 4-5s GOPs when interval is 4s', () => {
+      const plan = chooseTrickplayPlan(1380, 1920, 1080)!;
+      const keyframes = Array.from({ length: 276 }, (_, i) => i * 5);
+      const coverage = computeKeyframeCoverage(keyframes, 1380);
+      expect(hasAdequateKeyframeDensity(coverage, plan, 1380)).toBe(true);
     });
   });
 });
