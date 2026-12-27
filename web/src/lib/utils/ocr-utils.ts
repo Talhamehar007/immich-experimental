@@ -183,15 +183,46 @@ export const getOcrBoundingBoxes = (ocrData: AssetOcrResponseDto[], imageSize: S
   }
 
   const rowThreshold = imageSize.height * 0.02;
-  boxes.sort((a, b) => {
-    const yDifference = a.points[0].y - b.points[0].y;
-    if (Math.abs(yDifference) < rowThreshold) {
-      return a.points[0].x - b.points[0].x;
-    }
-    return yDifference;
-  });
+  return sortIntoRows(
+    boxes,
+    (box) => box.points[0].y,
+    (box) => box.points[0].x,
+    rowThreshold,
+  ).flat();
+};
 
-  return boxes;
+const sortIntoRows = <T>(
+  items: T[],
+  getY: (item: T) => number,
+  getX: (item: T) => number,
+  rowThreshold: number,
+): T[][] => {
+  if (items.length === 0) {
+    return [];
+  }
+
+  const byY = [...items].sort((a, b) => getY(a) - getY(b) || getX(a) - getX(b));
+  const rows: T[][] = [];
+  let currentRowY = getY(byY[0]);
+  let currentRow: T[] = [];
+
+  for (const item of byY) {
+    if (Math.abs(getY(item) - currentRowY) < rowThreshold) {
+      currentRow.push(item);
+    } else {
+      currentRow.sort((a, b) => getX(a) - getX(b));
+      rows.push(currentRow);
+      currentRowY = getY(item);
+      currentRow = [item];
+    }
+  }
+
+  if (currentRow.length > 0) {
+    currentRow.sort((a, b) => getX(a) - getX(b));
+    rows.push(currentRow);
+  }
+
+  return rows;
 };
 
 export const formatOcrTextForCopy = (ocrData: AssetOcrResponseDto[]): string => {
@@ -200,37 +231,20 @@ export const formatOcrTextForCopy = (ocrData: AssetOcrResponseDto[]): string => 
   }
 
   const rowThreshold = 0.018;
-  const sorted = [...ocrData].sort((a, b) => {
-    const yDiff = a.y1 - b.y1;
-    if (Math.abs(yDiff) < rowThreshold) {
-      return a.x1 - b.x1;
-    }
-    return yDiff;
-  });
+  const rows = sortIntoRows(
+    ocrData,
+    (item) => item.y1,
+    (item) => item.x1,
+    rowThreshold,
+  );
 
-  const lines: string[] = [];
-  let currentRowY = sorted[0].y1;
-  let currentLine: string[] = [];
-
-  for (const item of sorted) {
-    const text = item.text.trim();
-    if (!text) {
-      continue;
-    }
-    if (Math.abs(item.y1 - currentRowY) < rowThreshold) {
-      currentLine.push(text);
-    } else {
-      if (currentLine.length > 0) {
-        lines.push(currentLine.join(' '));
-      }
-      currentRowY = item.y1;
-      currentLine = [text];
-    }
-  }
-
-  if (currentLine.length > 0) {
-    lines.push(currentLine.join(' '));
-  }
-
-  return lines.join('\n');
+  return rows
+    .map((row) =>
+      row
+        .map((item) => item.text.trim())
+        .filter(Boolean)
+        .join(' '),
+    )
+    .filter(Boolean)
+    .join('\n');
 };
