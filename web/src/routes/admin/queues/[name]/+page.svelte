@@ -56,11 +56,11 @@
 
       <div class="mb-4 flex gap-1">
         <Badge>{$t('active_count', { values: { count: queue.statistics.active } })}</Badge>
-        <Badge
-          >{$t('waiting_count', {
+        <Badge>
+          {$t('waiting_count', {
             values: { count: queue.statistics.waiting + queue.statistics.delayed + queue.statistics.paused },
-          })}</Badge
-        >
+          })}
+        </Badge>
         {#if queue.statistics.failed > 0}
           <Badge color="danger">{$t('failed_count', { values: { count: queue.statistics.failed } })}</Badge>
         {/if}

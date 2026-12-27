@@ -155,8 +155,8 @@
     document.removeEventListener('wheel', clearLongPressTimer, true);
     document.removeEventListener('contextmenu', clearLongPressTimer, true);
     document.removeEventListener('pointermove', moveHandler, true);
-    window.removeEventListener('pointerup', clearLongPressTimer, true);
-    window.removeEventListener('pointercancel', clearLongPressTimer, true);
+    removeEventListener('pointerup', clearLongPressTimer, true);
+    removeEventListener('pointercancel', clearLongPressTimer, true);
   };
 
   const attachGlobalLongPressListeners = () => {
@@ -168,8 +168,8 @@
     document.addEventListener('wheel', clearLongPressTimer, { capture: true, passive: true });
     document.addEventListener('contextmenu', clearLongPressTimer, { capture: true, passive: true });
     document.addEventListener('pointermove', moveHandler, { capture: true, passive: true });
-    window.addEventListener('pointerup', clearLongPressTimer, { capture: true, passive: true });
-    window.addEventListener('pointercancel', clearLongPressTimer, { capture: true, passive: true });
+    addEventListener('pointerup', clearLongPressTimer, { capture: true, passive: true });
+    addEventListener('pointercancel', clearLongPressTimer, { capture: true, passive: true });
   };
 
   const clearLongPressTimer = () => {

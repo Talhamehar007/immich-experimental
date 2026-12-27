@@ -1153,7 +1153,8 @@ export class VideotoolboxHwDecodeConfig extends VideotoolboxSwDecodeConfig {
       !this.shouldToneMap(videoStream) &&
       videoStream.rotation === 0 &&
       videoStream.pixelFormat.endsWith('420p') &&
-      VideotoolboxHwDecodeConfig.HW_DECODE_CODECS.has(videoStream.codecName.toLowerCase())
+      Boolean(videoStream.codecName) &&
+      VideotoolboxHwDecodeConfig.HW_DECODE_CODECS.has(videoStream.codecName!.toLowerCase())
     );
   }
 
