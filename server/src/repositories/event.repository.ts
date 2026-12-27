@@ -112,6 +112,9 @@ type EventMap = {
   HlsSessionResult: [{ sessionId: string; error?: string }];
   HlsSessionEnd: [{ sessionId: string }];
 
+  // search cache events
+  SearchCacheClear: [{ clearedAt: number }];
+
   // websocket events
   WebsocketConnect: [{ userId: string }];
 

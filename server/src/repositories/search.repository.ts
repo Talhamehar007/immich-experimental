@@ -695,6 +695,17 @@ export class SearchRepository {
     return result.rows[0]?.embedding ?? null;
   }
 
+  async touchCachedTextEmbedding(modelName: string, language: string, queryNorm: string): Promise<void> {
+    await this.ensureSearchCacheTables();
+    await sql`
+      UPDATE lumina_search_embedding_cache
+      SET hit_count = hit_count + 1, last_used_at = now()
+      WHERE model_name = ${modelName}
+        AND language = ${language}
+        AND query_norm = ${queryNorm}
+    `.execute(this.db);
+  }
+
   async upsertCachedTextEmbedding(
     modelName: string,
     language: string,

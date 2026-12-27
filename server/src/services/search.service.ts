@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { LRUMap } from 'mnemonist';
+import { OnEvent } from 'src/decorators.js';
 import { AssetMapOptions, AssetResponseDto, MapAsset, mapAsset } from 'src/dtos/asset-response.dto.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
 import { SystemConfig } from 'src/dtos/config.dto.js';
@@ -45,9 +46,35 @@ import { applyLockedVisibilityPolicy, collectFilterIds } from 'src/utils/search-
 
 const normalizeSearchQuery = (query: string) => query.trim().toLowerCase().replaceAll(/\s+/g, ' ');
 
+const DEFAULT_EMBEDDING_L1_CAPACITY = 1000;
+
 @Injectable()
 export class SearchService extends BaseService {
-  private embeddingCache = new LRUMap<string, string>(1000);
+  private embeddingCacheCapacity = DEFAULT_EMBEDDING_L1_CAPACITY;
+  private embeddingCache = new LRUMap<string, string>(DEFAULT_EMBEDDING_L1_CAPACITY);
+
+  @OnEvent({ name: 'SearchCacheClear', server: true })
+  onSearchCacheClear() {
+    this.embeddingCache.clear();
+  }
+
+  private getEmbeddingCache(maxEntries: number): LRUMap<string, string> {
+    const targetCapacity =
+      maxEntries > 0 ? Math.min(maxEntries, DEFAULT_EMBEDDING_L1_CAPACITY) : DEFAULT_EMBEDDING_L1_CAPACITY;
+    if (targetCapacity !== this.embeddingCacheCapacity) {
+      const nextCache = new LRUMap<string, string>(targetCapacity);
+      const entries: Array<[string, string]> = [];
+      for (const entry of this.embeddingCache.entries()) {
+        entries.push(entry);
+      }
+      for (const [key, value] of entries.slice(-targetCapacity)) {
+        nextCache.set(key, value);
+      }
+      this.embeddingCache = nextCache;
+      this.embeddingCacheCapacity = targetCapacity;
+    }
+    return this.embeddingCache;
+  }
 
   async searchPerson(auth: AuthDto, dto: SearchPeopleDto): Promise<PersonResponseDto[]> {
     const people = await this.personRepository.getByName(auth.user.id, dto.name, { withHidden: dto.withHidden });
@@ -274,6 +301,7 @@ export class SearchService extends BaseService {
   async clearSearchCache(): Promise<SearchCacheClearResponseDto> {
     this.embeddingCache.clear();
     const deleted = await this.searchRepository.clearTextEmbeddingCache();
+    this.websocketRepository.serverSend('SearchCacheClear', { clearedAt: Date.now() });
     return { deleted };
   }
 
@@ -405,8 +433,12 @@ export class SearchService extends BaseService {
       const cacheKey = `${machineLearning.clip.modelName}\0${language}\0${normalizedQuery}`;
 
       if (searchCache.enabled) {
-        const memoryEmbedding = this.embeddingCache.get(cacheKey);
+        const cache = this.getEmbeddingCache(searchCache.maxEntries);
+        const memoryEmbedding = cache.get(cacheKey);
         if (memoryEmbedding) {
+          void Promise.resolve(
+            this.searchRepository.touchCachedTextEmbedding(machineLearning.clip.modelName, language, normalizedQuery),
+          ).catch((error) => this.logger.debug(`Failed to touch search embedding cache: ${error}`));
           return memoryEmbedding;
         }
 
@@ -417,7 +449,7 @@ export class SearchService extends BaseService {
             normalizedQuery,
           );
           if (cachedEmbedding) {
-            this.embeddingCache.set(cacheKey, cachedEmbedding);
+            cache.set(cacheKey, cachedEmbedding);
             return cachedEmbedding;
           }
         } catch (error) {
@@ -431,7 +463,7 @@ export class SearchService extends BaseService {
       });
 
       if (searchCache.enabled) {
-        this.embeddingCache.set(cacheKey, embedding);
+        this.getEmbeddingCache(searchCache.maxEntries).set(cacheKey, embedding);
         try {
           await this.searchRepository.upsertCachedTextEmbedding(
             machineLearning.clip.modelName,
