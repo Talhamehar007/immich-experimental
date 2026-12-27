@@ -221,7 +221,8 @@ export class PersonService extends BaseService {
 
     let rollAngle: number | null = null;
     const { machineLearning } = await this.getConfig({ withCache: true });
-    if (machineLearning.facialRecognition.autoStraightenThumbnails) {
+    const canUseStoredRollAngle = hasFaceFrame || asset?.type !== AssetType.Video;
+    if (canUseStoredRollAngle && machineLearning.facialRecognition.autoStraightenThumbnails) {
       try {
         const storedRoll = (await this.personRepository.getFaceRollAngle(face.id)) ?? null;
         if (storedRoll !== null && Math.abs(storedRoll) >= machineLearning.facialRecognition.straightenMinAngle) {
@@ -538,6 +539,8 @@ export class PersonService extends BaseService {
 
     let detectionResult: { imageHeight: number; imageWidth: number; faces: Face[] } | undefined;
     let detectedFromOriginalVideo = false;
+    let videoSidecarBasePath: string | null = null;
+    const writtenVideoSidecars = new Set<string>();
 
     if (asset.type === AssetType.Video && asset.originalPath) {
       const durationSeconds = parseDurationToSeconds(asset.duration);
@@ -649,21 +652,23 @@ export class PersonService extends BaseService {
           const sidecarBasePath = previewFile.isEdited
             ? previewFile.path.replace(/_edited(\.[^.]+)$/, '$1')
             : previewFile.path;
+          videoSidecarBasePath = sidecarBasePath;
           await this.cleanupFaceFrameSidecars(sidecarBasePath);
           if (sidecarBasePath !== previewFile.path) {
             await this.cleanupFaceFrameSidecars(previewFile.path);
           }
-          const writtenFaceSidecars = new Set<string>();
+          const attemptedFaceSidecars = new Set<string>();
           const clustersByScore = [...clusters].sort((a, b) => b.bestRank - a.bestRank);
           for (const cluster of clustersByScore) {
             const { x1, y1, x2, y2 } = cluster.bestFace.boundingBox;
             const faceFrameTarget = `${sidecarBasePath}.face-${x1}-${y1}-${x2}-${y2}.jpg`;
-            if (writtenFaceSidecars.has(faceFrameTarget)) {
+            if (attemptedFaceSidecars.has(faceFrameTarget)) {
               continue;
             }
-            writtenFaceSidecars.add(faceFrameTarget);
+            attemptedFaceSidecars.add(faceFrameTarget);
             try {
               await this.storageRepository.copyFile(cluster.bestFramePath, faceFrameTarget);
+              writtenVideoSidecars.add(faceFrameTarget);
             } catch (error: any) {
               if (error?.code === 'ENOENT') {
                 this.logger.debug(`Skipped copying video face frame sidecar ${faceFrameTarget}: ${error.message}`);
@@ -722,6 +727,9 @@ export class PersonService extends BaseService {
       }
     }
 
+    const persistedVideoSidecars = new Set<string>();
+    const sidecarCopies: Array<{ source: string; target: string }> = [];
+
     for (const { boundingBox, embedding, rollAngle } of faces) {
       const box = inverseTransformFaceBoundingBox(
         {
@@ -738,6 +746,10 @@ export class PersonService extends BaseService {
       const matches = asset.faces.filter((face) => !claimedFaceIds.has(face.id) && this.iou(face, box) > 0.5);
       // prefer metadata faces over machine learning duplicates
       const match = matches.find((face) => face.sourceType !== SourceType.MachineLearning) ?? matches[0];
+      const detectedSidecar =
+        detectedFromOriginalVideo && videoSidecarBasePath
+          ? `${videoSidecarBasePath}.face-${boundingBox.x1}-${boundingBox.y1}-${boundingBox.x2}-${boundingBox.y2}.jpg`
+          : null;
 
       if (match) {
         claimedFaceIds.add(match.id);
@@ -747,6 +759,13 @@ export class PersonService extends BaseService {
         if (typeof rollAngle === 'number' && Number.isFinite(rollAngle)) {
           rollAnglesToSave.push({ faceId: match.id, rollAngle });
         }
+        if (detectedSidecar && videoSidecarBasePath) {
+          const matchedSidecar = `${videoSidecarBasePath}.face-${match.boundingBoxX1}-${match.boundingBoxY1}-${match.boundingBoxX2}-${match.boundingBoxY2}.jpg`;
+          persistedVideoSidecars.add(matchedSidecar);
+          if (detectedSidecar !== matchedSidecar && writtenVideoSidecars.has(detectedSidecar)) {
+            sidecarCopies.push({ source: detectedSidecar, target: matchedSidecar });
+          }
+        }
       } else {
         const faceId = this.cryptoRepository.randomUUID();
         facesToAdd.push({ ...box, id: faceId, assetId: asset.id });
@@ -754,7 +773,25 @@ export class PersonService extends BaseService {
         if (typeof rollAngle === 'number' && Number.isFinite(rollAngle)) {
           rollAnglesToSave.push({ faceId, rollAngle });
         }
+        if (detectedSidecar) {
+          persistedVideoSidecars.add(detectedSidecar);
+        }
       }
+    }
+
+    if (detectedFromOriginalVideo && writtenVideoSidecars.size > 0) {
+      for (const { source, target } of sidecarCopies) {
+        try {
+          await this.storageRepository.copyFile(source, target);
+        } catch (error: any) {
+          this.logger.warn(`Failed to align video face frame sidecar ${target}: ${error?.message ?? error}`);
+        }
+      }
+      await Promise.all(
+        [...writtenVideoSidecars]
+          .filter((sidecar) => !persistedVideoSidecars.has(sidecar))
+          .map((sidecar) => this.storageRepository.unlink(sidecar).catch(() => {})),
+      );
     }
     const faceIdsToRemove = [...mlFaceIds];
 
