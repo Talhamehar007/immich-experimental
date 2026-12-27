@@ -74,6 +74,8 @@ import { FaceBoundingBox, getOutputDimensions, inverseTransformFaceBoundingBox }
 const VIDEO_SAMPLE_FRAMES = 30;
 const VIDEO_FACE_RECOVERY_COOLDOWN_MS = 5 * 60 * 1000;
 const VIDEO_FACE_RECOVERY_CACHE_MAX = 500;
+const isMultiFrameMedia = (type: AssetType | undefined, originalPath: string | null | undefined) =>
+  type === AssetType.Video || Boolean(originalPath?.toLowerCase().endsWith('.gif'));
 const personKey = ({ ownerId, personGroupId }: PersonId) => `${ownerId}/${personGroupId}`;
 const shareKey = ({ personId, sharedWithId }: { personId: string; sharedWithId: string }) =>
   `${personId}/${sharedWithId}`;
@@ -227,13 +229,9 @@ export class PersonService extends BaseService {
     let recoveredBoundingBox: FaceBoundingBox | null = null;
 
     const { machineLearning } = await this.getConfig({ withCache: true });
+    const multiFrameMedia = isMultiFrameMedia(asset?.type, asset?.originalPath);
 
-    if (
-      !hasFaceFrame &&
-      asset?.type === AssetType.Video &&
-      asset.originalPath &&
-      isFacialRecognitionEnabled(machineLearning)
-    ) {
+    if (!hasFaceFrame && multiFrameMedia && asset?.originalPath && isFacialRecognitionEnabled(machineLearning)) {
       const recoveredBoxes = await this.recoverMissingVideoFaceFrames(
         { id: asset.id, originalPath: asset.originalPath, duration: asset.duration },
         sidecarBasePath,
@@ -256,7 +254,7 @@ export class PersonService extends BaseService {
     const targetPath = hasFaceFrame ? faceFramePath : previewFile.path;
 
     let rollAngle: number | null = null;
-    const canUseStoredRollAngle = hasFaceFrame || asset?.type !== AssetType.Video;
+    const canUseStoredRollAngle = hasFaceFrame || !multiFrameMedia;
     if (canUseStoredRollAngle && machineLearning.facialRecognition.autoStraightenThumbnails) {
       try {
         const storedRoll = (await this.personRepository.getFaceRollAngle(face.id)) ?? null;
@@ -793,7 +791,7 @@ export class PersonService extends BaseService {
     let videoSidecarBasePath: string | null = null;
     const writtenVideoSidecars = new Set<string>();
 
-    if (asset.type === AssetType.Video && asset.originalPath) {
+    if (isMultiFrameMedia(asset.type, asset.originalPath) && asset.originalPath) {
       const durationSeconds = parseDurationToSeconds(asset.duration);
       await this.mediaRepository.withVideoSampleFrames(
         asset.originalPath,

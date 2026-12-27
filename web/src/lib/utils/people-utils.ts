@@ -83,22 +83,22 @@ const loadFaceFrameWithRoll = async (
 
 const clampNonNegative = (value: number, max: number) => Math.min(Math.max(value, 0), max);
 
+const isGifFileName = (fileName: string | undefined) => Boolean(fileName?.toLowerCase().endsWith('.gif'));
+
 export const zoomImageToBase64 = async (
   face: AssetFaceResponseDto,
   assetId: string,
   assetType: AssetTypeEnum,
   photoViewer: HTMLImageElement | undefined,
+  originalFileName?: string,
 ): Promise<string | null> => {
   let image: HTMLImageElement | null = null;
   let rollAngle: number | null = null;
   let box: FaceBoxOverride = face;
 
-  if (assetType === AssetTypeEnum.Image) {
-    image =
-      photoViewer && photoViewer.naturalWidth > 0 && photoViewer.naturalHeight > 0
-        ? photoViewer
-        : await loadImage(getAssetMediaUrl({ id: assetId }));
-  } else if (assetType === AssetTypeEnum.Video) {
+  const useFaceFrame = assetType === AssetTypeEnum.Video || isGifFileName(originalFileName);
+
+  if (useFaceFrame) {
     const frameResult = await loadFaceFrameWithRoll(face.id);
     if (frameResult) {
       image = frameResult.image;
@@ -109,6 +109,11 @@ export const zoomImageToBase64 = async (
     } else {
       image = await loadImage(getAssetMediaUrl({ id: assetId }));
     }
+  } else if (assetType === AssetTypeEnum.Image) {
+    image =
+      photoViewer && photoViewer.naturalWidth > 0 && photoViewer.naturalHeight > 0
+        ? photoViewer
+        : await loadImage(getAssetMediaUrl({ id: assetId }));
   }
 
   if (!image || box.imageWidth <= 0 || box.imageHeight <= 0) {

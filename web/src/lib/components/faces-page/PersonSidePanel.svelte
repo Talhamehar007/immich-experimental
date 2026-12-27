@@ -22,11 +22,12 @@
   interface Props {
     assetId: string;
     assetType: AssetTypeEnum;
+    originalFileName?: string;
     onClose: () => void;
     onRefresh: () => void;
   }
 
-  let { assetId, assetType, onClose, onRefresh }: Props = $props();
+  let { assetId, assetType, originalFileName, onClose, onRefresh }: Props = $props();
 
   // keep track of the changes
   let peopleToCreate: string[] = [];
@@ -272,7 +273,7 @@
                     hidden={face.person.isHidden}
                   />
                 {:else}
-                  {#await zoomImageToBase64(face, assetId, assetType, assetViewerManager.imgRef)}
+                  {#await zoomImageToBase64(face, assetId, assetType, assetViewerManager.imgRef, originalFileName)}
                     <ImageThumbnail
                       curve
                       shadow
@@ -358,6 +359,7 @@
     {editedFace}
     {assetId}
     {assetType}
+    {originalFileName}
     onClose={() => (showSelectedFaces = false)}
     onCreatePerson={handleCreatePerson}
     onReassign={handleReassignFace}

@@ -637,14 +637,20 @@ export class MediaRepository {
         });
       });
 
+    const isGifInput = input.toLowerCase().endsWith('.gif');
+
     try {
-      let ranFullDecode = false;
-      try {
-        await runExtract(true);
-      } catch {
-        await clearTempFrames();
-        ranFullDecode = true;
+      let ranFullDecode = isGifInput;
+      if (isGifInput) {
         await runExtract(false);
+      } else {
+        try {
+          await runExtract(true);
+        } catch {
+          await clearTempFrames();
+          ranFullDecode = true;
+          await runExtract(false);
+        }
       }
 
       let framePaths = await listTempFrames();

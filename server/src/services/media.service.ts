@@ -406,16 +406,22 @@ export class MediaService extends BaseService {
 
     const { x1, y1, x2, y2, oldWidth, oldHeight, exifOrientation, previewPath, originalPath, edits } = data;
     const orientationEdits = edits.filter((edit) => edit.action !== AssetEditAction.Crop);
+    const isGifAsset = originalPath.toLowerCase().endsWith('.gif');
+    const isMultiFrameAsset = data.type === AssetType.Video || isGifAsset;
     let inputImage: string | Buffer;
     let hasVideoFaceFrame = false;
-    if (data.type === AssetType.Video) {
-      if (!previewPath) {
+    if (isMultiFrameAsset) {
+      if (data.type === AssetType.Video && !previewPath) {
         this.logger.error(`Could not generate person thumbnail for video ${personGroupId}: missing preview path`);
         return JobStatus.Failed;
       }
-      const faceFramePath = `${previewPath}.face-${x1}-${y1}-${x2}-${y2}.jpg`;
-      hasVideoFaceFrame = await this.storageRepository.checkFileExists(faceFramePath);
-      inputImage = hasVideoFaceFrame ? faceFramePath : previewPath;
+      if (previewPath) {
+        const faceFramePath = `${previewPath}.face-${x1}-${y1}-${x2}-${y2}.jpg`;
+        hasVideoFaceFrame = await this.storageRepository.checkFileExists(faceFramePath);
+        inputImage = hasVideoFaceFrame ? faceFramePath : previewPath;
+      } else {
+        inputImage = originalPath;
+      }
     } else if (image.extractEmbedded && mimeTypes.isRaw(originalPath)) {
       const extracted = await this.extractImage(originalPath, image.preview.size);
       inputImage = extracted ? extracted.buffer : originalPath;
@@ -443,18 +449,16 @@ export class MediaService extends BaseService {
     }
 
     const canStraightenInput =
-      !(Buffer.isBuffer(inputImage) && Number(exifOrientation) > 1) &&
-      (data.type !== AssetType.Video || hasVideoFaceFrame);
+      !(Buffer.isBuffer(inputImage) && Number(exifOrientation) > 1) && (!isMultiFrameAsset || hasVideoFaceFrame);
     const shouldStraighten =
       canStraightenInput &&
       rollAngle !== null &&
       Math.abs(rollAngle) >= machineLearning.facialRecognition.straightenMinAngle;
     let straightenedBuffer: Buffer | null = null;
     if (shouldStraighten && rollAngle !== null) {
-      const mirrorCount =
-        data.type === AssetType.Video
-          ? 0
-          : orientationEdits.filter((edit) => edit.action === AssetEditAction.Mirror).length;
+      const mirrorCount = isMultiFrameAsset
+        ? 0
+        : orientationEdits.filter((edit) => edit.action === AssetEditAction.Mirror).length;
       const effectiveRollAngle = mirrorCount % 2 === 1 ? -rollAngle : rollAngle;
       const clampedX1 = clamp(x1, 0, oldWidth);
       const clampedY1 = clamp(y1, 0, oldHeight);

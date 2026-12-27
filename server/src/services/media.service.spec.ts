@@ -2128,6 +2128,43 @@ describe(MediaService.name, () => {
       });
       expect(mocks.media.generateThumbnail).toHaveBeenCalled();
     });
+
+    it('should use the saved face-frame sidecar when generating a person thumbnail from an animated GIF', async () => {
+      const person = PersonFactory.create();
+      const gifData = {
+        ...personThumbnailStub.rawEmbeddedThumbnail,
+        type: AssetType.Image,
+        originalPath: '/images/reaction.gif',
+        previewPath: '/thumbs/reaction_preview.jpeg',
+        x1: 120,
+        y1: 80,
+        x2: 260,
+        y2: 240,
+        oldWidth: 540,
+        oldHeight: 460,
+        exifOrientation: null,
+        edits: [],
+      };
+      const expectedSidecar = '/thumbs/reaction_preview.jpeg.face-120-80-260-240.jpg';
+      const bitmap = stubBitmap({ width: 540, height: 460 });
+
+      mocks.person.getDataForThumbnailGenerationJob.mockResolvedValue(gifData as never);
+      mocks.storage.checkFileExists.mockResolvedValue(true);
+      mocks.media.decodeImage.mockResolvedValue(bitmap);
+      mocks.media.generateThumbnail.mockResolvedValue();
+
+      await expect(
+        sut.handleGeneratePersonThumbnail({ ownerId: person.ownerId, personGroupId: person.personGroupId }),
+      ).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.storage.checkFileExists).toHaveBeenCalledWith(expectedSidecar);
+      expect(mocks.media.decodeImage).toHaveBeenCalledWith(expectedSidecar, {
+        profile: Colorspace.P3,
+        orientation: undefined,
+        strict: true,
+      });
+      expect(mocks.media.generateThumbnail).toHaveBeenCalled();
+    });
   });
 
   describe('handleQueueVideoConversion', () => {

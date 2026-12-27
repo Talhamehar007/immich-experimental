@@ -373,6 +373,7 @@
   <PersonSidePanel
     assetId={asset.id}
     assetType={asset.type}
+    originalFileName={asset.originalFileName}
     onClose={() => assetViewerManager.closeEditFacesPanel()}
     onRefresh={handleRefreshPeople}
   />

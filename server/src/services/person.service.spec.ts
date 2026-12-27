@@ -2180,6 +2180,65 @@ describe(PersonService.name, () => {
       });
     });
 
+    it('should sample multiple frames and save face sidecars for animated GIF assets', async () => {
+      const asset = AssetFactory.from({
+        type: AssetType.Image,
+        originalPath: '/images/reaction.gif',
+        originalFileName: 'reaction.gif',
+      })
+        .file({ type: AssetFileType.Preview, isEdited: false, path: '/thumbs/reaction_preview.jpeg' })
+        .exif({ exifImageWidth: 540, exifImageHeight: 460 })
+        .build();
+      const detectedData = getForDetectedFaces(asset);
+      const faceId = newUuid();
+      mocks.assetJob.getForDetectFacesJob.mockResolvedValue(detectedData);
+      mocks.media.withVideoSampleFrames.mockImplementation(async (_input, _maxFrames, _duration, fn) =>
+        fn(['/tmp/immich-video-frames-gif/frame_001.jpg', '/tmp/immich-video-frames-gif/frame_002.jpg']),
+      );
+      mocks.crypto.randomUUID.mockReturnValueOnce(faceId);
+      mocks.machineLearning.detectFaces
+        .mockResolvedValueOnce({ imageWidth: 540, imageHeight: 460, faces: [] })
+        .mockResolvedValueOnce({
+          imageWidth: 540,
+          imageHeight: 460,
+          faces: [
+            {
+              boundingBox: { x1: 120, y1: 80, x2: 260, y2: 240 },
+              score: 0.94,
+              embedding: '[1,0,0,0]',
+              rollAngle: -4,
+            },
+          ],
+        });
+
+      await expect(sut.handleDetectFaces({ id: asset.id })).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.media.withVideoSampleFrames).toHaveBeenCalledWith(
+        '/images/reaction.gif',
+        30,
+        0,
+        expect.any(Function),
+      );
+      expect(mocks.storage.copyFile).toHaveBeenCalledWith(
+        '/tmp/immich-video-frames-gif/frame_002.jpg',
+        '/thumbs/reaction_preview.jpeg.face-120-80-260-240.jpg',
+      );
+      expect(mocks.person.refreshFaces).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            id: faceId,
+            assetId: asset.id,
+            boundingBoxX1: 120,
+            boundingBoxY1: 80,
+            boundingBoxX2: 260,
+            boundingBoxY2: 240,
+          }),
+        ],
+        [],
+        [expect.objectContaining({ faceId })],
+      );
+    });
+
     it('should prefer an upright video frame over a higher-score tilted frame when preferUprightFaces is enabled', async () => {
       const asset = AssetFactory.from({ type: AssetType.Video, originalPath: '/videos/tilt.mp4', duration: 10_000 })
         .file({ type: AssetFileType.Preview, isEdited: false, path: '/thumbs/tilt_preview.jpeg' })

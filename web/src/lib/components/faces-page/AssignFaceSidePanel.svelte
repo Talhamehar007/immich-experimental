@@ -19,12 +19,13 @@
     editedFace: AssetFaceResponseDto;
     assetId: string;
     assetType: AssetTypeEnum;
+    originalFileName?: string;
     onClose: () => void;
     onCreatePerson: (featurePhoto: string | null) => void;
     onReassign: (person: PersonResponseDto) => void;
   }
 
-  let { editedFace, assetId, assetType, onClose, onCreatePerson, onReassign }: Props = $props();
+  let { editedFace, assetId, assetType, originalFileName, onClose, onCreatePerson, onReassign }: Props = $props();
 
   const query = createQuery(() => ({
     ...getAllPeopleQuery({ withHidden: true, closestAssetId: editedFace.id }),
@@ -46,7 +47,13 @@
   const handleCreatePerson = async () => {
     const timeout = setTimeout(() => (isShowLoadingNewPerson = true), timeBeforeShowLoadingSpinner);
 
-    const newFeaturePhoto = await zoomImageToBase64(editedFace, assetId, assetType, assetViewerManager.imgRef);
+    const newFeaturePhoto = await zoomImageToBase64(
+      editedFace,
+      assetId,
+      assetType,
+      assetViewerManager.imgRef,
+      originalFileName,
+    );
 
     onCreatePerson(newFeaturePhoto);
 
