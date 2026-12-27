@@ -27,6 +27,7 @@ export interface TrickplayManifest {
   rows: number;
   count: number;
   sheets: number;
+  generatedAt?: number;
 }
 
 export interface VideoStats {

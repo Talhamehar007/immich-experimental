@@ -216,7 +216,7 @@
         }
         trickplay = manifest;
         const preload = new Image();
-        preload.src = getAssetTrickplaySheetUrl(currentId, 0);
+        preload.src = getAssetTrickplaySheetUrl(currentId, 0, manifest.generatedAt);
       })
       .catch(() => {});
 
@@ -1378,7 +1378,7 @@
             {duration}
             {buffered}
             {trickplay}
-            trickplaySheetUrl={(sheetIndex) => getAssetTrickplaySheetUrl(assetId, sheetIndex)}
+            trickplaySheetUrl={(sheetIndex) => getAssetTrickplaySheetUrl(assetId, sheetIndex, trickplay?.generatedAt)}
             volume={$videoViewerVolume}
             isMuted={$videoViewerMuted}
             {playbackRate}

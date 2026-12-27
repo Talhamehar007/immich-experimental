@@ -15,6 +15,7 @@ export interface TrickplayManifest {
   rows: number;
   count: number;
   sheets: number;
+  generatedAt?: number;
 }
 
 export interface TrickplayPlan {
@@ -226,7 +227,8 @@ export const getTrickplaySheetPath = (dir: string, sheetIndex: number): string =
 
 export const readTrickplayManifest = async (dir: string): Promise<TrickplayManifest | null> => {
   try {
-    const raw = await readFile(join(dir, MANIFEST_FILENAME), 'utf8');
+    const manifestPath = join(dir, MANIFEST_FILENAME);
+    const [raw, fileStat] = await Promise.all([readFile(manifestPath, 'utf8'), stat(manifestPath)]);
     const parsed = JSON.parse(raw) as TrickplayManifest;
     if (
       parsed &&
@@ -236,7 +238,13 @@ export const readTrickplayManifest = async (dir: string): Promise<TrickplayManif
       parsed.width > 0 &&
       parsed.height > 0
     ) {
-      return parsed;
+      return {
+        ...parsed,
+        generatedAt:
+          typeof parsed.generatedAt === 'number' && Number.isFinite(parsed.generatedAt)
+            ? parsed.generatedAt
+            : Math.floor(fileStat.mtimeMs),
+      };
     }
     return null;
   } catch {
@@ -635,6 +643,7 @@ const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promi
     rows: plan.rows,
     count: Math.min(plan.expectedCount, maxTilesOnSheets),
     sheets: sheets.length,
+    generatedAt: Date.now(),
   };
 
   const tmpPath = join(dir, `${MANIFEST_FILENAME}.tmp`);
