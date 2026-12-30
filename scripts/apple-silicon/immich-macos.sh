@@ -12,7 +12,13 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SOURCE_PATH="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE_PATH" ]; do
+  LINK_DIR="$(cd -P "$(dirname "$SOURCE_PATH")" && pwd)"
+  SOURCE_PATH="$(readlink "$SOURCE_PATH")"
+  [[ "$SOURCE_PATH" != /* ]] && SOURCE_PATH="${LINK_DIR}/${SOURCE_PATH}"
+done
+SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE_PATH")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 SHIM_BIN_DIR="${SCRIPT_DIR}/bin"
 COMPOSE_FILE="${REPO_ROOT}/docker/docker-compose.isolated.yml"
@@ -323,9 +329,16 @@ ensure_build_data_links() {
 }
 
 cmd_start_server() {
+  if [ "${1:-}" = "-d" ] || [ "${1:-}" = "--background" ] || [ "${1:-}" = "--daemon" ]; then
+    assert_no_prod_port_collision
+    start_server_daemon
+    return 0
+  fi
+
   assert_no_prod_port_collision
   log_info "Starting Immich Server natively outside Docker on ${IMMICH_HOST}:${IMMICH_SERVER_PORT}..."
   mkdir -p "${IMMICH_MEDIA_LOCATION}" "${IMMICH_TMP_DIR}"
+  ensure_media_markers
   ensure_build_data_links
 
   export IMMICH_HOST="${IMMICH_HOST}"
@@ -341,7 +354,8 @@ cmd_start_server() {
   export REDIS_PORT="${REDIS_PORT}"
   export REDIS_DBINDEX="${REDIS_DBINDEX}"
   export IMMICH_BUILD_DATA="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
-  export IMMICH_REAL_FFMPEG="$(resolve_real_ffmpeg)"
+  IMMICH_REAL_FFMPEG="$(resolve_real_ffmpeg)"
+  export IMMICH_REAL_FFMPEG
   export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
   export TMPDIR="${IMMICH_TMP_DIR}"
   export TEMP="${IMMICH_TMP_DIR}"
@@ -365,6 +379,130 @@ cmd_test() {
   uv run --project "${REPO_ROOT}/machine-learning" python "${SCRIPT_DIR}/test-apple-silicon.py"
 }
 
+start_ml_daemon() {
+  if [ -f "${PID_DIR}/ml.pid" ] && kill -0 "$(cat "${PID_DIR}/ml.pid")" 2>/dev/null; then
+    log_info "Native ML is already running (PID: $(cat "${PID_DIR}/ml.pid"))."
+    return 0
+  fi
+
+  log_info "Starting Machine Learning service natively outside Docker on ${IMMICH_ML_HOST}:${IMMICH_ML_PORT}..."
+  mkdir -p "${IMMICH_MEDIA_LOCATION}" "${MACHINE_LEARNING_CACHE_FOLDER}" "${IMMICH_TMP_DIR}"
+  export MACHINE_LEARNING_CACHE_FOLDER="${MACHINE_LEARNING_CACHE_FOLDER}"
+  export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
+  export MACHINE_LEARNING_MODEL_TTL="${MACHINE_LEARNING_MODEL_TTL}"
+  export MACHINE_LEARNING_APPLE_VISION_OCR="${MACHINE_LEARNING_APPLE_VISION_OCR}"
+  export TMPDIR="${IMMICH_TMP_DIR}"
+  export TEMP="${IMMICH_TMP_DIR}"
+  export TMP="${IMMICH_TMP_DIR}"
+  export XDG_CACHE_HOME="${MACHINE_LEARNING_CACHE_FOLDER}/xdg"
+  export MTL_SHADER_CACHE_DIR="${MACHINE_LEARNING_CACHE_FOLDER}/mtl"
+  mkdir -p "${XDG_CACHE_HOME}" "${MTL_SHADER_CACHE_DIR}"
+  local ml_pid
+  ml_pid="$(IMMICH_HOST="${IMMICH_ML_HOST}" IMMICH_PORT="${IMMICH_ML_PORT}" python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/ml.log" "${REPO_ROOT}/machine-learning" uv run --project "${REPO_ROOT}/machine-learning" python -m immich_ml)"
+  echo "$ml_pid" > "${PID_DIR}/ml.pid"
+  local ml_probe_host
+  ml_probe_host="$(probe_host_for "${IMMICH_ML_HOST}")"
+  log_info "Spawned ML service (PID: $ml_pid). Waiting for readiness..."
+  local attempts=0
+  until [[ "$(curl -sf --max-time 2 "http://${ml_probe_host}:${IMMICH_ML_PORT}/ping" 2>/dev/null || true)" == *pong* ]] || ! kill -0 "$ml_pid" 2>/dev/null || [ $attempts -ge 20 ]; do
+    sleep 1
+    attempts=$((attempts + 1))
+  done
+  if kill -0 "$ml_pid" 2>/dev/null && [[ "$(curl -sf --max-time 2 "http://${ml_probe_host}:${IMMICH_ML_PORT}/ping" 2>/dev/null || true)" == *pong* ]]; then
+    log_success "Native ML service is ready at http://${ml_probe_host}:${IMMICH_ML_PORT}"
+  else
+    log_warn "ML service did not report ready (or exited early). Check ${PID_DIR}/ml.log."
+    if ! kill -0 "$ml_pid" 2>/dev/null; then
+      rm -f "${PID_DIR}/ml.pid"
+    fi
+  fi
+}
+
+start_server_daemon() {
+  if [ -f "${PID_DIR}/server.pid" ] && kill -0 "$(cat "${PID_DIR}/server.pid")" 2>/dev/null; then
+    log_info "Native Server is already running (PID: $(cat "${PID_DIR}/server.pid"))."
+    return 0
+  fi
+
+  log_info "Starting Immich Server natively outside Docker on ${IMMICH_HOST}:${IMMICH_SERVER_PORT}..."
+  mkdir -p "${IMMICH_MEDIA_LOCATION}" "${IMMICH_TMP_DIR}"
+  ensure_media_markers
+  ensure_build_data_links
+  if [ ! -f "${REPO_ROOT}/server/dist/main.js" ]; then
+    log_info "Building server..."
+    (cd "${REPO_ROOT}" && pnpm --filter immich run build)
+  fi
+  export IMMICH_HOST="${IMMICH_HOST}"
+  export IMMICH_PORT="${IMMICH_SERVER_PORT}"
+  export IMMICH_CONFIG_MACHINE_LEARNING_URLS="${IMMICH_CONFIG_MACHINE_LEARNING_URLS}"
+  export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
+  export DB_HOSTNAME="${DB_HOSTNAME}"
+  export DB_PORT="${DB_PORT}"
+  export DB_USERNAME="${DB_USERNAME}"
+  export DB_PASSWORD="${DB_PASSWORD}"
+  export DB_DATABASE_NAME="${DB_DATABASE_NAME}"
+  export REDIS_HOSTNAME="${REDIS_HOSTNAME}"
+  export REDIS_PORT="${REDIS_PORT}"
+  export REDIS_DBINDEX="${REDIS_DBINDEX}"
+  export IMMICH_BUILD_DATA="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
+  IMMICH_REAL_FFMPEG="$(resolve_real_ffmpeg)"
+  export IMMICH_REAL_FFMPEG
+  export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
+  export TMPDIR="${IMMICH_TMP_DIR}"
+  export TEMP="${IMMICH_TMP_DIR}"
+  export TMP="${IMMICH_TMP_DIR}"
+  export XDG_CACHE_HOME="${MACHINE_LEARNING_CACHE_FOLDER}/xdg"
+  export MTL_SHADER_CACHE_DIR="${MACHINE_LEARNING_CACHE_FOLDER}/mtl"
+  mkdir -p "${XDG_CACHE_HOME}" "${MTL_SHADER_CACHE_DIR}"
+  export PATH="${SHIM_BIN_DIR}:${PATH}"
+  local server_pid
+  server_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/server.log" "${REPO_ROOT}/server" node "${REPO_ROOT}/server/dist/main.js")"
+  echo "$server_pid" > "${PID_DIR}/server.pid"
+  local server_probe_host
+  server_probe_host="$(probe_host_for "${IMMICH_HOST}")"
+  log_info "Spawned Immich server (PID: $(cat "${PID_DIR}/server.pid")). Waiting for /api/server/ping..."
+  local attempts=0
+  until curl -sf --max-time 2 "http://${server_probe_host}:${IMMICH_SERVER_PORT}/api/server/ping" >/dev/null 2>&1 || ! kill -0 "$server_pid" 2>/dev/null || [ $attempts -ge 30 ]; do
+    sleep 1
+    attempts=$((attempts + 1))
+  done
+  if kill -0 "$server_pid" 2>/dev/null && curl -sf --max-time 2 "http://${server_probe_host}:${IMMICH_SERVER_PORT}/api/server/ping" >/dev/null 2>&1; then
+    log_success "Immich Server is UP and responding at http://${server_probe_host}:${IMMICH_SERVER_PORT}!"
+  else
+    log_warn "Server did not respond (or exited early). Check ${PID_DIR}/server.log."
+    if ! kill -0 "$server_pid" 2>/dev/null; then
+      rm -f "${PID_DIR}/server.pid"
+    fi
+  fi
+}
+
+stop_server_process() {
+  log_info "Stopping Native Server..."
+  if [ -f "${PID_DIR}/server.pid" ]; then
+    local spid
+    spid="$(cat "${PID_DIR}/server.pid" 2>/dev/null || echo '')"
+    stop_pid_group "$spid" "Native Server"
+    rm -f "${PID_DIR}/server.pid"
+  fi
+
+  pkill -f "${REPO_ROOT}/server/dist/main.js" 2>/dev/null || true
+  stop_port_listeners "${IMMICH_SERVER_PORT}" "Native Server"
+  rm -rf "${IMMICH_TMP_DIR}"/immich-video-frames-* 2>/dev/null || true
+}
+
+stop_ml_process() {
+  log_info "Stopping Native ML..."
+  if [ -f "${PID_DIR}/ml.pid" ]; then
+    local mpid
+    mpid="$(cat "${PID_DIR}/ml.pid" 2>/dev/null || echo '')"
+    stop_pid_group "$mpid" "Native ML"
+    rm -f "${PID_DIR}/ml.pid"
+  fi
+
+  pkill -f "${REPO_ROOT}/machine-learning.*immich_ml" 2>/dev/null || true
+  stop_port_listeners "${IMMICH_ML_PORT}" "Native ML"
+}
+
 cmd_start() {
   assert_no_prod_port_collision
   log_info "Starting full isolated Immich stack (Dependencies + Native Apple Silicon ML + Server)..."
@@ -375,124 +513,32 @@ cmd_start() {
     log_success "Isolated Postgres container immich_exp_postgres is already healthy."
   fi
 
-  if [ -f "${PID_DIR}/ml.pid" ] && kill -0 "$(cat "${PID_DIR}/ml.pid")" 2>/dev/null; then
-    log_info "Native ML is already running (PID: $(cat "${PID_DIR}/ml.pid"))."
-  else
-    log_info "Starting Machine Learning service natively outside Docker on ${IMMICH_ML_HOST}:${IMMICH_ML_PORT}..."
-    mkdir -p "${IMMICH_MEDIA_LOCATION}" "${MACHINE_LEARNING_CACHE_FOLDER}" "${IMMICH_TMP_DIR}"
-    export MACHINE_LEARNING_CACHE_FOLDER="${MACHINE_LEARNING_CACHE_FOLDER}"
-    export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
-    export MACHINE_LEARNING_MODEL_TTL="${MACHINE_LEARNING_MODEL_TTL}"
-    export MACHINE_LEARNING_APPLE_VISION_OCR="${MACHINE_LEARNING_APPLE_VISION_OCR}"
-    export TMPDIR="${IMMICH_TMP_DIR}"
-    export TEMP="${IMMICH_TMP_DIR}"
-    export TMP="${IMMICH_TMP_DIR}"
-    export XDG_CACHE_HOME="${MACHINE_LEARNING_CACHE_FOLDER}/xdg"
-    export MTL_SHADER_CACHE_DIR="${MACHINE_LEARNING_CACHE_FOLDER}/mtl"
-    mkdir -p "${XDG_CACHE_HOME}" "${MTL_SHADER_CACHE_DIR}"
-    local ml_pid
-    ml_pid="$(IMMICH_HOST="${IMMICH_ML_HOST}" IMMICH_PORT="${IMMICH_ML_PORT}" python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/ml.log" "${REPO_ROOT}/machine-learning" uv run --project "${REPO_ROOT}/machine-learning" python -m immich_ml)"
-    echo "$ml_pid" > "${PID_DIR}/ml.pid"
-    local ml_probe_host
-    ml_probe_host="$(probe_host_for "${IMMICH_ML_HOST}")"
-    log_info "Spawned ML service (PID: $ml_pid). Waiting for readiness..."
-    local attempts=0
-    until [[ "$(curl -sf --max-time 2 "http://${ml_probe_host}:${IMMICH_ML_PORT}/ping" 2>/dev/null || true)" == *pong* ]] || ! kill -0 "$ml_pid" 2>/dev/null || [ $attempts -ge 20 ]; do
-      sleep 1
-      attempts=$((attempts + 1))
-    done
-    if kill -0 "$ml_pid" 2>/dev/null && [[ "$(curl -sf --max-time 2 "http://${ml_probe_host}:${IMMICH_ML_PORT}/ping" 2>/dev/null || true)" == *pong* ]]; then
-      log_success "Native ML service is ready at http://${ml_probe_host}:${IMMICH_ML_PORT}"
-    else
-      log_warn "ML service did not report ready (or exited early). Check ${PID_DIR}/ml.log."
-      if ! kill -0 "$ml_pid" 2>/dev/null; then
-        rm -f "${PID_DIR}/ml.pid"
-      fi
-    fi
-  fi
-
-  if [ -f "${PID_DIR}/server.pid" ] && kill -0 "$(cat "${PID_DIR}/server.pid")" 2>/dev/null; then
-    log_info "Native Server is already running (PID: $(cat "${PID_DIR}/server.pid"))."
-  else
-    log_info "Starting Immich Server natively outside Docker on ${IMMICH_HOST}:${IMMICH_SERVER_PORT}..."
-    mkdir -p "${IMMICH_MEDIA_LOCATION}" "${IMMICH_TMP_DIR}"
-    ensure_media_markers
-    ensure_build_data_links
-    if [ ! -f "${REPO_ROOT}/server/dist/main.js" ]; then
-      log_info "Building server..."
-      (cd "${REPO_ROOT}" && pnpm --filter immich run build)
-    fi
-    export IMMICH_HOST="${IMMICH_HOST}"
-    export IMMICH_PORT="${IMMICH_SERVER_PORT}"
-    export IMMICH_CONFIG_MACHINE_LEARNING_URLS="${IMMICH_CONFIG_MACHINE_LEARNING_URLS}"
-    export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION}"
-    export DB_HOSTNAME="${DB_HOSTNAME}"
-    export DB_PORT="${DB_PORT}"
-    export DB_USERNAME="${DB_USERNAME}"
-    export DB_PASSWORD="${DB_PASSWORD}"
-    export DB_DATABASE_NAME="${DB_DATABASE_NAME}"
-    export REDIS_HOSTNAME="${REDIS_HOSTNAME}"
-    export REDIS_PORT="${REDIS_PORT}"
-    export REDIS_DBINDEX="${REDIS_DBINDEX}"
-    export IMMICH_BUILD_DATA="${IMMICH_BUILD_DATA:-${REPO_ROOT}/.build_data}"
-    export IMMICH_REAL_FFMPEG="$(resolve_real_ffmpeg)"
-    export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
-    export TMPDIR="${IMMICH_TMP_DIR}"
-    export TEMP="${IMMICH_TMP_DIR}"
-    export TMP="${IMMICH_TMP_DIR}"
-    export XDG_CACHE_HOME="${MACHINE_LEARNING_CACHE_FOLDER}/xdg"
-    export MTL_SHADER_CACHE_DIR="${MACHINE_LEARNING_CACHE_FOLDER}/mtl"
-    mkdir -p "${XDG_CACHE_HOME}" "${MTL_SHADER_CACHE_DIR}"
-    export PATH="${SHIM_BIN_DIR}:${PATH}"
-    local server_pid
-    server_pid="$(python3 -c 'import subprocess, sys; f=open(sys.argv[1], "ab"); p=subprocess.Popen(sys.argv[3:], cwd=sys.argv[2], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); print(p.pid)' "${PID_DIR}/server.log" "${REPO_ROOT}/server" node "${REPO_ROOT}/server/dist/main.js")"
-    echo "$server_pid" > "${PID_DIR}/server.pid"
-    local server_probe_host
-    server_probe_host="$(probe_host_for "${IMMICH_HOST}")"
-    log_info "Spawned Immich server (PID: $(cat "${PID_DIR}/server.pid")). Waiting for /api/server/ping..."
-    local attempts=0
-    until curl -sf --max-time 2 "http://${server_probe_host}:${IMMICH_SERVER_PORT}/api/server/ping" >/dev/null 2>&1 || ! kill -0 "$server_pid" 2>/dev/null || [ $attempts -ge 30 ]; do
-      sleep 1
-      attempts=$((attempts + 1))
-    done
-    if kill -0 "$server_pid" 2>/dev/null && curl -sf --max-time 2 "http://${server_probe_host}:${IMMICH_SERVER_PORT}/api/server/ping" >/dev/null 2>&1; then
-      log_success "Immich Server is UP and responding at http://${server_probe_host}:${IMMICH_SERVER_PORT}!"
-    else
-      log_warn "Server did not respond (or exited early). Check ${PID_DIR}/server.log."
-      if ! kill -0 "$server_pid" 2>/dev/null; then
-        rm -f "${PID_DIR}/server.pid"
-      fi
-    fi
-  fi
+  start_ml_daemon
+  start_server_daemon
 }
 
 cmd_stop() {
   log_info "Stopping native Immich services..."
-  if [ -f "${PID_DIR}/server.pid" ]; then
-    local spid
-    spid="$(cat "${PID_DIR}/server.pid" 2>/dev/null || echo '')"
-    stop_pid_group "$spid" "Native Server"
-    rm -f "${PID_DIR}/server.pid"
-  fi
-
-  pkill -f "${REPO_ROOT}/server/dist/main.js" 2>/dev/null || true
-  stop_port_listeners "${IMMICH_SERVER_PORT}" "Native Server"
-
-  if [ -f "${PID_DIR}/ml.pid" ]; then
-    local mpid
-    mpid="$(cat "${PID_DIR}/ml.pid" 2>/dev/null || echo '')"
-    stop_pid_group "$mpid" "Native ML"
-    rm -f "${PID_DIR}/ml.pid"
-  fi
-
-  pkill -f "${REPO_ROOT}/machine-learning.*immich_ml" 2>/dev/null || true
-  stop_port_listeners "${IMMICH_ML_PORT}" "Native ML"
-
-  rm -rf "${IMMICH_TMP_DIR}"/immich-video-frames-* 2>/dev/null || true
+  stop_server_process
+  stop_ml_process
 
   if [ "${1:-}" = "--all" ]; then
     cmd_stop_deps
   fi
+}
+
+cmd_stop_server() {
+  stop_server_process
+}
+
+cmd_restart_server() {
+  assert_no_prod_port_collision
+  stop_server_process
+  start_server_daemon
+}
+
+cmd_stop_ml() {
+  stop_ml_process
 }
 
 cmd_restart() {
@@ -516,20 +562,23 @@ cmd_logs() {
 }
 
 cmd_help() {
-  echo "Usage: $0 {start|stop|restart|logs|doctor|status|start-deps|stop-deps|start-ml|start-server|test}"
+  echo "Usage: $0 {start|stop|restart|logs|doctor|status|start-deps|stop-deps|start-ml|stop-ml|start-server|stop-server|restart-server|test}"
   echo ""
   echo "Commands:"
-  echo "  start          Start isolated deps, native ML, and server with auto-readiness verification"
-  echo "  stop           Stop native server and ML processes (pass --all to also stop deps)"
-  echo "  restart        Restart native server and ML processes"
-  echo "  logs [all|ml|server] Tail or view recent runtime logs"
-  echo "  doctor         Audit hardware acceleration and verify 100% port/network isolation"
-  echo "  status         Inspect running production containers, isolated containers, and native processes"
-  echo "  start-deps     Start isolated Postgres (${DB_PORT}) and Redis (${REDIS_PORT}) containers"
-  echo "  stop-deps      Stop isolated dependency containers safely without touching production"
-  echo "  start-ml       Start native ML service with CoreML in foreground on ${IMMICH_HOST}:${IMMICH_ML_PORT}"
-  echo "  start-server   Start native Immich server in foreground on ${IMMICH_HOST}:${IMMICH_SERVER_PORT}"
-  echo "  test           Execute Apple Silicon hardware acceleration & network isolation test suite"
+  echo "  start                       Start isolated deps, native ML, and server with auto-readiness verification"
+  echo "  stop [--all]                Stop native server and ML processes (pass --all to also stop deps)"
+  echo "  restart                     Restart native server and ML processes"
+  echo "  logs [all|ml|server]        Tail or view recent runtime logs"
+  echo "  doctor                      Audit hardware acceleration and verify 100% port/network isolation"
+  echo "  status                      Inspect running production containers, isolated containers, and native processes"
+  echo "  start-deps                  Start isolated Postgres (${DB_PORT}) and Redis (${REDIS_PORT}) containers"
+  echo "  stop-deps                   Stop isolated dependency containers safely without touching production"
+  echo "  start-ml                    Start native ML service with CoreML in foreground on ${IMMICH_ML_HOST}:${IMMICH_ML_PORT}"
+  echo "  stop-ml                     Stop only the native ML service without stopping server or deps"
+  echo "  start-server [-d|--background] Start native Immich server on ${IMMICH_HOST}:${IMMICH_SERVER_PORT} (foreground by default)"
+  echo "  stop-server                 Stop only the native Immich server without stopping ML or deps"
+  echo "  restart-server              Restart only the native Immich server in background (keeps ML and deps running)"
+  echo "  test                        Execute Apple Silicon hardware acceleration & network isolation test suite"
   echo ""
   echo "Port Configuration Matrix:"
   echo "  - Immich Server:      ${IMMICH_SERVER_PORT} (Production: 2283)"
@@ -549,7 +598,10 @@ case "${1:-help}" in
   start-deps) cmd_start_deps ;;
   stop-deps) cmd_stop_deps ;;
   start-ml) cmd_start_ml ;;
-  start-server) cmd_start_server ;;
+  stop-ml) cmd_stop_ml ;;
+  start-server) cmd_start_server "${2:-}" ;;
+  stop-server) cmd_stop_server ;;
+  restart-server) cmd_restart_server ;;
   test) cmd_test ;;
   help|--help|-h) cmd_help ;;
   *)

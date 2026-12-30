@@ -105,14 +105,19 @@ All services bind strictly to `127.0.0.1` on disjoint ports and `immich_exp_netw
 # Verify CoreML, VideoToolbox, and zero port collision with production Immich
 ./scripts/apple-silicon/immich-macos.sh doctor
 
-# Start isolated Postgres (5433) + Redis (6380), Native ML (3004), and Native Server (3283)
-./scripts/apple-silicon/immich-macos.sh start
+# Start / stop / restart the full isolated stack (Postgres 5433 + Redis 6380 + Native ML 3004 + Server 3283)
+pnpm start          # or: mise //:start   | ./scripts/apple-silicon/immich-macos.sh start
+pnpm stop           # or: mise //:stop    | ./scripts/apple-silicon/immich-macos.sh stop
+pnpm restart        # or: mise //:restart | ./scripts/apple-silicon/immich-macos.sh restart
 
-# Check live service health and isolation status
-./scripts/apple-silicon/immich-macos.sh status
+# Start / stop / restart only the native server (keeps ML models and backing deps warm)
+pnpm server:start   # or: mise //:start-server   | ./scripts/apple-silicon/immich-macos.sh start-server --background
+pnpm server:stop    # or: mise //:stop-server    | ./scripts/apple-silicon/immich-macos.sh stop-server
+pnpm server:restart # or: mise //:restart-server | ./scripts/apple-silicon/immich-macos.sh restart-server
 
-# Stream server and ML logs
-./scripts/apple-silicon/immich-macos.sh logs
+# Check live service health and stream server/ML logs
+pnpm status         # or: mise //:status  | ./scripts/apple-silicon/immich-macos.sh status
+pnpm logs           # or: mise //:logs    | ./scripts/apple-silicon/immich-macos.sh logs
 ```
 
 Open **`http://127.0.0.1:3283/`**.
