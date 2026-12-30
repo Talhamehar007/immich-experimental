@@ -107,6 +107,7 @@
   let videoPlayer: HTMLVideoElement | undefined = $state();
   let isLoading = $state(true);
   let hasLoadedMetadata = $state(false);
+  let hasRenderedFrame = $state(false);
   let isPaused = $state(true);
   let currentTime = $state(0);
   let duration = $state(parseAssetDuration(asset.duration));
@@ -264,6 +265,7 @@
       isLoading = true;
       isPaused = true;
       hasLoadedMetadata = false;
+      hasRenderedFrame = false;
       isLocalAutoplayMuted = false;
       isSpeedBoostActive = false;
       suppressNextClick = false;
@@ -359,6 +361,9 @@
 
   const effectiveLoop = $derived($loopVideoPreference && loopVideo && !isAutoplayNext);
   const isControlsVisible = $derived(showControls || isPaused || isSettingsOpen || isScrubbing);
+  const shouldLimitDynamicRange = $derived(
+    Boolean(videoInfo && (videoInfo.isHdr || videoInfo.colorPrimaries === 9 || videoInfo.colorPrimaries === 12)),
+  );
 
   let useHls = $derived(
     isLiveTranscoding &&
@@ -481,6 +486,8 @@
     highBufferWatchdogPeriod: 10,
     detectStallWithCurrentTimeMs: 10_000,
     maxBufferHole: 0.5,
+    nudgeOffset: 0.1,
+    nudgeMaxRetry: 5,
     maxBufferLength: 30,
     maxMaxBufferLength: 60,
     fragLoadPolicy: {
@@ -775,6 +782,7 @@
     if (el && assetFileUrl) {
       hasFocused = false;
       hasLoadedMetadata = false;
+      hasRenderedFrame = false;
       hasAppliedInitialSettings = false;
       hasAttemptedAutoplay = false;
       hasNotifiedVideoStarted = false;
@@ -874,7 +882,26 @@
     }
   };
 
+  $effect(() => {
+    const el = videoPlayer;
+    if (!el || !isHlsElement(el)) {
+      return;
+    }
+    const nativeEl = el.nativeEl;
+    if (!nativeEl) {
+      return;
+    }
+    nativeEl.style.transform = 'translateZ(0)';
+    nativeEl.style.backfaceVisibility = 'hidden';
+    if (shouldLimitDynamicRange) {
+      nativeEl.style.setProperty('dynamic-range-limit', 'standard');
+    } else {
+      nativeEl.style.removeProperty('dynamic-range-limit');
+    }
+  });
+
   const handleLoadedData = (video: HTMLVideoElement) => {
+    hasRenderedFrame = true;
     isLoading = false;
     if ($autoPlayVideo && video.paused && !pendingResume) {
       void handleCanPlay(video);
@@ -1446,10 +1473,8 @@
         />
       </div>
     {:else}
-      <!-- Video Element Area with Gestures -->
       <div
         role="presentation"
-        style="contain: layout paint size;"
         class="relative flex size-full items-center justify-center overflow-hidden"
         onclick={handleVideoAreaClick}
         onpointerdown={handleVideoPointerDown}
@@ -1457,8 +1482,7 @@
         onpointercancel={handleVideoPointerCancel}
         onpointerleave={handleVideoPointerCancel}
       >
-        <!-- Instant placeholder underneath video while loading/switching to prevent black flash -->
-        {#if !hasLoadedMetadata}
+        {#if !hasRenderedFrame}
           <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
             {#if asset.thumbhash}
               <Thumbhash
@@ -1502,6 +1526,7 @@
             }}
             onended={handleVideoEnded}
             onplaying={(e: Event) => {
+              hasRenderedFrame = true;
               if (hasFocused) {
                 return;
               }
@@ -1509,7 +1534,6 @@
               hasFocused = true;
             }}
             onclose={onClose}
-            poster={getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Preview, cacheKey })}
           ></hls-video>
         {:else}
           <video
@@ -1522,8 +1546,8 @@
             disablePictureInPicture={!extendedControls}
             playsinline
             {...useSwipe(onSwipe)}
-            style:dynamic-range-limit={videoInfo?.isHdr ? 'standard' : undefined}
-            class="size-full {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
+            style:dynamic-range-limit={shouldLimitDynamicRange ? 'standard' : undefined}
+            class="size-full transform-gpu backface-hidden {fitMode === 'cover' ? 'object-cover' : 'object-contain'}"
             onloadedmetadata={(e) => handleLoadedMetadata(e.currentTarget)}
             onloadeddata={(e) => handleLoadedData(e.currentTarget)}
             oncanplay={(e) => handleCanPlay(e.currentTarget)}
@@ -1542,6 +1566,7 @@
             }}
             onended={handleVideoEnded}
             onplaying={(e) => {
+              hasRenderedFrame = true;
               if (hasFocused) {
                 return;
               }

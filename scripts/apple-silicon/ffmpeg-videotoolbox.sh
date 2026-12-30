@@ -239,7 +239,7 @@ while [ $i -lt ${#ARGS[@]} ]; do
         if [[ "$next" == *"p=bt2020"* ]] || [[ "$next" == *"format=yuv420p10le"* ]]; then
           next="$(printf '%s' "$next" | sed -E 's/tonemapx=[^,;[]*/format=yuv420p10le/g')"
         else
-          next="$(printf '%s' "$next" | sed -E 's/tonemapx=[^,;[]*/format=yuv420p/g')"
+          next="$(printf '%s' "$next" | sed -E 's/tonemapx=[^,;[]*/sidedata=mode=delete,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709/g')"
           NEW_ARGS+=("-color_primaries" "bt709" "-color_trc" "bt709" "-colorspace" "bt709")
         fi
       fi

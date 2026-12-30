@@ -4240,6 +4240,41 @@ describe(MediaService.name, () => {
       );
     });
 
+    it('should tone-map rotated HDR videos via Metal scale_vt and strip HDR side data for videotoolbox hw decode', async () => {
+      sut.videoInterfaces = { dri: [], mali: false };
+      mocks.assetJob.getForVideoConversion.mockResolvedValue({
+        ...asset,
+        ...probeStub.videoStreamHDR,
+        videoStream: {
+          ...probeStub.videoStreamHDR.videoStream!,
+          width: 3840,
+          height: 2160,
+          rotation: 90,
+        },
+      });
+      mocks.systemMetadata.get.mockResolvedValue({
+        ffmpeg: {
+          accel: TranscodeHardwareAcceleration.Videotoolbox,
+          accelDecode: true,
+          targetVideoCodec: VideoCodec.Hevc,
+          targetResolution: '1080',
+          transcode: TranscodePolicy.All,
+        },
+      });
+      await expect(sut.handleVideoConversion({ id: 'video-id' })).resolves.toBe(JobStatus.Success);
+      expect(mocks.media.transcode).toHaveBeenCalledWith(
+        '/original/path.ext',
+        expect.any(String),
+        expect.objectContaining({
+          inputOptions: ['-init_hw_device', 'videotoolbox=vt', '-filter_hw_device', 'vt', '-hwaccel', 'videotoolbox'],
+          outputOptions: expect.arrayContaining([
+            '-vf',
+            'sidedata=mode=delete,format=p010le,hwupload,scale_vt=w=1080:h=-2:color_primaries=bt709:color_transfer=bt709:color_matrix=bt709',
+          ]),
+        }),
+      );
+    });
+
     it('should tonemap when policy is required and video is hdr', async () => {
       mocks.assetJob.getForVideoConversion.mockResolvedValue({ ...asset, ...probeStub.videoStreamHDR });
       mocks.systemMetadata.get.mockResolvedValue({ ffmpeg: { transcode: TranscodePolicy.Required } });

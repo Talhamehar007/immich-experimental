@@ -1117,10 +1117,15 @@ export class VideotoolboxSwDecodeConfig extends BaseHWConfig {
 
   getEncoderOptions(): string[] {
     const options: string[] = ['-allow_sw', '1'];
+    if (this.tune.strictGop) {
+      options.push('-flags', '+cgop', '-sc_threshold', '0');
+    }
     if (this.tune.lowLatency) {
       options.push('-prio_speed', '1', '-bf', '0');
       if (this.config.targetVideoCodec === VideoCodec.Hevc) {
-        options.push('-profile:v', 'main');
+        options.push('-profile:v', 'main', '-bsf:v', 'filter_units=remove_types=32|33|34');
+      } else if (this.config.targetVideoCodec === VideoCodec.H264) {
+        options.push('-bsf:v', 'filter_units=remove_types=7|8');
       }
     }
     return options;
@@ -1150,17 +1155,36 @@ export class VideotoolboxSwDecodeConfig extends BaseHWConfig {
 export class VideotoolboxHwDecodeConfig extends VideotoolboxSwDecodeConfig {
   private static readonly HW_DECODE_CODECS = new Set(['h264', 'hevc', 'prores', 'mpeg2video', 'mpeg1video']);
 
+  private canHwDecode(videoStream: VideoStreamInfo) {
+    return (
+      Boolean(videoStream.codecName) &&
+      VideotoolboxHwDecodeConfig.HW_DECODE_CODECS.has(videoStream.codecName!.toLowerCase())
+    );
+  }
+
   private canUseZeroCopyScale(videoStream: VideoStreamInfo) {
     const isSupportedPixelFormat =
       videoStream.pixelFormat.endsWith('420p') ||
       (this.shouldToneMap(videoStream) && videoStream.pixelFormat.endsWith('420p10le'));
     return (
-      this.tune.lowLatency &&
-      videoStream.rotation === 0 &&
-      isSupportedPixelFormat &&
-      Boolean(videoStream.codecName) &&
-      VideotoolboxHwDecodeConfig.HW_DECODE_CODECS.has(videoStream.codecName!.toLowerCase())
+      this.tune.lowLatency && videoStream.rotation === 0 && isSupportedPixelFormat && this.canHwDecode(videoStream)
     );
+  }
+
+  private canUseHardwareUploadToneMap(videoStream: VideoStreamInfo) {
+    return this.shouldToneMap(videoStream) && !this.canUseZeroCopyScale(videoStream);
+  }
+
+  private getScaleVtFilter(videoStream: VideoStreamInfo, toneMap: boolean) {
+    const scaleArgs: string[] = [];
+    if (this.shouldScale(videoStream)) {
+      const targetResolution = this.getTargetResolution(videoStream);
+      scaleArgs.push(this.isFrameVertical(videoStream) ? `w=${targetResolution}:h=-2` : `w=-2:h=${targetResolution}`);
+    }
+    if (toneMap) {
+      scaleArgs.push('color_primaries=bt709', 'color_transfer=bt709', 'color_matrix=bt709');
+    }
+    return `scale_vt=${scaleArgs.join(':')}`;
   }
 
   getBaseInputOptions(videoStream?: VideoStreamInfo): string[] {
@@ -1176,6 +1200,11 @@ export class VideotoolboxHwDecodeConfig extends VideotoolboxSwDecodeConfig {
         'videotoolbox_vld',
       ];
     }
+    if (videoStream && this.canUseHardwareUploadToneMap(videoStream)) {
+      return this.canHwDecode(videoStream)
+        ? ['-init_hw_device', 'videotoolbox=vt', '-filter_hw_device', 'vt', '-hwaccel', 'videotoolbox']
+        : ['-init_hw_device', 'videotoolbox=vt', '-filter_hw_device', 'vt'];
+    }
     return ['-hwaccel', 'videotoolbox'];
   }
 
@@ -1185,17 +1214,11 @@ export class VideotoolboxHwDecodeConfig extends VideotoolboxSwDecodeConfig {
       if (!this.shouldScale(videoStream) && !toneMap) {
         return [];
       }
-      const scaleArgs: string[] = [];
-      if (this.shouldScale(videoStream)) {
-        const targetResolution = this.getTargetResolution(videoStream);
-        scaleArgs.push(
-          this.isFrameVertical(videoStream) ? `w=${targetResolution}:h=-2` : `w=-2:h=${targetResolution}`,
-        );
-      }
-      if (toneMap) {
-        scaleArgs.push('color_primaries=bt709', 'color_transfer=bt709', 'color_matrix=bt709');
-      }
-      return [`scale_vt=${scaleArgs.join(':')}`];
+      const scaleFilter = this.getScaleVtFilter(videoStream, toneMap);
+      return toneMap ? ['sidedata=mode=delete', scaleFilter] : [scaleFilter];
+    }
+    if (this.canUseHardwareUploadToneMap(videoStream)) {
+      return ['sidedata=mode=delete', 'format=p010le', 'hwupload', this.getScaleVtFilter(videoStream, true)];
     }
     return super.getFilterOptions(videoStream);
   }
