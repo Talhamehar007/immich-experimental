@@ -515,7 +515,10 @@
   {/if}
 
   <!-- Asset Viewer -->
-  <div data-testid="viewer-content" class="relative z-0 col-span-4 col-start-1 row-span-full row-start-1">
+  <div
+    data-testid="viewer-content"
+    class="relative z-0 col-span-4 col-start-1 row-span-full row-start-1 overflow-hidden"
+  >
     {#if viewerKind === 'StackVideoViewer'}
       <VideoWrapperViewer
         asset={previewStackedAsset!}
@@ -603,7 +606,7 @@
       transition:fly={{ duration: 150 }}
       data-testid="detail-panel"
       class={[
-        'row-span-4 row-start-1 overflow-y-auto bg-light transition-all dark:border-l dark:border-s-immich-dark-gray',
+        'z-10 row-span-4 row-start-1 overflow-y-auto bg-light transition-all dark:border-l dark:border-s-immich-dark-gray',
         showDetailPanel ? 'w-90' : 'w-100',
       ]}
       translate="yes"
@@ -617,7 +620,7 @@
   {/if}
 
   {#if stack && withStacked && !assetViewerManager.isShowEditor && $slideshowState === SlideshowState.None}
-    <div data-testid="stack-slideshow" class="absolute bottom-0 col-span-4 col-start-1 w-fit max-w-full">
+    <div data-testid="stack-slideshow" class="absolute bottom-0 z-10 col-span-4 col-start-1 w-fit max-w-full">
       <div class="no-wrap horizontal-scrollbar relative flex flex-row overflow-x-auto overflow-y-hidden">
         {#each stack.assets as stackedAsset (stackedAsset.id)}
           <div
@@ -654,7 +657,7 @@
     <div
       transition:fly={{ duration: 150 }}
       id="activity-panel"
-      class="row-span-5 row-start-1 w-90 overflow-y-auto transition-all md:w-115 dark:border-l dark:border-s-immich-dark-gray"
+      class="z-10 row-span-5 row-start-1 w-90 overflow-y-auto transition-all md:w-115 dark:border-l dark:border-s-immich-dark-gray"
       translate="yes"
     >
       <ActivityViewer
