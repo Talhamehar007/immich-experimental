@@ -33,7 +33,7 @@
   import { QueryClientProvider } from '@tanstack/svelte-query';
   import { En } from 'media-chrome/lang/en';
   import { addTranslation } from 'media-chrome/utils/i18n';
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import { t } from 'svelte-i18n';
   import { get } from 'svelte/store';
   import { afterNavigate, beforeNavigate } from '$app/navigation';
@@ -173,7 +173,7 @@
   $effect(() => {
     const themeConfig = publicConfigQuery.data?.theme;
     if (themeConfig) {
-      themePresetManager.syncServerPolicy(themeConfig);
+      untrack(() => themePresetManager.syncServerPolicy(themeConfig));
     }
   });
 

@@ -12,7 +12,7 @@ import { browser } from '$app/env';
 const STORAGE_STATE_KEY = 'lumina-theme-state';
 const STORAGE_ACTIVE_CSS_KEY = 'lumina-active-theme-css';
 const STORAGE_ACTIVE_ID_KEY = 'lumina-active-theme-id';
-const STYLE_ELEMENT_ID = 'lumina-active-theme';
+const CUSTOM_LINK_ID = 'lumina-custom-theme';
 const CUSTOM_THEME_PREFIX = 'custom:';
 
 export interface ServerThemePolicy {
@@ -60,6 +60,8 @@ class ThemePresetManager {
   #serverPolicy = $state<ServerThemePolicy>({ ...defaultServerPolicy });
   #previewCss = $state<string | null>(null);
   #initialized = false;
+  #currentBlobUrl: string | null = null;
+  #appliedCustomCss = '';
 
   get presets(): readonly PresetTheme[] {
     return PRESET_THEMES;
@@ -106,7 +108,7 @@ class ThemePresetManager {
     return limit > 0 && this.#customThemes.length >= limit;
   }
 
-  get activeCss(): string {
+  get activeCustomCss(): string {
     if (this.#previewCss !== null) {
       return this.#previewCss;
     }
@@ -117,7 +119,7 @@ class ThemePresetManager {
       return this.#customThemes.find((theme) => theme.id === customId)?.css ?? '';
     }
 
-    return getPresetTheme(id).css;
+    return '';
   }
 
   init() {
@@ -145,7 +147,7 @@ class ThemePresetManager {
     if (!policy) {
       return;
     }
-    this.#serverPolicy = {
+    const next: ServerThemePolicy = {
       preset: typeof policy.preset === 'string' && policy.preset ? policy.preset : defaultServerPolicy.preset,
       allowUserThemes:
         typeof policy.allowUserThemes === 'boolean' ? policy.allowUserThemes : defaultServerPolicy.allowUserThemes,
@@ -156,6 +158,18 @@ class ThemePresetManager {
       maxCustomCssBytes:
         typeof policy.maxCustomCssBytes === 'number' ? policy.maxCustomCssBytes : defaultServerPolicy.maxCustomCssBytes,
     };
+
+    if (
+      next.preset === this.#serverPolicy.preset &&
+      next.allowUserThemes === this.#serverPolicy.allowUserThemes &&
+      next.maxCustomThemesPerUser === this.#serverPolicy.maxCustomThemesPerUser &&
+      next.maxCustomCssBytes === this.#serverPolicy.maxCustomCssBytes
+    ) {
+      this.#applyToDom();
+      return;
+    }
+
+    this.#serverPolicy = next;
     this.#applyToDom();
   }
 
@@ -363,40 +377,69 @@ class ThemePresetManager {
     }
   }
 
+  #applyCustomStylesheet(css: string) {
+    const existing = document.querySelector<HTMLLinkElement>(`link#${CUSTOM_LINK_ID}`);
+    if (css === this.#appliedCustomCss && Boolean(css) === Boolean(existing)) {
+      return;
+    }
+
+    const previousBlobUrl = this.#currentBlobUrl;
+    this.#appliedCustomCss = css;
+
+    if (!css) {
+      existing?.remove();
+      this.#currentBlobUrl = null;
+      if (previousBlobUrl) {
+        URL.revokeObjectURL(previousBlobUrl);
+      }
+      return;
+    }
+
+    const blobUrl = URL.createObjectURL(new Blob([css], { type: 'text/css' }));
+    this.#currentBlobUrl = blobUrl;
+
+    if (existing) {
+      const oldHref = existing.href;
+      existing.href = blobUrl;
+      if (oldHref.startsWith('blob:') && oldHref !== blobUrl) {
+        URL.revokeObjectURL(oldHref);
+      }
+    } else {
+      const link = document.createElement('link');
+      link.id = CUSTOM_LINK_ID;
+      link.rel = 'stylesheet';
+      link.href = blobUrl;
+      const customCssLink = document.querySelector('link[rel="stylesheet"][href^="/custom.css"]');
+      if (customCssLink?.parentNode) {
+        customCssLink.parentNode.insertBefore(link, customCssLink);
+      } else {
+        document.head.append(link);
+      }
+    }
+
+    if (previousBlobUrl && previousBlobUrl !== blobUrl) {
+      URL.revokeObjectURL(previousBlobUrl);
+    }
+  }
+
   #applyToDom(syncCache = true) {
     if (!browser) {
       return;
     }
-    const css = this.activeCss;
-    const effectiveId = this.effectiveThemeId;
-
-    let styleEl = document.querySelector<HTMLStyleElement>(`style#${STYLE_ELEMENT_ID}`);
-    if (css) {
-      if (!styleEl) {
-        styleEl = document.createElement('style');
-        styleEl.id = STYLE_ELEMENT_ID;
-        const customCssLink = document.querySelector('link[rel="stylesheet"][href^="/custom.css"]');
-        if (customCssLink?.parentNode) {
-          customCssLink.parentNode.insertBefore(styleEl, customCssLink);
-        } else {
-          document.head.append(styleEl);
-        }
-      }
-      styleEl.textContent = css;
-    } else if (styleEl) {
-      styleEl.textContent = '';
-    }
+    const customCss = this.activeCustomCss;
+    const effectiveId = this.#previewCss === null ? this.effectiveThemeId : 'preview';
 
     document.documentElement.dataset.luminaTheme = effectiveId;
+    this.#applyCustomStylesheet(customCss);
 
     if (syncCache) {
       try {
-        if (css) {
-          localStorage.setItem(STORAGE_ACTIVE_CSS_KEY, css);
+        if (customCss) {
+          localStorage.setItem(STORAGE_ACTIVE_CSS_KEY, customCss);
         } else {
           localStorage.removeItem(STORAGE_ACTIVE_CSS_KEY);
         }
-        localStorage.setItem(STORAGE_ACTIVE_ID_KEY, effectiveId);
+        localStorage.setItem(STORAGE_ACTIVE_ID_KEY, this.effectiveThemeId);
       } catch {
         // ignore storage quota errors
       }

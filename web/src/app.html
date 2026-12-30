@@ -83,17 +83,19 @@
         if (params.get('resetTheme') === '1') {
           localStorage.removeItem('lumina-active-theme-css');
           localStorage.setItem('lumina-active-theme-id', 'default');
+          document.documentElement.dataset.luminaTheme = 'default';
         } else {
-          const activeCss = localStorage.getItem('lumina-active-theme-css');
           const activeId = localStorage.getItem('lumina-active-theme-id');
           if (activeId) {
             document.documentElement.dataset.luminaTheme = activeId;
           }
+          const activeCss = localStorage.getItem('lumina-active-theme-css');
           if (activeCss) {
-            const style = document.createElement('style');
-            style.id = 'lumina-active-theme';
-            style.textContent = activeCss;
-            document.head.append(style);
+            const link = document.createElement('link');
+            link.id = 'lumina-custom-theme';
+            link.rel = 'stylesheet';
+            link.href = URL.createObjectURL(new Blob([activeCss], { type: 'text/css' }));
+            document.head.append(link);
           }
         }
       } catch {

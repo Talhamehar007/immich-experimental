@@ -1,0 +1,478 @@
+html[data-lumina-theme='midnight-ocean'],
+html.light[data-lumina-theme='midnight-ocean'] {
+  --immich-ui-primary-50: #f0f9ff;
+  --immich-ui-primary-100: #e0f2fe;
+  --immich-ui-primary-200: #bae6fd;
+  --immich-ui-primary-300: #7dd3fc;
+  --immich-ui-primary-400: #38bdf8;
+  --immich-ui-primary-500: #0284c7;
+  --immich-ui-primary-600: #0369a1;
+  --immich-ui-primary-700: #075985;
+  --immich-ui-primary-800: #0c4a6e;
+  --immich-ui-primary-900: #082f49;
+  --immich-ui-primary-950: #051e30;
+  --immich-ui-light-50: #f8fafc;
+  --immich-ui-light-100: #f1f5f9;
+  --immich-ui-light-200: #e2e8f0;
+  --immich-ui-light-300: #cbd5e1;
+  --immich-ui-light-400: #94a3b8;
+  --immich-ui-light-500: #64748b;
+  --immich-ui-light-600: #475569;
+  --immich-ui-light-700: #334155;
+  --immich-ui-light-800: #1e293b;
+  --immich-ui-light-900: #0f172a;
+  --immich-ui-light-950: #0b1120;
+  --immich-ui-dark-50: #0b1120;
+  --immich-ui-dark-100: #0f172a;
+  --immich-ui-dark-200: #1e293b;
+  --immich-ui-dark-300: #334155;
+  --immich-ui-dark-400: #475569;
+  --immich-ui-dark-500: #64748b;
+  --immich-ui-dark-600: #94a3b8;
+  --immich-ui-dark-700: #cbd5e1;
+  --immich-ui-dark-800: #e2e8f0;
+  --immich-ui-dark-900: #f1f5f9;
+  --immich-ui-dark-950: #f8fafc;
+  --immich-ui-light: #f8fafc;
+  --immich-ui-dark: #0f172a;
+  --immich-ui-muted: #64748b;
+  --immich-ui-gray: #f1f5f9;
+  --immich-ui-default-border: #cbd5e1;
+  --immich-primary: 2 132 199;
+  --immich-bg: 248 250 252;
+  --immich-fg: 15 23 42;
+}
+
+html.dark[data-lumina-theme='midnight-ocean'] {
+  --immich-ui-primary-50: #0c1c2e;
+  --immich-ui-primary-100: #102840;
+  --immich-ui-primary-200: #143858;
+  --immich-ui-primary-300: #194d78;
+  --immich-ui-primary-400: #2474ad;
+  --immich-ui-primary-500: #38bdf8;
+  --immich-ui-primary-600: #7dd3fc;
+  --immich-ui-primary-700: #bae6fd;
+  --immich-ui-primary-800: #e0f2fe;
+  --immich-ui-primary-900: #f0f9ff;
+  --immich-ui-primary-950: #f8fcff;
+  --immich-ui-light-50: #0b1120;
+  --immich-ui-light-100: #0f172a;
+  --immich-ui-light-200: #1e293b;
+  --immich-ui-light-300: #334155;
+  --immich-ui-light-400: #475569;
+  --immich-ui-light-500: #64748b;
+  --immich-ui-light-600: #94a3b8;
+  --immich-ui-light-700: #cbd5e1;
+  --immich-ui-light-800: #e2e8f0;
+  --immich-ui-light-900: #f1f5f9;
+  --immich-ui-light-950: #f8fafc;
+  --immich-ui-dark-50: #f8fafc;
+  --immich-ui-dark-100: #f1f5f9;
+  --immich-ui-dark-200: #e2e8f0;
+  --immich-ui-dark-300: #cbd5e1;
+  --immich-ui-dark-400: #94a3b8;
+  --immich-ui-dark-500: #64748b;
+  --immich-ui-dark-600: #475569;
+  --immich-ui-dark-700: #334155;
+  --immich-ui-dark-800: #1e293b;
+  --immich-ui-dark-900: #0f172a;
+  --immich-ui-dark-950: #0b1120;
+  --immich-ui-light: #0b1120;
+  --immich-ui-dark: #e2e8f0;
+  --immich-ui-muted: #94a3b8;
+  --immich-ui-gray: #111b2e;
+  --immich-ui-default-border: #1e293b;
+  --immich-dark-primary: 56 189 248;
+  --immich-dark-bg: 11 17 32;
+  --immich-dark-fg: 226 232 240;
+  --immich-dark-gray: 23 33 54;
+}
+
+html.light[data-lumina-theme='midnight-ocean'],
+html.dark[data-lumina-theme='midnight-ocean'] {
+  background-color: var(--immich-ui-light);
+}
+
+html[data-lumina-theme='nordic-frost'],
+html.light[data-lumina-theme='nordic-frost'] {
+  --immich-ui-primary-50: #f2f6fa;
+  --immich-ui-primary-100: #e2ebf3;
+  --immich-ui-primary-200: #c7d8e8;
+  --immich-ui-primary-300: #9ebad5;
+  --immich-ui-primary-400: #7196bc;
+  --immich-ui-primary-500: #4c6b94;
+  --immich-ui-primary-600: #3f5a7e;
+  --immich-ui-primary-700: #344a67;
+  --immich-ui-primary-800: #2a3c54;
+  --immich-ui-primary-900: #213042;
+  --immich-ui-primary-950: #16202c;
+  --immich-ui-light-50: #f5f7fa;
+  --immich-ui-light-100: #eceff4;
+  --immich-ui-light-200: #e5e9f0;
+  --immich-ui-light-300: #d8dee9;
+  --immich-ui-light-400: #a5b1c2;
+  --immich-ui-light-500: #7b88a1;
+  --immich-ui-light-600: #5b667a;
+  --immich-ui-light-700: #4c566a;
+  --immich-ui-light-800: #434c5e;
+  --immich-ui-light-900: #3b4252;
+  --immich-ui-light-950: #2e3440;
+  --immich-ui-dark-50: #2e3440;
+  --immich-ui-dark-100: #3b4252;
+  --immich-ui-dark-200: #434c5e;
+  --immich-ui-dark-300: #4c566a;
+  --immich-ui-dark-400: #5b667a;
+  --immich-ui-dark-500: #7b88a1;
+  --immich-ui-dark-600: #a5b1c2;
+  --immich-ui-dark-700: #d8dee9;
+  --immich-ui-dark-800: #e5e9f0;
+  --immich-ui-dark-900: #eceff4;
+  --immich-ui-dark-950: #f5f7fa;
+  --immich-ui-light: #f5f7fa;
+  --immich-ui-dark: #2e3440;
+  --immich-ui-muted: #5b667a;
+  --immich-ui-gray: #eceff4;
+  --immich-ui-default-border: #d8dee9;
+  --immich-primary: 76 107 148;
+  --immich-bg: 245 247 250;
+  --immich-fg: 46 52 64;
+}
+
+html.dark[data-lumina-theme='nordic-frost'] {
+  --immich-ui-primary-50: #26343d;
+  --immich-ui-primary-100: #2d414d;
+  --immich-ui-primary-200: #395566;
+  --immich-ui-primary-300: #4a6e82;
+  --immich-ui-primary-400: #6494aa;
+  --immich-ui-primary-500: #88c0d0;
+  --immich-ui-primary-600: #9fd0de;
+  --immich-ui-primary-700: #b8dfea;
+  --immich-ui-primary-800: #d2edf5;
+  --immich-ui-primary-900: #e8f6fa;
+  --immich-ui-primary-950: #f4fbfd;
+  --immich-ui-light-50: #2e3440;
+  --immich-ui-light-100: #3b4252;
+  --immich-ui-light-200: #434c5e;
+  --immich-ui-light-300: #4c566a;
+  --immich-ui-light-400: #5b667a;
+  --immich-ui-light-500: #7b88a1;
+  --immich-ui-light-600: #a5b1c2;
+  --immich-ui-light-700: #d8dee9;
+  --immich-ui-light-800: #e5e9f0;
+  --immich-ui-light-900: #eceff4;
+  --immich-ui-light-950: #f5f7fa;
+  --immich-ui-dark-50: #f5f7fa;
+  --immich-ui-dark-100: #eceff4;
+  --immich-ui-dark-200: #e5e9f0;
+  --immich-ui-dark-300: #d8dee9;
+  --immich-ui-dark-400: #a5b1c2;
+  --immich-ui-dark-500: #7b88a1;
+  --immich-ui-dark-600: #5b667a;
+  --immich-ui-dark-700: #4c566a;
+  --immich-ui-dark-800: #434c5e;
+  --immich-ui-dark-900: #3b4252;
+  --immich-ui-dark-950: #2e3440;
+  --immich-ui-light: #242933;
+  --immich-ui-dark: #eceff4;
+  --immich-ui-muted: #a5b1c2;
+  --immich-ui-gray: #2e3440;
+  --immich-ui-default-border: #3b4252;
+  --immich-dark-primary: 136 192 208;
+  --immich-dark-bg: 36 41 51;
+  --immich-dark-fg: 236 239 244;
+  --immich-dark-gray: 59 66 82;
+}
+
+html.light[data-lumina-theme='nordic-frost'],
+html.dark[data-lumina-theme='nordic-frost'] {
+  background-color: var(--immich-ui-light);
+}
+
+html[data-lumina-theme='catppuccin'],
+html.light[data-lumina-theme='catppuccin'] {
+  --immich-ui-primary-50: #f5f0ff;
+  --immich-ui-primary-100: #ece0ff;
+  --immich-ui-primary-200: #d8c2ff;
+  --immich-ui-primary-300: #bd96ff;
+  --immich-ui-primary-400: #9f66fa;
+  --immich-ui-primary-500: #7c3aed;
+  --immich-ui-primary-600: #6a28d9;
+  --immich-ui-primary-700: #581fb8;
+  --immich-ui-primary-800: #481a96;
+  --immich-ui-primary-900: #391578;
+  --immich-ui-primary-950: #240c4f;
+  --immich-ui-light-50: #eff1f5;
+  --immich-ui-light-100: #e6e9ef;
+  --immich-ui-light-200: #dce0e8;
+  --immich-ui-light-300: #ccd0da;
+  --immich-ui-light-400: #9ca0b0;
+  --immich-ui-light-500: #7c7f93;
+  --immich-ui-light-600: #6c6f85;
+  --immich-ui-light-700: #585b70;
+  --immich-ui-light-800: #45475a;
+  --immich-ui-light-900: #313244;
+  --immich-ui-light-950: #1e1e2e;
+  --immich-ui-dark-50: #1e1e2e;
+  --immich-ui-dark-100: #313244;
+  --immich-ui-dark-200: #45475a;
+  --immich-ui-dark-300: #585b70;
+  --immich-ui-dark-400: #6c6f85;
+  --immich-ui-dark-500: #7c7f93;
+  --immich-ui-dark-600: #9ca0b0;
+  --immich-ui-dark-700: #ccd0da;
+  --immich-ui-dark-800: #dce0e8;
+  --immich-ui-dark-900: #e6e9ef;
+  --immich-ui-dark-950: #eff1f5;
+  --immich-ui-light: #eff1f5;
+  --immich-ui-dark: #4c4f69;
+  --immich-ui-muted: #6c6f85;
+  --immich-ui-gray: #e6e9ef;
+  --immich-ui-default-border: #ccd0da;
+  --immich-primary: 124 58 237;
+  --immich-bg: 239 241 245;
+  --immich-fg: 76 79 105;
+}
+
+html.dark[data-lumina-theme='catppuccin'] {
+  --immich-ui-primary-50: #272038;
+  --immich-ui-primary-100: #34294c;
+  --immich-ui-primary-200: #47376b;
+  --immich-ui-primary-300: #624b94;
+  --immich-ui-primary-400: #9272cc;
+  --immich-ui-primary-500: #cba6f7;
+  --immich-ui-primary-600: #d8bbf9;
+  --immich-ui-primary-700: #e4cffb;
+  --immich-ui-primary-800: #efe2fd;
+  --immich-ui-primary-900: #f7f1fe;
+  --immich-ui-primary-950: #fcf9ff;
+  --immich-ui-light-50: #1e1e2e;
+  --immich-ui-light-100: #313244;
+  --immich-ui-light-200: #45475a;
+  --immich-ui-light-300: #585b70;
+  --immich-ui-light-400: #6c6f85;
+  --immich-ui-light-500: #7c7f93;
+  --immich-ui-light-600: #9ca0b0;
+  --immich-ui-light-700: #ccd0da;
+  --immich-ui-light-800: #dce0e8;
+  --immich-ui-light-900: #e6e9ef;
+  --immich-ui-light-950: #eff1f5;
+  --immich-ui-dark-50: #eff1f5;
+  --immich-ui-dark-100: #e6e9ef;
+  --immich-ui-dark-200: #dce0e8;
+  --immich-ui-dark-300: #ccd0da;
+  --immich-ui-dark-400: #9ca0b0;
+  --immich-ui-dark-500: #7c7f93;
+  --immich-ui-dark-600: #6c6f85;
+  --immich-ui-dark-700: #585b70;
+  --immich-ui-dark-800: #45475a;
+  --immich-ui-dark-900: #313244;
+  --immich-ui-dark-950: #1e1e2e;
+  --immich-ui-light: #1e1e2e;
+  --immich-ui-dark: #cdd6f4;
+  --immich-ui-muted: #a6adc8;
+  --immich-ui-gray: #181825;
+  --immich-ui-default-border: #313244;
+  --immich-dark-primary: 203 166 247;
+  --immich-dark-bg: 30 30 46;
+  --immich-dark-fg: 205 214 244;
+  --immich-dark-gray: 49 50 68;
+}
+
+html.light[data-lumina-theme='catppuccin'],
+html.dark[data-lumina-theme='catppuccin'] {
+  background-color: var(--immich-ui-light);
+}
+
+html[data-lumina-theme='forest-moss'],
+html.light[data-lumina-theme='forest-moss'] {
+  --immich-ui-primary-50: #ecfdf5;
+  --immich-ui-primary-100: #d1fae5;
+  --immich-ui-primary-200: #a7f3d0;
+  --immich-ui-primary-300: #6ee7b7;
+  --immich-ui-primary-400: #34d399;
+  --immich-ui-primary-500: #059669;
+  --immich-ui-primary-600: #047857;
+  --immich-ui-primary-700: #065f46;
+  --immich-ui-primary-800: #064e3b;
+  --immich-ui-primary-900: #053b2d;
+  --immich-ui-primary-950: #02261d;
+  --immich-ui-light-50: #f6f9f7;
+  --immich-ui-light-100: #ebf2ee;
+  --immich-ui-light-200: #d8e6de;
+  --immich-ui-light-300: #bfd4c8;
+  --immich-ui-light-400: #8ea89a;
+  --immich-ui-light-500: #627d6f;
+  --immich-ui-light-600: #465e52;
+  --immich-ui-light-700: #2f453b;
+  --immich-ui-light-800: #1f332a;
+  --immich-ui-light-900: #13201b;
+  --immich-ui-light-950: #0c1411;
+  --immich-ui-dark-50: #0c1411;
+  --immich-ui-dark-100: #13201b;
+  --immich-ui-dark-200: #1f332a;
+  --immich-ui-dark-300: #2f453b;
+  --immich-ui-dark-400: #465e52;
+  --immich-ui-dark-500: #627d6f;
+  --immich-ui-dark-600: #8ea89a;
+  --immich-ui-dark-700: #bfd4c8;
+  --immich-ui-dark-800: #d8e6de;
+  --immich-ui-dark-900: #ebf2ee;
+  --immich-ui-dark-950: #f6f9f7;
+  --immich-ui-light: #f6f9f7;
+  --immich-ui-dark: #13201b;
+  --immich-ui-muted: #465e52;
+  --immich-ui-gray: #ebf2ee;
+  --immich-ui-default-border: #bfd4c8;
+  --immich-primary: 5 150 105;
+  --immich-bg: 246 249 247;
+  --immich-fg: 19 32 27;
+}
+
+html.dark[data-lumina-theme='forest-moss'] {
+  --immich-ui-primary-50: #0a2219;
+  --immich-ui-primary-100: #0f3325;
+  --immich-ui-primary-200: #144733;
+  --immich-ui-primary-300: #1b6447;
+  --immich-ui-primary-400: #249468;
+  --immich-ui-primary-500: #34d399;
+  --immich-ui-primary-600: #6ee7b7;
+  --immich-ui-primary-700: #a7f3d0;
+  --immich-ui-primary-800: #d1fae5;
+  --immich-ui-primary-900: #ecfdf5;
+  --immich-ui-primary-950: #f5fef9;
+  --immich-ui-light-50: #0c1411;
+  --immich-ui-light-100: #13201b;
+  --immich-ui-light-200: #1f332a;
+  --immich-ui-light-300: #2f453b;
+  --immich-ui-light-400: #465e52;
+  --immich-ui-light-500: #627d6f;
+  --immich-ui-light-600: #8ea89a;
+  --immich-ui-light-700: #bfd4c8;
+  --immich-ui-light-800: #d8e6de;
+  --immich-ui-light-900: #ebf2ee;
+  --immich-ui-light-950: #f6f9f7;
+  --immich-ui-dark-50: #f6f9f7;
+  --immich-ui-dark-100: #ebf2ee;
+  --immich-ui-dark-200: #d8e6de;
+  --immich-ui-dark-300: #bfd4c8;
+  --immich-ui-dark-400: #8ea89a;
+  --immich-ui-dark-500: #627d6f;
+  --immich-ui-dark-600: #465e52;
+  --immich-ui-dark-700: #2f453b;
+  --immich-ui-dark-800: #1f332a;
+  --immich-ui-dark-900: #13201b;
+  --immich-ui-dark-950: #0c1411;
+  --immich-ui-light: #0c1411;
+  --immich-ui-dark: #e2ece8;
+  --immich-ui-muted: #8ea89a;
+  --immich-ui-gray: #13201b;
+  --immich-ui-default-border: #1f332a;
+  --immich-dark-primary: 52 211 153;
+  --immich-dark-bg: 12 20 17;
+  --immich-dark-fg: 226 236 232;
+  --immich-dark-gray: 28 45 38;
+}
+
+html.light[data-lumina-theme='forest-moss'],
+html.dark[data-lumina-theme='forest-moss'] {
+  background-color: var(--immich-ui-light);
+}
+
+html[data-lumina-theme='amber-noir'],
+html.light[data-lumina-theme='amber-noir'] {
+  --immich-ui-primary-50: #fffbeb;
+  --immich-ui-primary-100: #fef3c7;
+  --immich-ui-primary-200: #fde68a;
+  --immich-ui-primary-300: #fcd34d;
+  --immich-ui-primary-400: #f59e0b;
+  --immich-ui-primary-500: #b45309;
+  --immich-ui-primary-600: #92400e;
+  --immich-ui-primary-700: #78350f;
+  --immich-ui-primary-800: #5f290c;
+  --immich-ui-primary-900: #451a03;
+  --immich-ui-primary-950: #2d1002;
+  --immich-ui-light-50: #faf8f5;
+  --immich-ui-light-100: #f3efe9;
+  --immich-ui-light-200: #e7e0d6;
+  --immich-ui-light-300: #d4c9ba;
+  --immich-ui-light-400: #a89d8e;
+  --immich-ui-light-500: #7d7468;
+  --immich-ui-light-600: #5c544b;
+  --immich-ui-light-700: #443d36;
+  --immich-ui-light-800: #2d2824;
+  --immich-ui-light-900: #1c1917;
+  --immich-ui-light-950: #110f0d;
+  --immich-ui-dark-50: #110f0d;
+  --immich-ui-dark-100: #1c1917;
+  --immich-ui-dark-200: #2d2824;
+  --immich-ui-dark-300: #443d36;
+  --immich-ui-dark-400: #5c544b;
+  --immich-ui-dark-500: #7d7468;
+  --immich-ui-dark-600: #a89d8e;
+  --immich-ui-dark-700: #d4c9ba;
+  --immich-ui-dark-800: #e7e0d6;
+  --immich-ui-dark-900: #f3efe9;
+  --immich-ui-dark-950: #faf8f5;
+  --immich-ui-light: #faf8f5;
+  --immich-ui-dark: #1c1917;
+  --immich-ui-muted: #5c544b;
+  --immich-ui-gray: #f3efe9;
+  --immich-ui-default-border: #d4c9ba;
+  --immich-primary: 180 83 9;
+  --immich-bg: 250 248 245;
+  --immich-fg: 28 25 23;
+}
+
+html.dark[data-lumina-theme='amber-noir'] {
+  --immich-ui-primary-50: #281d0a;
+  --immich-ui-primary-100: #3c2a0c;
+  --immich-ui-primary-200: #573c10;
+  --immich-ui-primary-300: #7a5514;
+  --immich-ui-primary-400: #b8821b;
+  --immich-ui-primary-500: #fbbf24;
+  --immich-ui-primary-600: #fcd34d;
+  --immich-ui-primary-700: #fde68a;
+  --immich-ui-primary-800: #fef3c7;
+  --immich-ui-primary-900: #fffbeb;
+  --immich-ui-primary-950: #fffdf5;
+  --immich-ui-light-50: #110f0d;
+  --immich-ui-light-100: #1c1917;
+  --immich-ui-light-200: #2d2824;
+  --immich-ui-light-300: #443d36;
+  --immich-ui-light-400: #5c544b;
+  --immich-ui-light-500: #7d7468;
+  --immich-ui-light-600: #a89d8e;
+  --immich-ui-light-700: #d4c9ba;
+  --immich-ui-light-800: #e7e0d6;
+  --immich-ui-light-900: #f3efe9;
+  --immich-ui-light-950: #faf8f5;
+  --immich-ui-dark-50: #faf8f5;
+  --immich-ui-dark-100: #f3efe9;
+  --immich-ui-dark-200: #e7e0d6;
+  --immich-ui-dark-300: #d4c9ba;
+  --immich-ui-dark-400: #a89d8e;
+  --immich-ui-dark-500: #7d7468;
+  --immich-ui-dark-600: #5c544b;
+  --immich-ui-dark-700: #443d36;
+  --immich-ui-dark-800: #2d2824;
+  --immich-ui-dark-900: #1c1917;
+  --immich-ui-dark-950: #110f0d;
+  --immich-ui-light: #110f0d;
+  --immich-ui-dark: #f5efe6;
+  --immich-ui-muted: #a89d8e;
+  --immich-ui-gray: #1c1917;
+  --immich-ui-default-border: #2d2824;
+  --immich-dark-primary: 251 191 36;
+  --immich-dark-bg: 17 15 13;
+  --immich-dark-fg: 245 239 230;
+  --immich-dark-gray: 45 40 36;
+}
+
+html.light[data-lumina-theme='amber-noir'],
+html.dark[data-lumina-theme='amber-noir'] {
+  background-color: var(--immich-ui-light);
+}
+
+body.asset-viewer-open {
+  background-color: #000000;
+}
