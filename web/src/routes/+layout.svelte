@@ -3,8 +3,10 @@
   import OnEvents from '#lib/components/OnEvents.svelte';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { eventManager } from '#lib/managers/event-manager.svelte.ts';
+  import { themePresetManager } from '#lib/managers/theme-preset-manager.svelte.ts';
   import ServerRestartingModal from '#lib/modals/ServerRestartingModal.svelte';
-  import { queryClient } from '#lib/queries/client.ts';
+  import { createQuery, queryClient } from '#lib/queries/client.ts';
+  import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
   import { Route } from '#lib/route.ts';
   import { lang, locale } from '#lib/stores/preferences.store.ts';
   import { sidebarStore } from '#lib/stores/sidebar.svelte.ts';
@@ -161,6 +163,19 @@
   });
 
   eventManager.emit('AppInit');
+  themePresetManager.init();
+
+  const publicConfigQuery = createQuery(() => ({
+    ...getPublicConfigQuery(),
+    enabled: !page.data.error && !page.url.pathname.startsWith(Route.maintenanceMode()),
+  }));
+
+  $effect(() => {
+    const themeConfig = publicConfigQuery.data?.theme;
+    if (themeConfig) {
+      themePresetManager.syncServerPolicy(themeConfig);
+    }
+  });
 
   beforeNavigate(({ from, to, shallow, type }) => {
     if (shallow && type === 'goto') return;

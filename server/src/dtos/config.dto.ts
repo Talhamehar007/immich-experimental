@@ -474,7 +474,25 @@ const AdminConfigSchemaWithVisibility = z
         days: z.int().min(0).describe('Days').meta({ visibility: User }),
       })
       .meta({ id: 'AdminConfigTrashDto' }),
-    theme: z.object({ customCss: z.string().describe('Custom CSS for theming') }).meta({ id: 'AdminConfigThemeDto' }),
+    theme: z
+      .object({
+        customCss: z.string().describe('Custom CSS for theming'),
+        preset: z.string().describe('Default pre-made theme preset').meta({ visibility: Public }),
+        allowUserThemes: configBool
+          .describe('Allow users to select and create custom themes')
+          .meta({ visibility: Public }),
+        maxCustomThemesPerUser: z
+          .int()
+          .min(0)
+          .describe('Maximum custom themes per user (0 = unlimited)')
+          .meta({ visibility: Public }),
+        maxCustomCssBytes: z
+          .int()
+          .min(0)
+          .describe('Maximum size in bytes per custom theme CSS (0 = unlimited)')
+          .meta({ visibility: Public }),
+      })
+      .meta({ id: 'AdminConfigThemeDto' }),
     library: z
       .object({
         scan: z
@@ -971,6 +989,10 @@ export const defaults = Object.freeze<SystemConfig>({
   },
   theme: {
     customCss: '',
+    preset: 'default',
+    allowUserThemes: true,
+    maxCustomThemesPerUser: 20,
+    maxCustomCssBytes: 102_400,
   },
   library: {
     scan: {

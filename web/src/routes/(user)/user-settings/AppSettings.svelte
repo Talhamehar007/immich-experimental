@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ComboBoxOption } from '#lib/components/shared-components/Combobox.svelte';
   import SettingsLanguageSelector from '#lib/components/shared-components/settings/SettingsLanguageSelector.svelte';
+  import ThemeSelectorPanel from '#lib/components/shared-components/settings/ThemeSelectorPanel.svelte';
   import { fallbackLocale, locales } from '#lib/constants.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import {
@@ -72,6 +73,8 @@
           onCheckedChange={handleToggleSystemTheme}
         />
       </Field>
+
+      <ThemeSelectorPanel />
 
       <SettingsLanguageSelector showSettingDescription />
 

@@ -5503,6 +5503,66 @@
         "x-immich-state": "Stable"
       }
     },
+    "/assets/{id}/video/info": {
+      "get": {
+        "operationId": "getVideoPlaybackInfo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slug",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-permission": "asset.view"
+      }
+    },
     "/assets/{id}/video/playback": {
       "get": {
         "description": "Streams the video file for the specified asset. This endpoint also supports byte range requests.",
@@ -22003,13 +22063,37 @@
       },
       "AdminConfigThemeDto": {
         "properties": {
+          "allowUserThemes": {
+            "description": "Allow users to select and create custom themes",
+            "type": "boolean"
+          },
           "customCss": {
             "description": "Custom CSS for theming",
+            "type": "string"
+          },
+          "maxCustomCssBytes": {
+            "description": "Maximum size in bytes per custom theme CSS (0 = unlimited)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxCustomThemesPerUser": {
+            "description": "Maximum custom themes per user (0 = unlimited)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "preset": {
+            "description": "Default pre-made theme preset",
             "type": "string"
           }
         },
         "required": [
-          "customCss"
+          "allowUserThemes",
+          "customCss",
+          "maxCustomCssBytes",
+          "maxCustomThemesPerUser",
+          "preset"
         ],
         "type": "object"
       },
@@ -29045,6 +29129,9 @@
           },
           "server": {
             "$ref": "#/components/schemas/PublicConfigServerDto"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/PublicConfigThemeDto"
           }
         },
         "required": [
@@ -29053,7 +29140,8 @@
           "oauth",
           "passkey",
           "passwordLogin",
-          "server"
+          "server",
+          "theme"
         ],
         "type": "object"
       },
@@ -29159,6 +29247,37 @@
         },
         "required": [
           "loginPageMessage"
+        ],
+        "type": "object"
+      },
+      "PublicConfigThemeDto": {
+        "properties": {
+          "allowUserThemes": {
+            "description": "Allow users to select and create custom themes",
+            "type": "boolean"
+          },
+          "maxCustomCssBytes": {
+            "description": "Maximum size in bytes per custom theme CSS (0 = unlimited)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxCustomThemesPerUser": {
+            "description": "Maximum custom themes per user (0 = unlimited)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "preset": {
+            "description": "Default pre-made theme preset",
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowUserThemes",
+          "maxCustomCssBytes",
+          "maxCustomThemesPerUser",
+          "preset"
         ],
         "type": "object"
       },
@@ -37043,6 +37162,9 @@
           "server": {
             "$ref": "#/components/schemas/UserConfigServerDto"
           },
+          "theme": {
+            "$ref": "#/components/schemas/UserConfigThemeDto"
+          },
           "trash": {
             "$ref": "#/components/schemas/UserConfigTrashDto"
           },
@@ -37064,6 +37186,7 @@
           "passwordLogin",
           "reverseGeocoding",
           "server",
+          "theme",
           "trash",
           "trickplay",
           "user"
@@ -37410,6 +37533,37 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "UserConfigThemeDto": {
+        "properties": {
+          "allowUserThemes": {
+            "description": "Allow users to select and create custom themes",
+            "type": "boolean"
+          },
+          "maxCustomCssBytes": {
+            "description": "Maximum size in bytes per custom theme CSS (0 = unlimited)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxCustomThemesPerUser": {
+            "description": "Maximum custom themes per user (0 = unlimited)",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "preset": {
+            "description": "Default pre-made theme preset",
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowUserThemes",
+          "maxCustomCssBytes",
+          "maxCustomThemesPerUser",
+          "preset"
         ],
         "type": "object"
       },

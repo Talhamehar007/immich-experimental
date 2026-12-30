@@ -48,6 +48,12 @@ const publicConfig = (overrides: Partial<ResponseOf<'getPublicConfig'>> = {}): R
   passkey: { enabled: true },
   passwordLogin: { enabled: true },
   server: { loginPageMessage: '' },
+  theme: {
+    preset: 'default',
+    allowUserThemes: true,
+    maxCustomThemesPerUser: 20,
+    maxCustomCssBytes: 102_400,
+  },
   ...overrides,
 });
 
@@ -81,6 +87,12 @@ const userConfig = (overrides: Partial<ResponseOf<'getUserConfig'>> = {}): Respo
   image: { thumbnail: { size: 250 }, preview: { size: 1440 }, fullsize: { enabled: false } },
   trash: { enabled: true, days: 30 },
   trickplay: { enabled: true },
+  theme: {
+    preset: 'default',
+    allowUserThemes: true,
+    maxCustomThemesPerUser: 20,
+    maxCustomCssBytes: 102_400,
+  },
   notifications: { smtp: { enabled: false }, apprise: { enabled: false } },
   server: { externalDomain: '', loginPageMessage: '', publicUsers: true },
   user: { deleteDelay: 7 },
@@ -303,7 +315,13 @@ const adminConfig = (overrides: Partial<ResponseOf<'getAdminConfig'>> = {}): Res
     hardwareAcceleration: true,
     generateOnDemand: true,
   },
-  theme: { customCss: '' },
+  theme: {
+    customCss: '',
+    preset: 'default',
+    allowUserThemes: true,
+    maxCustomThemesPerUser: 20,
+    maxCustomCssBytes: 102_400,
+  },
   library: { scan: { enabled: true, cronExpression: '0 0 * * *' }, watch: { enabled: false } },
   server: { externalDomain: '', loginPageMessage: '', publicUsers: true },
   notifications: {

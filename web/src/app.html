@@ -77,6 +77,29 @@
           loadspin 8s linear infinite;
       }
     </style>
+    <script>
+      try {
+        const params = new URLSearchParams(globalThis.location.search);
+        if (params.get('resetTheme') === '1') {
+          localStorage.removeItem('lumina-active-theme-css');
+          localStorage.setItem('lumina-active-theme-id', 'default');
+        } else {
+          const activeCss = localStorage.getItem('lumina-active-theme-css');
+          const activeId = localStorage.getItem('lumina-active-theme-id');
+          if (activeId) {
+            document.documentElement.dataset.luminaTheme = activeId;
+          }
+          if (activeCss) {
+            const style = document.createElement('style');
+            style.id = 'lumina-active-theme';
+            style.textContent = activeCss;
+            document.head.append(style);
+          }
+        }
+      } catch {
+        // noop
+      }
+    </script>
     <link rel="stylesheet" href="/custom.css" />
   </head>
 

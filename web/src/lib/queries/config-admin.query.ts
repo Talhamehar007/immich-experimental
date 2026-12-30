@@ -1,3 +1,4 @@
+import { themePresetManager } from '#lib/managers/theme-preset-manager.svelte.ts';
 import { createQuery, queryClient } from '#lib/queries/client.ts';
 import { QueryKeys } from '#lib/queries/query-keys.ts';
 import {
@@ -89,6 +90,8 @@ export const updateAdminConfigMutation = () =>
       }
 
       queryClient.setQueryData(getAdminConfigQuery().queryKey, config);
+      themePresetManager.syncServerPolicy(config.theme);
+      themePresetManager.reloadGlobalCustomCss();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: QueryKeys.adminConfigFields() }),
         queryClient.invalidateQueries({ queryKey: QueryKeys.userConfig(), refetchType: 'all' }),

@@ -440,8 +440,16 @@ export type AdminConfigTemplatesDto = {
     email: AdminConfigTemplateEmailsDto;
 };
 export type AdminConfigThemeDto = {
+    /** Allow users to select and create custom themes */
+    allowUserThemes: boolean;
     /** Custom CSS for theming */
     customCss: string;
+    /** Maximum size in bytes per custom theme CSS (0 = unlimited) */
+    maxCustomCssBytes: number;
+    /** Maximum custom themes per user (0 = unlimited) */
+    maxCustomThemesPerUser: number;
+    /** Default pre-made theme preset */
+    preset: string;
 };
 export type AdminConfigTrashDto = {
     /** Days */
@@ -1844,6 +1852,16 @@ export type UserConfigServerDto = {
     /** Public users */
     publicUsers: boolean;
 };
+export type UserConfigThemeDto = {
+    /** Allow users to select and create custom themes */
+    allowUserThemes: boolean;
+    /** Maximum size in bytes per custom theme CSS (0 = unlimited) */
+    maxCustomCssBytes: number;
+    /** Maximum custom themes per user (0 = unlimited) */
+    maxCustomThemesPerUser: number;
+    /** Default pre-made theme preset */
+    preset: string;
+};
 export type UserConfigTrashDto = {
     /** Days */
     days: number;
@@ -1869,6 +1887,7 @@ export type UserConfigDto = {
     passwordLogin: UserConfigPasswordLoginDto;
     reverseGeocoding: UserConfigReverseGeocodingDto;
     server: UserConfigServerDto;
+    theme: UserConfigThemeDto;
     trash: UserConfigTrashDto;
     trickplay: UserConfigTrickplayDto;
     user: UserConfigUserDto;
@@ -2478,6 +2497,16 @@ export type PublicConfigServerDto = {
     /** Login page message */
     loginPageMessage: string;
 };
+export type PublicConfigThemeDto = {
+    /** Allow users to select and create custom themes */
+    allowUserThemes: boolean;
+    /** Maximum size in bytes per custom theme CSS (0 = unlimited) */
+    maxCustomCssBytes: number;
+    /** Maximum custom themes per user (0 = unlimited) */
+    maxCustomThemesPerUser: number;
+    /** Default pre-made theme preset */
+    preset: string;
+};
 export type PublicConfigDto = {
     ffmpeg: PublicConfigFFmpegDto;
     map: PublicConfigMapDto;
@@ -2485,6 +2514,7 @@ export type PublicConfigDto = {
     passkey: PublicConfigPasskeyDto;
     passwordLogin: PublicConfigPasswordLoginDto;
     server: PublicConfigServerDto;
+    theme: PublicConfigThemeDto;
 };
 export type QueueResponseDto = {
     /** Whether the queue is paused */
@@ -5464,6 +5494,21 @@ export function viewAsset({ edited, id, key, size, slug }: {
         edited,
         key,
         size,
+        slug
+    }))}`, {
+        ...opts
+    }));
+}
+export function getVideoPlaybackInfo({ id, key, slug }: {
+    id: string;
+    key?: string;
+    slug?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: object;
+    }>(`/assets/${encodeURIComponent(id)}/video/info${QS.query(QS.explode({
+        key,
         slug
     }))}`, {
         ...opts

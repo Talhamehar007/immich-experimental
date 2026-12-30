@@ -258,6 +258,10 @@ const updatedConfig = Object.freeze<SystemConfig>({
   },
   theme: {
     customCss: '',
+    preset: 'default',
+    allowUserThemes: true,
+    maxCustomThemesPerUser: 20,
+    maxCustomCssBytes: 102_400,
   },
   library: {
     scan: {
