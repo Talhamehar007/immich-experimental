@@ -14,7 +14,8 @@
     "logs": "./scripts/apple-silicon/immich-macos.sh logs",
     "server:start": "./scripts/apple-silicon/immich-macos.sh start-server --background",
     "server:stop": "./scripts/apple-silicon/immich-macos.sh stop-server",
-    "server:restart": "./scripts/apple-silicon/immich-macos.sh restart-server"
+    "server:restart": "./scripts/apple-silicon/immich-macos.sh restart-server",
+    "migrate": "./scripts/apple-silicon/immich-macos.sh migrate"
   },
   "packageManager": "pnpm@12.30.1",
   "engines": {

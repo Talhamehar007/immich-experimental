@@ -211,6 +211,9 @@ run = "./scripts/apple-silicon/immich-macos.sh stop-server"
 [tasks.restart-server]
 run = "./scripts/apple-silicon/immich-macos.sh restart-server"
 
+[tasks.migrate]
+run = "./scripts/apple-silicon/immich-macos.sh migrate {{arg(name='args', var=true)}}"
+
 [tasks.clean]
 run = [
   "find . -name 'node_modules' -type d -prune -exec rm -rf '{}' +",

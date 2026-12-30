@@ -118,6 +118,10 @@ pnpm server:restart # or: mise //:restart-server | ./scripts/apple-silicon/immic
 # Check live service health and stream server/ML logs
 pnpm status         # or: mise //:status  | ./scripts/apple-silicon/immich-macos.sh status
 pnpm logs           # or: mise //:logs    | ./scripts/apple-silicon/immich-macos.sh logs
+
+# Migrate from an official Immich server (read-only inspect, side-by-side clone, backup import, in-place cutover)
+pnpm migrate inspect
+pnpm migrate clone --media-mode hybrid   # dry-run; add --execute to run
 ```
 
 Open **`http://127.0.0.1:3283/`**.
@@ -126,6 +130,7 @@ Open **`http://127.0.0.1:3283/`**.
 
 ## Documentation & License
 
+- **Migrating from Official Immich:** [`docs/migration-from-immich.md`](docs/migration-from-immich.md)
 - **Isolated Side-by-Side Setup:** [`docs/isolated-environment.md`](docs/isolated-environment.md)
 - **Apple Silicon Native Notes:** [`docs/apple-silicon-native.md`](docs/apple-silicon-native.md)
 - **Upstream Project:** Built on [Immich](https://immich.app) ([`immich-app/immich`](https://github.com/immich-app/immich)) under the **GNU AGPL-3.0** license.

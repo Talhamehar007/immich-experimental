@@ -30,6 +30,8 @@ vite.config.js.timestamp-*
 *.tsbuildInfo
 .build_data
 .immich-native-run
+.immich-migrations
+__pycache__/
 .env.isolated
 misc/release/notes.md
 rclone-copy.log

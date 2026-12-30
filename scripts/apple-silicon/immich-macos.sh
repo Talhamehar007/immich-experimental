@@ -409,6 +409,10 @@ cmd_test() {
   uv run --project "${REPO_ROOT}/machine-learning" python "${SCRIPT_DIR}/test-apple-silicon.py"
 }
 
+cmd_migrate() {
+  exec python3 "${SCRIPT_DIR}/lumina-migrate.py" "$@"
+}
+
 start_ml_daemon() {
   if [ -f "${PID_DIR}/ml.pid" ] && kill -0 "$(cat "${PID_DIR}/ml.pid")" 2>/dev/null; then
     log_info "Native ML is already running (PID: $(cat "${PID_DIR}/ml.pid"))."
@@ -593,7 +597,7 @@ cmd_logs() {
 }
 
 cmd_help() {
-  echo "Usage: $0 {start|stop|restart|logs|doctor|status|start-deps|stop-deps|start-ml|stop-ml|start-server|stop-server|restart-server|test}"
+  echo "Usage: $0 {start|stop|restart|logs|doctor|status|start-deps|stop-deps|start-ml|stop-ml|start-server|stop-server|restart-server|migrate|test}"
   echo ""
   echo "Commands:"
   echo "  start                       Start isolated deps, native ML, and server with auto-readiness verification"
@@ -609,6 +613,7 @@ cmd_help() {
   echo "  start-server [-d|--background] Start native Immich server on ${IMMICH_HOST}:${IMMICH_SERVER_PORT} (foreground by default)"
   echo "  stop-server                 Stop only the native Immich server without stopping ML or deps"
   echo "  restart-server              Restart only the native Immich server in background (keeps ML and deps running)"
+  echo "  migrate <subcommand>        Inspect, clone, import backup, cut over, verify, or roll back from official Immich"
   echo "  test                        Execute Apple Silicon hardware acceleration & network isolation test suite"
   echo ""
   echo "Port Configuration Matrix:"
@@ -633,6 +638,10 @@ case "${1:-help}" in
   start-server) cmd_start_server "${2:-}" ;;
   stop-server) cmd_stop_server ;;
   restart-server) cmd_restart_server ;;
+  migrate)
+    shift
+    cmd_migrate "$@"
+    ;;
   test) cmd_test ;;
   help|--help|-h) cmd_help ;;
   *)
