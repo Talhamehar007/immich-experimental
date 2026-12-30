@@ -32,3 +32,4 @@ vite.config.js.timestamp-*
 .immich-native-run
 .env.isolated
 misc/release/notes.md
+rclone-copy.log

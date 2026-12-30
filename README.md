@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="design/lumina-hero.png" alt="Lumina v0.6.0 — Experimental Apple Silicon fork of Immich" width="100%" />
+  <img src="design/lumina-hero.png" alt="Lumina v0.7.0 — Experimental Apple Silicon fork of Immich" width="100%" />
 </p>
 
 <p align="center">
   <a href="https://opensource.org/license/agpl-v3"><img src="https://img.shields.io/badge/license-AGPL--3.0-18181B?style=flat-square&labelColor=09090B" alt="License: AGPL-3.0"></a>
-  <img src="https://img.shields.io/badge/lumina-v0.6.0-0EA5E9?style=flat-square&labelColor=09090B" alt="Lumina v0.6.0">
+  <img src="https://img.shields.io/badge/lumina-v0.7.0-0EA5E9?style=flat-square&labelColor=09090B" alt="Lumina v0.7.0">
   <img src="https://img.shields.io/badge/upstream-Immich_v4.0.0--rc.0-52525B?style=flat-square&labelColor=09090B" alt="Immich v4.0.0-rc.0">
   <img src="https://img.shields.io/badge/platform-macOS_Apple_Silicon-27272A?style=flat-square&labelColor=09090B" alt="Apple Silicon">
 </p>
@@ -15,8 +15,8 @@
 
 **Lumina** (`immich-experimental`) is an independent, experimental fork of [Immich](https://github.com/immich-app/immich) built for macOS on Apple Silicon. It preserves full API and protocol compatibility with upstream Immich mobile and SDK clients while re-engineering video playback, Trickplay scrubbing, native Apple Silicon ML/OCR, multi-frame upright face recognition, persistent semantic search caching, and large-library uploads.
 
-- **Upstream base:** `immich-app/immich` `main` @ `v4.0.0-rc.0` (`18a49e627`)
-- **Fork version:** `v0.6.0`
+- **Upstream base:** `immich-app/immich` `main` @ `v4.0.0-rc.0` (`9fb8ce76f`)
+- **Fork version:** `v0.7.0`
 - **Runtime target:** Native macOS Server + ML on Apple Silicon (Neural Engine, CoreML, Metal GPU, VideoToolbox) backed by isolated Postgres 19 + Valkey containers
 
 > **Disclaimer:** Lumina is not affiliated with, endorsed by, or supported by the Immich team. Do not open issues from this fork on upstream Immich's repository or Discord. Always keep a [3-2-1 backup](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/) before running experimental builds against personal media.
@@ -26,14 +26,14 @@
 ## Benchmarks
 
 <p align="center">
-  <img src="design/lumina-benchmarks.png" alt="Lumina v0.6.0 Apple M4 Measured Benchmarks" width="100%" />
+  <img src="design/lumina-benchmarks.png" alt="Lumina v0.7.0 Apple M4 Measured Benchmarks" width="100%" />
 </p>
 
 ---
 
 ## What Lumina Changes Over Upstream Immich
 
-| Area | Upstream Immich | Lumina (`v0.6.0`) |
+| Area | Upstream Immich | Lumina (`v0.7.0`) |
 | :--- | :--- | :--- |
 | **4K MP4 Direct Play** | Trailing-`moov` MP4/MOV recordings (DJI, iPhone, cinema cameras) require multiple HTTP range seeks or pre-transcoding. | **Zero-copy Rust virtual MP4 faststart** (`~1 ms` atom plan on 250 MB 4K clips, LRU-cached HTTP Range remapping, zero disk copies). |
 | **Adaptive HLS Live Transcoding** | VideoToolbox transcodes copy frames through CPU RAM, emit B-frames, and suffer TTFB ABR downgrades. | **Zero-copy `scale_vt` + low-latency VideoToolbox** (`-prio_speed 1 -bf 0`), TTFB-immune ABR controller, and race-free segment handoff. |

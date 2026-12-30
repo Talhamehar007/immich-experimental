@@ -328,6 +328,35 @@ ensure_build_data_links() {
   fi
 }
 
+export_build_metadata() {
+  local release_tag
+  release_tag="$(git -C "${REPO_ROOT}" describe --tags --abbrev=0 --match 'v0.[0-9]*.[0-9]*' 2>/dev/null || printf '%s\n' "v0.7.0")"
+  local source_ref
+  source_ref="$(git -C "${REPO_ROOT}" rev-parse --abbrev-ref HEAD 2>/dev/null || printf '%s\n' "main")"
+  local source_commit
+  source_commit="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || true)"
+  local upstream_base
+  upstream_base="$(git -C "${REPO_ROOT}" merge-base HEAD upstream/main 2>/dev/null || true)"
+  local build_count
+  if [ -n "$upstream_base" ]; then
+    build_count="$(git -C "${REPO_ROOT}" rev-list --count "${upstream_base}..HEAD" 2>/dev/null || printf '%s\n' "0")"
+  else
+    build_count="$(git -C "${REPO_ROOT}" rev-list --count HEAD 2>/dev/null || printf '%s\n' "0")"
+  fi
+  local repo_slug="Talhamehar007/immich-experimental"
+  local repo_url="https://github.com/${repo_slug}"
+
+  export IMMICH_REPOSITORY="${IMMICH_REPOSITORY:-${repo_slug}}"
+  export IMMICH_REPOSITORY_URL="${IMMICH_REPOSITORY_URL:-${repo_url}}"
+  export IMMICH_SOURCE_REF="${IMMICH_SOURCE_REF:-${source_ref}}"
+  if [ -n "$source_commit" ]; then
+    export IMMICH_SOURCE_COMMIT="${IMMICH_SOURCE_COMMIT:-${source_commit}}"
+  fi
+  export IMMICH_SOURCE_URL="${IMMICH_SOURCE_URL:-${repo_url}/tree/${release_tag}}"
+  export IMMICH_BUILD="${IMMICH_BUILD:-${release_tag}+build.${build_count}}"
+  export IMMICH_BUILD_URL="${IMMICH_BUILD_URL:-${repo_url}/releases/tag/${release_tag}}"
+}
+
 cmd_start_server() {
   if [ "${1:-}" = "-d" ] || [ "${1:-}" = "--background" ] || [ "${1:-}" = "--daemon" ]; then
     assert_no_prod_port_collision
@@ -340,6 +369,7 @@ cmd_start_server() {
   mkdir -p "${IMMICH_MEDIA_LOCATION}" "${IMMICH_TMP_DIR}"
   ensure_media_markers
   ensure_build_data_links
+  export_build_metadata
 
   export IMMICH_HOST="${IMMICH_HOST}"
   export IMMICH_PORT="${IMMICH_SERVER_PORT}"
@@ -428,6 +458,7 @@ start_server_daemon() {
   mkdir -p "${IMMICH_MEDIA_LOCATION}" "${IMMICH_TMP_DIR}"
   ensure_media_markers
   ensure_build_data_links
+  export_build_metadata
   if [ ! -f "${REPO_ROOT}/server/dist/main.js" ]; then
     log_info "Building server..."
     (cd "${REPO_ROOT}" && pnpm --filter immich run build)
