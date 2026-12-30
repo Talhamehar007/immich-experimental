@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { basename } from 'node:path';
+import { basename, dirname } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { ASSET_VISIBILITY_DEPENDENT_PATHS, JOBS_LIBRARY_PAGINATION_SIZE } from 'src/constants.js';
@@ -37,6 +37,10 @@ import type {
 } from 'src/types.js';
 import { ImmichFileResponse } from 'src/utils/file.js';
 import { batched, handlePromiseError } from 'src/utils/misc.js';
+
+const FACE_FRAME_SIDECAR_REGEX = /^(.+)\.face--?\d+--?\d+--?\d+--?\d+\.jpg$/;
+const TRICKPLAY_SIDECAR_REGEX =
+  /[/\\]([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})_trickplay[/\\](?:manifest\.json|sheet_\d+\.jpg)$/i;
 
 /**
 Untracked Files:
@@ -199,7 +203,8 @@ export class IntegrityService extends BaseService {
       await this.assetRepository.deleteFiles([{ id: fileAssetId }]);
     } else {
       const trackedPaths = await this.integrityRepository.getTrackedPaths([path]);
-      if (trackedPaths.length === 0) {
+      const trackedSidecars = trackedPaths.length === 0 ? await this.getTrackedSidecarPaths([path]) : new Set<string>();
+      if (trackedPaths.length === 0 && !trackedSidecars.has(path.normalize('NFC'))) {
         await this.storageRepository.unlink(path);
       }
       await this.integrityRepository.deleteById(id);
@@ -284,6 +289,69 @@ export class IntegrityService extends BaseService {
     return JobStatus.Success;
   }
 
+  private async getTrackedSidecarPaths(
+    paths: string[],
+    knownAssetFilePaths: Set<string> = new Set(),
+  ): Promise<Set<string>> {
+    const trackedSidecars = new Set<string>();
+    const faceCandidates: Array<{ normalizedPath: string; parentPaths: string[] }> = [];
+    const faceLookupPaths = new Set<string>();
+    const trickplayCandidates: Array<{ normalizedPath: string; assetId: string }> = [];
+    const trickplayAssetIds = new Set<string>();
+
+    for (const path of paths) {
+      const normalizedPath = path.normalize('NFC');
+      const faceMatch = FACE_FRAME_SIDECAR_REGEX.exec(normalizedPath);
+      if (faceMatch) {
+        const previewPath = faceMatch[1];
+        const editedPreviewPath = previewPath.replace(/(\.[^.]+)$/, '_edited$1');
+        const parentPaths = previewPath === editedPreviewPath ? [previewPath] : [previewPath, editedPreviewPath];
+        if (parentPaths.some((candidate) => knownAssetFilePaths.has(candidate))) {
+          trackedSidecars.add(normalizedPath);
+        } else {
+          faceCandidates.push({ normalizedPath, parentPaths });
+          for (const candidate of parentPaths) {
+            faceLookupPaths.add(candidate);
+            faceLookupPaths.add(candidate.normalize('NFD'));
+          }
+        }
+        continue;
+      }
+
+      const trickplayMatch = TRICKPLAY_SIDECAR_REGEX.exec(normalizedPath);
+      if (!trickplayMatch) {
+        continue;
+      }
+
+      const assetId = trickplayMatch[1].toLowerCase();
+      trickplayCandidates.push({ normalizedPath, assetId });
+      trickplayAssetIds.add(assetId);
+    }
+
+    if (faceLookupPaths.size > 0) {
+      const matchedAssetFiles = await this.integrityRepository.getAssetFilePathsByPaths([...faceLookupPaths]);
+      const matchedParentPaths = new Set(matchedAssetFiles.map(({ path }) => path.normalize('NFC')));
+      for (const { normalizedPath, parentPaths } of faceCandidates) {
+        if (parentPaths.some((candidate) => matchedParentPaths.has(candidate))) {
+          trackedSidecars.add(normalizedPath);
+        }
+      }
+    }
+
+    if (trickplayAssetIds.size > 0) {
+      const matchedAssets = await this.assetRepository.getByIds([...trickplayAssetIds]);
+      const assetById = new Map(matchedAssets.map((asset) => [asset.id.toLowerCase(), asset]));
+      for (const { normalizedPath, assetId } of trickplayCandidates) {
+        const asset = assetById.get(assetId);
+        if (asset && dirname(normalizedPath) === StorageCore.getTrickplayFolder(asset).normalize('NFC')) {
+          trackedSidecars.add(normalizedPath);
+        }
+      }
+    }
+
+    return trackedSidecars;
+  }
+
   @OnJob({ name: JobName.IntegrityUntrackedFiles, queue: QueueName.IntegrityCheck })
   async handleUntrackedFiles({ type, paths }: IIntegrityUntrackedFilesJob): Promise<JobStatus> {
     this.logger.log(`Processing batch of ${paths.length} files to check if they are untracked.`);
@@ -312,7 +380,15 @@ export class IntegrityService extends BaseService {
       trackedPaths.add(thumbnailPath.normalize('NFC'));
     }
 
-    const untrackedFiles = [...new Set(paths)].filter((path) => !trackedPaths.has(path.normalize('NFC')));
+    const remainingPaths = [...new Set(paths)].filter((path) => !trackedPaths.has(path.normalize('NFC')));
+    if (type === 'asset_file' && remainingPaths.length > 0) {
+      const trackedSidecars = await this.getTrackedSidecarPaths(remainingPaths, trackedPaths);
+      for (const sidecarPath of trackedSidecars) {
+        trackedPaths.add(sidecarPath);
+      }
+    }
+
+    const untrackedFiles = remainingPaths.filter((path) => !trackedPaths.has(path.normalize('NFC')));
 
     if (untrackedFiles.length > 0) {
       await this.integrityRepository.create(
@@ -334,11 +410,16 @@ export class IntegrityService extends BaseService {
     const tracked =
       items.length > 0 ? await this.integrityRepository.getTrackedPaths(items.map(({ path }) => path)) : [];
     const trackedPaths = new Set(tracked.map(({ path }) => path));
+    const untrackedCandidatePaths = items.filter(({ path }) => !trackedPaths.has(path)).map(({ path }) => path);
+    const trackedSidecars =
+      untrackedCandidatePaths.length > 0
+        ? await this.getTrackedSidecarPaths(untrackedCandidatePaths)
+        : new Set<string>();
 
     const results = await Promise.all(
       items.map(async ({ reportId, path }) => {
         // The path was untracked when the report was written; an asset may reference it now.
-        if (trackedPaths.has(path)) {
+        if (trackedPaths.has(path) || trackedSidecars.has(path.normalize('NFC'))) {
           return reportId;
         }
 
@@ -728,9 +809,14 @@ export class IntegrityService extends BaseService {
     if (byPath.length > 0) {
       const tracked = await this.integrityRepository.getTrackedPaths(byPath.map(({ path }) => path));
       const trackedPaths = new Set(tracked.map(({ path }) => path));
+      const untrackedCandidates = byPath.filter(({ path }) => !trackedPaths.has(path));
+      const trackedSidecars =
+        untrackedCandidates.length > 0
+          ? await this.getTrackedSidecarPaths(untrackedCandidates.map(({ path }) => path))
+          : new Set<string>();
       await Promise.all(
-        byPath
-          .filter(({ path }) => !trackedPaths.has(path))
+        untrackedCandidates
+          .filter(({ path }) => !trackedSidecars.has(path.normalize('NFC')))
           .map(({ path }) => this.storageRepository.unlink(path).catch(() => void 0)),
       );
       await this.integrityRepository.deleteByIds(byPath.map(({ id }) => id));
