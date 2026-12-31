@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="en" data-theme="sky">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lumina — Native Apple Silicon Fork of Immich</title>
+  <meta name="description" content="Lumina is an experimental native Apple Silicon fork of Immich featuring Rust virtual MP4 faststart, hardware VideoToolbox Trickplay, Apple Vision ANE OCR, parallel multi-frame video AI, Theme Studio, and PostgreSQL-cached semantic search." />
+  <style>
+    :root {
+      --bg: #080a0f;
+      --bg-elev: #0f131c;
+      --bg-card: rgba(17, 21, 31, 0.82);
+      --border: rgba(255, 255, 255, 0.085);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f8fafc;
+      --text-muted: #cbd5e1;
+      --text-subtle: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #0ea5e9;
+      --accent-soft: rgba(56, 189, 248, 0.12);
+      --accent-border: rgba(56, 189, 248, 0.34);
+      --glow-a: rgba(14, 165, 233, 0.16);
+      --glow-b: rgba(99, 102, 241, 0.13);
+      --code-bg: #0b0e16;
+      --radius: 16px;
+      --mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+    }
+
+    html[data-theme="oled"] {
+      --bg: #000000;
+      --bg-elev: #09090b;
+      --bg-card: rgba(12, 12, 15, 0.92);
+      --border: rgba(255, 255, 255, 0.08);
+      --accent: #22d3ee;
+      --accent-2: #06b6d4;
+      --accent-soft: rgba(34, 211, 238, 0.12);
+      --accent-border: rgba(34, 211, 238, 0.32);
+      --glow-a: rgba(6, 182, 212, 0.14);
+      --glow-b: rgba(56, 189, 248, 0.08);
+      --code-bg: #050507;
+    }
+
+    html[data-theme="nord"] {
+      --bg: #131822;
+      --bg-elev: #1b2230;
+      --bg-card: rgba(27, 34, 48, 0.85);
+      --border: rgba(216, 222, 233, 0.1);
+      --text: #eceff4;
+      --text-muted: #cbd5e1;
+      --text-subtle: #a5b4cb;
+      --accent: #88c0d0;
+      --accent-2: #81a1c1;
+      --accent-soft: rgba(136, 192, 208, 0.14);
+      --accent-border: rgba(136, 192, 208, 0.35);
+      --glow-a: rgba(136, 192, 208, 0.14);
+      --glow-b: rgba(129, 161, 193, 0.14);
+      --code-bg: #0f141d;
+    }
+
+    html[data-theme="ember"] {
+      --bg: #0f0a0a;
+      --bg-elev: #191111;
+      --bg-card: rgba(28, 18, 18, 0.84);
+      --border: rgba(255, 228, 214, 0.1);
+      --text: #fff7ed;
+      --text-muted: #e2c6b8;
+      --text-subtle: #c8ada1;
+      --accent: #fb923c;
+      --accent-2: #f97316;
+      --accent-soft: rgba(251, 146, 60, 0.13);
+      --accent-border: rgba(251, 146, 60, 0.36);
+      --glow-a: rgba(249, 115, 22, 0.16);
+      --glow-b: rgba(244, 63, 94, 0.11);
+      --code-bg: #120b0b;
+    }
+
+    html[data-theme="paper"] {
+      --bg: #f8f7f4;
+      --bg-elev: #ffffff;
+      --bg-card: rgba(255, 255, 255, 0.92);
+      --border: rgba(15, 23, 42, 0.1);
+      --border-strong: rgba(15, 23, 42, 0.18);
+      --text: #0f172a;
+      --text-muted: #334155;
+      --text-subtle: #475569;
+      --accent: #0284c7;
+      --accent-2: #0369a1;
+      --accent-soft: rgba(2, 132, 199, 0.1);
+      --accent-border: rgba(2, 132, 199, 0.32);
+      --glow-a: rgba(14, 165, 233, 0.1);
+      --glow-b: rgba(99, 102, 241, 0.08);
+      --code-bg: #f1f5f9;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--sans);
+      background:
+        radial-gradient(900px 460px at 14% 0%, var(--glow-a), transparent 65%),
+        radial-gradient(760px 420px at 88% 4%, var(--glow-b), transparent 68%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+    header {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; min-height: 64px; flex-wrap: wrap; padding: 10px 0;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--text); }
+    .brand:hover { text-decoration: none; }
+    .nav-links { display: flex; align-items: center; gap: 20px; font-size: 14px; }
+    .nav-links a { color: var(--text-muted); font-weight: 500; }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    .theme-bar {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 6px; border-radius: 999px;
+      background: var(--bg-elev); border: 1px solid var(--border);
+    }
+    .theme-dot {
+      width: 18px; height: 18px; border-radius: 999px; border: 2px solid transparent;
+      cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .theme-dot:hover { transform: scale(1.12); }
+    .theme-dot[aria-pressed="true"] { border-color: var(--text); transform: scale(1.12); }
+
+    section { padding: 72px 0; border-bottom: 1px solid var(--border); }
+    section:last-of-type { border-bottom: none; }
+
+    .hero { padding: 72px 0 64px; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 10px;
+      font-family: var(--mono); font-size: 12.5px; color: var(--accent);
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      padding: 5px 12px; border-radius: 999px; margin-bottom: 22px;
+    }
+    .hero h1 {
+      font-size: clamp(34px, 5.2vw, 56px);
+      line-height: 1.08; letter-spacing: -0.035em; font-weight: 800;
+      max-width: 820px; margin-bottom: 18px;
+    }
+    .hero p.lead {
+      font-size: clamp(16px, 2vw, 20px); color: var(--text-muted);
+      max-width: 760px; margin-bottom: 30px;
+    }
+    .hero p.lead strong { color: var(--text); font-weight: 600; }
+
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 42px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 11px 18px; border-radius: 10px; font-weight: 600; font-size: 14.5px;
+      border: 1px solid var(--border-strong); color: var(--text); background: var(--bg-elev);
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn:hover { text-decoration: none; transform: translateY(-1px); border-color: var(--accent-border); }
+    .btn-primary {
+      background-color: var(--accent);
+      background-image: linear-gradient(135deg, var(--accent-2), var(--accent));
+      border-color: transparent; color: #041018;
+    }
+    html[data-theme="paper"] .btn-primary { color: #ffffff; }
+
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;
+    }
+    .stat-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 22px;
+    }
+    .stat-val {
+      font-size: 32px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1;
+      color: var(--accent); margin-bottom: 6px;
+    }
+    .stat-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .stat-sub { font-family: var(--mono); font-size: 13px; color: var(--text-subtle); }
+
+    .section-head { margin-bottom: 34px; }
+    .section-head h2 {
+      font-size: clamp(28px, 3.4vw, 38px); letter-spacing: -0.028em; line-height: 1.15;
+      margin-bottom: 10px;
+    }
+    .section-head p { color: var(--text-muted); max-width: 720px; font-size: 16px; }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+    .tab-btn {
+      font-family: var(--sans); font-size: 13.5px; font-weight: 600;
+      padding: 8px 14px; border-radius: 999px; cursor: pointer;
+      background: var(--bg-elev); color: var(--text-muted);
+      border: 1px solid var(--border); transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border);
+    }
+
+    .feature-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 18px;
+    }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .card.hidden { display: none; }
+    .card-tag {
+      align-self: flex-start;
+      font-family: var(--mono); font-size: 12.5px; color: var(--accent);
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      padding: 4px 11px; border-radius: 999px;
+    }
+    .card h3 { font-size: 20px; letter-spacing: -0.015em; line-height: 1.25; }
+    .card p { font-size: 15px; color: var(--text-muted); }
+    .card ul { padding-left: 18px; color: var(--text-muted); font-size: 14.5px; display: flex; flex-direction: column; gap: 6px; }
+    .card code {
+      font-family: var(--mono); font-size: 13px;
+      background: var(--code-bg); border: 1px solid var(--border);
+      padding: 2px 6px; border-radius: 5px; color: var(--text);
+    }
+
+    .bench-box {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 20px; padding: 28px; display: flex; flex-direction: column; gap: 20px;
+    }
+    .bench-row {
+      display: grid; grid-template-columns: minmax(220px, 300px) 1fr 104px 80px;
+      gap: 18px; align-items: center;
+    }
+    .bench-name { font-weight: 600; font-size: 15.5px; }
+    .bench-sub { font-family: var(--mono); font-size: 12.5px; color: var(--text-subtle); }
+    .bench-bars { display: flex; flex-direction: column; gap: 6px; }
+    .bar-track { height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); overflow: hidden; }
+    .bar-fill-base { height: 100%; width: 100%; border-radius: 999px; background: color-mix(in srgb, var(--text) 22%, transparent); }
+    .bar-fill-lumina { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
+    .bench-vals { text-align: right; font-family: var(--mono); font-size: 13px; line-height: 1.45; }
+    .bench-vals .old { color: var(--text-subtle); }
+    .bench-vals .new { color: var(--text); font-weight: 700; }
+    .bench-pill {
+      text-align: center; font-family: var(--mono); font-size: 13px; font-weight: 700;
+      color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-border);
+      padding: 6px 0; border-radius: 8px;
+    }
+
+    .table-wrap {
+      overflow-x: auto; border-radius: var(--radius);
+      border: 1px solid var(--border); background: var(--bg-card);
+      padding: 12px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14.5px; text-align: left; }
+    th, td { padding: 14px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th {
+      font-family: var(--mono); font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--text-subtle); background: var(--bg-elev);
+    }
+    tr:last-child td { border-bottom: none; }
+    td:first-child { font-weight: 600; white-space: nowrap; }
+    td:nth-child(2) { color: var(--text-muted); }
+
+    .arch-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;
+    }
+    .arch-node {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px; position: relative;
+    }
+    .arch-node.highlight { border-color: var(--accent-border); }
+    .arch-port {
+      font-family: var(--mono); font-size: 12.5px; color: var(--accent); margin-bottom: 8px;
+    }
+    .arch-node h3 { font-size: 19px; margin-bottom: 8px; line-height: 1.25; }
+    .arch-node p { font-size: 14.5px; color: var(--text-muted); }
+
+    .code-block {
+      background: var(--code-bg); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden;
+    }
+    .code-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 18px; border-bottom: 1px solid var(--border);
+      font-family: var(--mono); font-size: 13px; color: var(--text-subtle);
+    }
+    .copy-btn {
+      font-family: var(--mono); font-size: 12.5px; cursor: pointer;
+      color: var(--text-muted); background: var(--bg-elev);
+      border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px;
+    }
+    .copy-btn:hover { color: var(--text); border-color: var(--accent-border); }
+    pre {
+      padding: 18px; overflow-x: auto; font-family: var(--mono);
+      font-size: 13px; line-height: 1.65; color: var(--text);
+    }
+
+    .callout {
+      margin-top: 20px; padding: 16px 20px; border-radius: 12px;
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      font-size: 14px; color: var(--text);
+    }
+
+    footer {
+      padding: 40px 0 56px; color: var(--text-subtle); font-size: 13.5px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px;
+    }
+
+    @media (max-width: 760px) {
+      .bench-row { grid-template-columns: 1fr; gap: 10px; }
+      .bench-vals { text-align: left; display: flex; gap: 12px; }
+      .bench-pill { width: 88px; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#top">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="28" height="28" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="lb0" x1="256" y1="172" x2="400.5" y2="95.5" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#22D3EE"/><stop offset="100%" stop-color="#06B6D4"/></linearGradient>
+            <linearGradient id="lb1" x1="328.7" y1="214" x2="467.3" y2="300.9" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0EA5E9"/><stop offset="100%" stop-color="#3B82F6"/></linearGradient>
+            <linearGradient id="lb2" x1="328.7" y1="298" x2="322.7" y2="461.4" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#4F46E5"/><stop offset="100%" stop-color="#6366F1"/></linearGradient>
+            <linearGradient id="lb3" x1="256" y1="340" x2="111.5" y2="416.5" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#6366F1"/><stop offset="100%" stop-color="#A855F7"/></linearGradient>
+            <linearGradient id="lb4" x1="183.3" y1="298" x2="44.7" y2="211.1" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#EA580C"/></linearGradient>
+            <linearGradient id="lb5" x1="183.3" y1="214" x2="189.3" y2="50.6" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FBBF24"/><stop offset="100%" stop-color="#22D3EE"/></linearGradient>
+            <linearGradient id="lcore" x1="212" y1="212" x2="300" y2="300" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38BDF8"/><stop offset="50%" stop-color="#818CF8"/><stop offset="100%" stop-color="#FBBF24"/></linearGradient>
+          </defs>
+          <path d="M 256.00 172.00 L 308.26 46.42 A 216.00 216.00 0 0 1 459.99 184.96 L 326.29 210.00 Z" fill="url(#lb0)"/>
+          <path d="M 328.75 214.00 L 463.63 196.46 A 216.00 216.00 0 0 1 419.51 397.14 L 330.98 293.87 Z" fill="url(#lb1)"/>
+          <path d="M 328.75 298.00 L 411.38 406.05 A 216.00 216.00 0 0 1 215.53 468.17 L 260.69 339.87 Z" fill="url(#lb2)"/>
+          <path d="M 256.00 340.00 L 203.74 465.58 A 216.00 216.00 0 0 1 52.01 327.04 L 185.71 302.00 Z" fill="url(#lb3)"/>
+          <path d="M 183.25 298.00 L 48.37 315.54 A 216.00 216.00 0 0 1 92.49 114.86 L 181.02 218.13 Z" fill="url(#lb4)"/>
+          <path d="M 183.25 214.00 L 100.62 105.95 A 216.00 216.00 0 0 1 296.47 43.83 L 251.31 172.13 Z" fill="url(#lb5)"/>
+          <polygon points="256.00,212.00 294.11,234.00 294.11,278.00 256.00,300.00 217.89,278.00 217.89,234.00" fill="url(#lcore)" opacity="0.92"/>
+          <circle cx="256" cy="256" r="18" fill="#FFFFFF" opacity="0.95"/>
+        </svg>
+        Lumina
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#compare">Upstream Diff</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#quickstart">Quick Start</a>
+      </nav>
+      <div class="theme-bar" role="group" aria-label="Live Theme Studio Preview">
+        <button class="theme-dot" data-set-theme="sky" title="Default Sky" aria-label="Default Sky theme" aria-pressed="true" style="background:#38bdf8"></button>
+        <button class="theme-dot" data-set-theme="oled" title="OLED Pitch" aria-label="OLED Pitch theme" aria-pressed="false" style="background:#09090b; box-shadow: inset 0 0 0 1px #22d3ee"></button>
+        <button class="theme-dot" data-set-theme="nord" title="Nordic Slate" aria-label="Nordic Slate theme" aria-pressed="false" style="background:#88c0d0"></button>
+        <button class="theme-dot" data-set-theme="ember" title="Sunset Ember" aria-label="Sunset Ember theme" aria-pressed="false" style="background:#fb923c"></button>
+        <button class="theme-dot" data-set-theme="paper" title="Warm Paper" aria-label="Warm Paper theme" aria-pressed="false" style="background:#f8f7f4; box-shadow: inset 0 0 0 1px #94a3b8"></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow">
+          <span>Apple Silicon Native Fork of Immich</span>
+          <span>&middot;</span>
+          <span id="live-release">Latest Release</span>
+        </div>
+        <h1>High-velocity photo &amp; 4K video infrastructure, built for Apple Silicon.</h1>
+        <p class="lead">
+          <strong>Lumina</strong> preserves full API compatibility with official Immich mobile v4 apps while replacing
+          CPU-bound bottlenecks with <strong>Rust zero-copy MP4 faststart</strong>, <strong>VideoToolbox Trickplay</strong>,
+          <strong>Apple Vision ANE OCR</strong>, <strong>parallel multi-frame video AI</strong>, <strong>Theme Studio</strong>,
+          and a <strong>PostgreSQL CLIP vector cache</strong>.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/Talhamehar007/immich-experimental" target="_blank" rel="noopener">View on GitHub</a>
+          <a class="btn" href="https://github.com/Talhamehar007/immich-experimental/releases/latest" target="_blank" rel="noopener">Latest Release</a>
+          <a class="btn" href="#quickstart">Quick Start</a>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-val">~1 ms</div>
+            <div class="stat-title">Rust MP4 Faststart</div>
+            <div class="stat-sub">250 MB 4K clip &middot; zero disk copy</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val">33&times;</div>
+            <div class="stat-title">4K60 Trickplay Sprites</div>
+            <div class="stat-sub">54.9 s &rarr; 1.68 s &middot; BSF + VideoToolbox</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val">6&times;</div>
+            <div class="stat-title">Parallel Video Frame ML</div>
+            <div class="stat-sub">CoreML CLIP + Face &middot; RAM-safe caps</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val">~2 ms</div>
+            <div class="stat-title">Cached CLIP Search</div>
+            <div class="stat-sub">PostgreSQL L2 vector cache</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <h2>Engineered across every layer of the stack</h2>
+          <p>Filter subsystems below to inspect what Lumina changes across video playback, Apple Silicon ML, search, UI, and native macOS operations.</p>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Feature categories">
+          <button class="tab-btn" role="tab" aria-selected="true" data-filter="all">All Subsystems</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-filter="video">Video &amp; Trickplay</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-filter="ml">Apple Silicon AI</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-filter="ux">Search &amp; UI</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-filter="ops">Native Ops</button>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card" data-cat="video">
+            <span class="card-tag">Video Playback</span>
+            <h3>Zero-Copy Rust Virtual MP4 Faststart</h3>
+            <p>Parses trailing-<code>moov</code> MP4/MOV atom layouts in <code>@immich/native-core</code> (~1 ms on 250 MB 4K clips) and remaps HTTP Range slices in memory with zero original file rewrites.</p>
+            <ul>
+              <li>Defaults player to Original (Source) with automatic 1-shot HLS fallback</li>
+              <li>Dynamic <code>8K</code> / <code>4K</code> / <code>2K</code> / <code>HD</code> quality badge &amp; Stats for Nerds HUD</li>
+              <li>Closed-GOP VideoToolbox HLS eliminates 2s black-frame flashes in Chromium</li>
+            </ul>
+          </article>
+
+          <article class="card" data-cat="video">
+            <span class="card-tag">Video Trickplay</span>
+            <h3>Hardware BSF Keyframe-Drop Sprites</h3>
+            <p>Jellyfin-style tiled hover previews on a dedicated <code>VideoTrickplay</code> queue with full Admin GUI, JSON, and <code>IMMICH_CONFIG_TRICKPLAY_*</code> controls.</p>
+            <ul>
+              <li>Zero-decode bitstream keyframe drop + VideoToolbox decode (33&times; faster on 4K60)</li>
+              <li>Midpoint software sampling for short clips prevents t=0 flashes</li>
+              <li>Full-range YUV MJPEG &amp; scaled long-video timeouts (946/946 backfill verified)</li>
+            </ul>
+          </article>
+
+          <article class="card" data-cat="ml">
+            <span class="card-tag">Apple Vision ANE</span>
+            <h3>Compiled Swift OCR &amp; Live Text</h3>
+            <p>Native <code>libvision_ocr.dylib</code> invoked in-process via GIL-releasing <code>ctypes</code> runs on the Apple Neural Engine at ~20 ms/photo with zero extra Python packages.</p>
+            <ul>
+              <li>3-card Admin engine selector (<code>apple-vision</code>, <code>apple-vision-fast</code>, PaddleOCR)</li>
+              <li>Apple Live Text photo overlay with native <code>::selection</code> &amp; floating Copy All pill</li>
+              <li>Automatic <code>.accurate</code> &rarr; <code>.fast</code> graceful fallback</li>
+            </ul>
+          </article>
+
+          <article class="card" data-cat="ml">
+            <span class="card-tag">Multi-Frame AI</span>
+            <h3>Parallel Video ML &amp; Upright Face AI</h3>
+            <p>Replaces frame-0-only video indexing with concurrent multi-frame CLIP pooling (12 frames) and cosine-clustered face recognition (30 frames) capped safely for 24 GiB unified memory.</p>
+            <ul>
+              <li>6&times; faster video frame ML with 2 CLIP / 4 Face concurrency caps</li>
+              <li>Routes &gt;512 MiB CoreML models to Metal <code>CPUAndGPU</code> to avoid ANE compile hangs</li>
+              <li>SCRFD eye-landmark roll detection, upright avatar auto-straightening &amp; <code>/api/faces/:id/frame</code></li>
+            </ul>
+          </article>
+
+          <article class="card" data-cat="ux">
+            <span class="card-tag">Semantic Search</span>
+            <h3>PostgreSQL L2 CLIP Text-Vector Cache</h3>
+            <p>Permanent PostgreSQL query-embedding cache (<code>lumina_search_embedding_cache</code>) behind a 1,000-entry RAM LRU turns 8–10 s cold CLIP reloads into ~2 ms repeat lookups.</p>
+            <ul>
+              <li>Persistent per-user search history (10,000 entries, instant substring filter)</li>
+              <li>Clearing personal search history never evicts shared cached text vectors</li>
+              <li>Atomic <code>UPDATE ... RETURNING</code> hit tracking with zero migration conflicts</li>
+            </ul>
+          </article>
+
+          <article class="card" data-cat="ux">
+            <span class="card-tag">Theme Studio</span>
+            <h3>5 Curated Themes &amp; Custom Studio</h3>
+            <p>Interactive Theme Studio in user and admin settings with 5 built-in palettes, live CSS/JSON import &amp; export, strict CSP safety, and per-user theme switching.</p>
+            <ul>
+              <li>Try all 5 inspired palettes right now using the dots in this page's header</li>
+              <li>Admin controls: <code>preset</code>, <code>allowUserThemes</code>, CSS byte &amp; theme count caps</li>
+              <li>Zoomed asset viewer info-panel overflow fix &amp; 1s live queue dashboard</li>
+            </ul>
+          </article>
+
+          <article class="card" data-cat="ops">
+            <span class="card-tag">Native macOS Ops</span>
+            <h3>Lumina DB Backups &amp; Native pg_dump</h3>
+            <p>Automatic database backups resolve <code>pg_dump</code>/<code>psql</code> across <code>IMMICH_POSTGRES_BIN_DIR</code>, Homebrew <code>libpq</code>/<code>postgresql@&lt;ver&gt;</code>, and Debian paths.</p>
+            <ul>
+              <li>Outputs <code>lumina-db-backup-&lt;ts&gt;-&lt;ver&gt;-pg&lt;ver&gt;.sql.gz</code> with full legacy restore support</li>
+              <li>Namespaced <code>lumina_*</code> cookies let Lumina run alongside stock Immich on <code>localhost</code></li>
+              <li>Reversible Immich-to-Lumina migration CLI (<code>pnpm migrate inspect / clone</code>)</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="benchmarks">
+      <div class="container">
+        <div class="section-head">
+          <h2>Apple M4 Measured Benchmarks</h2>
+          <p>Benchmarked on Apple M4 (10-core CPU, 10-core GPU, 16-core ANE, 24 GiB unified memory) running the native macOS stack. Lower latency is better.</p>
+        </div>
+
+        <div class="bench-box">
+          <div class="bench-row">
+            <div>
+              <div class="bench-name">4K60 10-bit HEVC Trickplay</div>
+              <div class="bench-sub">65.3 s DJI clip &middot; BSF keyframe-drop + VideoToolbox</div>
+            </div>
+            <div class="bench-bars">
+              <div class="bar-track"><div class="bar-fill-base"></div></div>
+              <div class="bar-track"><div class="bar-fill-lumina" style="width: 3.1%"></div></div>
+            </div>
+            <div class="bench-vals"><div class="old">54.9 s</div><div class="new">1.68 s</div></div>
+            <div class="bench-pill">33&times;</div>
+          </div>
+
+          <div class="bench-row">
+            <div>
+              <div class="bench-name">23-Min 1080p VP9 MKV Trickplay</div>
+              <div class="bench-sub">335 MB container &middot; zero-decode bitstream drop</div>
+            </div>
+            <div class="bench-bars">
+              <div class="bar-track"><div class="bar-fill-base"></div></div>
+              <div class="bar-track"><div class="bar-fill-lumina" style="width: 5.8%"></div></div>
+            </div>
+            <div class="bench-vals"><div class="old">90.0 s+</div><div class="new">5.2 s</div></div>
+            <div class="bench-pill">17&times;</div>
+          </div>
+
+          <div class="bench-row">
+            <div>
+              <div class="bench-name">OCR Inference per Photo</div>
+              <div class="bench-sub">Apple Vision ANE (fast) vs CPU ONNX PaddleOCR</div>
+            </div>
+            <div class="bench-bars">
+              <div class="bar-track"><div class="bar-fill-base"></div></div>
+              <div class="bar-track"><div class="bar-fill-lumina" style="width: 6.7%"></div></div>
+            </div>
+            <div class="bench-vals"><div class="old">300 ms</div><div class="new">20 ms</div></div>
+            <div class="bench-pill">15&times;</div>
+          </div>
+
+          <div class="bench-row">
+            <div>
+              <div class="bench-name">Parallel Video Frame ML</div>
+              <div class="bench-sub">Concurrent CoreML CLIP + Face vs serial loop</div>
+            </div>
+            <div class="bench-bars">
+              <div class="bar-track"><div class="bar-fill-base"></div></div>
+              <div class="bar-track"><div class="bar-fill-lumina" style="width: 16.7%"></div></div>
+            </div>
+            <div class="bench-vals"><div class="old">1.0&times; base</div><div class="new">6.0&times;</div></div>
+            <div class="bench-pill">6&times;</div>
+          </div>
+
+          <div class="bench-row">
+            <div>
+              <div class="bench-name">Repeat CLIP Semantic Search</div>
+              <div class="bench-sub">PostgreSQL L2 vector cache vs cold ML reload</div>
+            </div>
+            <div class="bench-bars">
+              <div class="bar-track"><div class="bar-fill-base"></div></div>
+              <div class="bar-track"><div class="bar-fill-lumina" style="width: 1.5%"></div></div>
+            </div>
+            <div class="bench-vals"><div class="old">9,000 ms</div><div class="new">2 ms</div></div>
+            <div class="bench-pill">4500&times;</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="compare">
+      <div class="container">
+        <div class="section-head">
+          <h2>Upstream Immich vs Lumina</h2>
+          <p>Additive API surface with untouched core mobile sync, upload, album, and authentication contracts.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Subsystem</th>
+                <th>Upstream Immich</th>
+                <th>Lumina</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>4K MP4 Streaming</td>
+                <td>Multiple HTTP seeks or transcode on trailing-moov files</td>
+                <td>~1 ms Rust virtual faststart in RAM with zero disk rewrite</td>
+              </tr>
+              <tr>
+                <td>Video Scrubbing</td>
+                <td>Timestamp tooltip only</td>
+                <td>Tiled Trickplay sprite sheets, BSF + VideoToolbox pipeline</td>
+              </tr>
+              <tr>
+                <td>Video AI Indexing</td>
+                <td>Frame 0 only; serial execution</td>
+                <td>Parallel 12-frame CLIP + 30-frame upright face clustering (6&times;)</td>
+              </tr>
+              <tr>
+                <td>OCR &amp; Text Selection</td>
+                <td>CPU PaddleOCR + solid blue boxes</td>
+                <td>Native Swift Apple Vision ANE + Live Text selection overlay</td>
+              </tr>
+              <tr>
+                <td>Semantic Search</td>
+                <td>RAM-only cache; 5-item ephemeral history</td>
+                <td>Permanent PostgreSQL vector cache (~2 ms) + 10k searchable history</td>
+              </tr>
+              <tr>
+                <td>macOS Backups</td>
+                <td>Linux-only <code>/usr/lib/postgresql</code> lookup</td>
+                <td><code>IMMICH_POSTGRES_BIN_DIR</code> + Homebrew resolution, <code>lumina-db-backup-*</code></td>
+              </tr>
+              <tr>
+                <td>Mobile Apps</td>
+                <td>Official Immich iOS / Android v4.x</td>
+                <td>100% wire-compatible with official Immich iOS / Android v4.x</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout">
+          <strong>Official Immich iOS &amp; Android v4.x Compatible:</strong> Core sync, upload, auth, album, people, and search APIs remain untouched from upstream <code>v4.0.0-rc.0</code>. Mobile clients automatically benefit from Lumina's multi-frame video search, multi-frame face clustering, upright person avatars, faststart video playback, and PostgreSQL CLIP query caching.
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <div class="container">
+        <div class="section-head">
+          <h2>Runtime Architecture: Native compute, containerized state</h2>
+          <p>Compute-heavy video transcoding and ML run directly on macOS Apple Silicon hardware while PostgreSQL and Valkey stay cleanly isolated in containers.</p>
+        </div>
+
+        <div class="arch-grid">
+          <div class="arch-node highlight">
+            <div class="arch-port">Native macOS &middot; :4283 dev / :2283 prod</div>
+            <h3>Lumina Server (NestJS + Rust)</h3>
+            <p>Hosts Web SPA, Immich v4 API, Rust virtual MP4 faststart, and FFmpeg VideoToolbox / BSF Trickplay workers.</p>
+          </div>
+          <div class="arch-node highlight">
+            <div class="arch-port">Native macOS &middot; :4004 dev / :3004 prod</div>
+            <h3>Apple Silicon ML (CoreML + ANE)</h3>
+            <p>In-process Uvicorn running CoreML (ANE + Metal GPU), Swift Apple Vision OCR dylib, and SCRFD landmark detection.</p>
+          </div>
+          <div class="arch-node">
+            <div class="arch-port">Container &middot; :5443 dev / :5432 prod</div>
+            <h3>PostgreSQL 19 + VectorChord</h3>
+            <p>Stores asset metadata, VectorChord embeddings, <code>lumina_search_embedding_cache</code>, and <code>lumina_face_metadata</code>.</p>
+          </div>
+          <div class="arch-node">
+            <div class="arch-port">Container &middot; :6390 dev / :6389 prod</div>
+            <h3>Dedicated Valkey (AOF)</h3>
+            <p>Isolated BullMQ job broker with per-second AOF durability across face, CLIP, OCR, Trickplay, and backup queues.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <div class="container">
+        <div class="section-head">
+          <h2>Quick Start: Run side-by-side in minutes</h2>
+          <p>Install native Apple Silicon prerequisites via Homebrew, run the preflight check, and boot the isolated stack without touching any existing Immich installation.</p>
+        </div>
+
+        <div class="code-block">
+          <div class="code-head">
+            <span>macOS Apple Silicon &middot; Isolated Dev Stack</span>
+            <button class="copy-btn" data-copy="qs-code">Copy</button>
+          </div>
+          <pre id="qs-code"># 1. Native media, image &amp; backup prerequisites
+brew install ffmpeg vips webp libpq
+
+# 2. Clone and verify CoreML, VideoToolbox &amp; port isolation
+git clone https://github.com/Talhamehar007/immich-experimental.git
+cd immich-experimental
+./scripts/apple-silicon/immich-macos.sh doctor
+
+# 3. Start isolated stack (Server :4283, ML :4004, PG :5443, Valkey :6390)
+pnpm start
+
+# 4. Inspect or safely clone an existing official Immich instance (dry-run by default)
+pnpm migrate inspect
+pnpm migrate clone --media-mode hybrid</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <div>
+      <strong>Lumina</strong> &mdash; Independent Apple Silicon fork of <a href="https://immich.app" target="_blank" rel="noopener">Immich</a> (GNU AGPL-3.0). Not affiliated with the Immich team.
+    </div>
+    <div>
+      <a href="https://github.com/Talhamehar007/immich-experimental" target="_blank" rel="noopener">Repository</a> &middot;
+      <a href="https://github.com/Talhamehar007/immich-experimental/releases" target="_blank" rel="noopener">Releases</a> &middot;
+      <a href="https://github.com/Talhamehar007/immich-experimental/blob/main/docs/migration-from-immich.md" target="_blank" rel="noopener">Migration Guide</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const dots = document.querySelectorAll('[data-set-theme]');
+      dots.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const theme = btn.getAttribute('data-set-theme');
+          root.setAttribute('data-theme', theme);
+          dots.forEach((d) => d.setAttribute('aria-pressed', String(d === btn)));
+        });
+      });
+
+      const tabs = document.querySelectorAll('[data-filter]');
+      const cards = document.querySelectorAll('.feature-grid .card');
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const filter = tab.getAttribute('data-filter');
+          tabs.forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+          cards.forEach((card) => {
+            const show = filter === 'all' || card.getAttribute('data-cat') === filter;
+            card.classList.toggle('hidden', !show);
+          });
+        });
+      });
+
+      document.querySelectorAll('[data-copy]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const el = document.getElementById(btn.getAttribute('data-copy'));
+          if (!el) return;
+          try {
+            await navigator.clipboard.writeText(el.textContent || '');
+            const prev = btn.textContent;
+            btn.textContent = 'Copied';
+            setTimeout(() => { btn.textContent = prev; }, 1600);
+          } catch {}
+        });
+      });
+
+      fetch('https://api.github.com/repos/Talhamehar007/immich-experimental/releases/latest')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && data.tag_name) {
+            const badge = document.getElementById('live-release');
+            if (badge) badge.textContent = data.tag_name;
+          }
+        })
+        .catch(() => {});
+    })();
+  </script>
+</body>
+</html>
