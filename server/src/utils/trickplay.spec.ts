@@ -1,6 +1,7 @@
 import {
   chooseTrickplayPlan,
   computeKeyframeCoverage,
+  computeTrickplayTimeoutMs,
   hasAdequateKeyframeDensity,
   parseDurationMs,
   parseDurationString,
@@ -14,6 +15,15 @@ describe('trickplay utilities', () => {
       expect(qualityToFfmpegQ(85)).toBe(5);
       expect(qualityToFfmpegQ(100)).toBe(2);
       expect(qualityToFfmpegQ(50)).toBe(12);
+    });
+  });
+
+  describe('computeTrickplayTimeoutMs', () => {
+    it('keeps a 2-minute floor and scales up to 10 minutes for multi-hour recordings', () => {
+      expect(computeTrickplayTimeoutMs(0)).toBe(120_000);
+      expect(computeTrickplayTimeoutMs(120)).toBe(120_000);
+      expect(computeTrickplayTimeoutMs(2400)).toBe(360_000);
+      expect(computeTrickplayTimeoutMs(5880)).toBe(600_000);
     });
   });
 

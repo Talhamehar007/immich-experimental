@@ -157,6 +157,13 @@ export const qualityToFfmpegQ = (quality = DEFAULT_QUALITY): number => {
   return Math.max(2, Math.min(31, Math.round(22 - (clamped / 100) * 20)));
 };
 
+export const computeTrickplayTimeoutMs = (durationSeconds = 0): number => {
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+    return 120_000;
+  }
+  return Math.min(600_000, Math.max(120_000, Math.ceil(durationSeconds * 150)));
+};
+
 export const chooseTrickplayPlan = (
   durationSeconds: number,
   videoWidth?: number | null,
@@ -292,7 +299,7 @@ const probeKeyframeCoverage = async (
     const timer = setTimeout(() => {
       proc.kill('SIGKILL');
       finish(null);
-    }, 15_000);
+    }, 30_000);
 
     const parseLine = (line: string) => {
       if (!line || !line.includes('K')) {
@@ -392,6 +399,7 @@ const buildVideoFilter = (plan: TrickplayPlan): string =>
     `fps=${formatFpsExpr(plan.interval)}`,
     `scale=${plan.width}:${plan.height}:force_original_aspect_ratio=decrease:flags=fast_bilinear`,
     `pad=${plan.width}:${plan.height}:(ow-iw)/2:(oh-ih)/2:black`,
+    'format=yuvj420p',
     `tile=${plan.cols}x${plan.rows}`,
   ].join(',');
 
@@ -402,6 +410,7 @@ const runFfmpegTrickplay = async (
   skipNonKey: boolean,
   useVideoToolbox: boolean,
   ffmpegQ: number,
+  timeoutMs: number,
 ): Promise<string[]> => {
   const vf = buildVideoFilter(plan);
   const args = ['-hide_banner', '-loglevel', 'error'];
@@ -419,6 +428,8 @@ const runFfmpegTrickplay = async (
     '-dn',
     '-vf',
     vf,
+    '-strict',
+    'unofficial',
     '-q:v',
     String(ffmpegQ),
     '-start_number',
@@ -427,7 +438,7 @@ const runFfmpegTrickplay = async (
     join(dir, 'sheet_%d.jpg'),
   );
 
-  await execFileAsync(resolveFfmpegBinary(), args, { timeout: 120_000 });
+  await execFileAsync(resolveFfmpegBinary(), args, { timeout: timeoutMs });
   return listSheets(dir);
 };
 
@@ -437,6 +448,7 @@ const runFfmpegKeyframeDropPipeline = async (
   plan: TrickplayPlan,
   useVideoToolbox: boolean,
   ffmpegQ: number,
+  timeoutMs: number,
 ): Promise<string[]> => {
   const ffmpegBin = resolveFfmpegBinary();
   const vf = buildVideoFilter(plan);
@@ -470,6 +482,8 @@ const runFfmpegKeyframeDropPipeline = async (
     '-dn',
     '-vf',
     vf,
+    '-strict',
+    'unofficial',
     '-q:v',
     String(ffmpegQ),
     '-start_number',
@@ -500,7 +514,7 @@ const runFfmpegKeyframeDropPipeline = async (
 
     const timer = setTimeout(() => {
       finish(new Error('Trickplay keyframe-drop pipeline timed out'));
-    }, 120_000);
+    }, timeoutMs);
 
     decoder.stdin.on('error', () => {});
     demuxer.stdout.on('error', () => {});
@@ -550,6 +564,7 @@ const runFfmpegWithFallback = async (
   stagingDir: string,
   plan: TrickplayPlan,
   skipNonKey: boolean,
+  timeoutMs: number,
   settings?: TrickplaySettings,
 ): Promise<string[]> => {
   const useHw = process.platform === 'darwin' && settings?.hardwareAcceleration !== false;
@@ -557,28 +572,38 @@ const runFfmpegWithFallback = async (
   if (skipNonKey) {
     if (useHw) {
       await resetStagingDir(stagingDir);
-      const bsfHw = await runFfmpegKeyframeDropPipeline(originalPath, stagingDir, plan, true, ffmpegQ).catch(() => []);
+      const bsfHw = await runFfmpegKeyframeDropPipeline(originalPath, stagingDir, plan, true, ffmpegQ, timeoutMs).catch(
+        () => [],
+      );
       if (bsfHw.length > 0) {
         return bsfHw;
       }
     }
     await resetStagingDir(stagingDir);
-    const bsfSw = await runFfmpegKeyframeDropPipeline(originalPath, stagingDir, plan, false, ffmpegQ).catch(() => []);
+    const bsfSw = await runFfmpegKeyframeDropPipeline(originalPath, stagingDir, plan, false, ffmpegQ, timeoutMs).catch(
+      () => [],
+    );
     if (bsfSw.length > 0) {
       return bsfSw;
     }
   }
   if (useHw) {
     await resetStagingDir(stagingDir);
-    const hwSheets = await runFfmpegTrickplay(originalPath, stagingDir, plan, skipNonKey, true, ffmpegQ).catch(
-      () => [],
-    );
+    const hwSheets = await runFfmpegTrickplay(
+      originalPath,
+      stagingDir,
+      plan,
+      skipNonKey,
+      true,
+      ffmpegQ,
+      timeoutMs,
+    ).catch(() => []);
     if (hwSheets.length > 0) {
       return hwSheets;
     }
   }
   await resetStagingDir(stagingDir);
-  return runFfmpegTrickplay(originalPath, stagingDir, plan, skipNonKey, false, ffmpegQ);
+  return runFfmpegTrickplay(originalPath, stagingDir, plan, skipNonKey, false, ffmpegQ, timeoutMs);
 };
 
 const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promise<TrickplayManifest | null> => {
@@ -617,6 +642,7 @@ const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promi
   const stagingDir = join(dir, `.staging-${process.pid}-${Date.now()}`);
 
   try {
+    const timeoutMs = computeTrickplayTimeoutMs(duration);
     const candidateKeyframeOnly = shouldSkipNonKeyframes(plan.interval, duration, width, height);
     let tryKeyframeOnly = false;
     if (candidateKeyframeOnly) {
@@ -625,7 +651,9 @@ const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promi
     }
 
     let sheets = tryKeyframeOnly
-      ? await runFfmpegWithFallback(options.originalPath, stagingDir, plan, true, options.settings).catch(() => [])
+      ? await runFfmpegWithFallback(options.originalPath, stagingDir, plan, true, timeoutMs, options.settings).catch(
+          () => [],
+        )
       : [];
     const expectedSheets = Math.max(1, Math.ceil(plan.expectedCount / (plan.cols * plan.rows)));
     if (sheets.length > 0 && tryKeyframeOnly && plan.expectedCount >= 3) {
@@ -635,7 +663,7 @@ const generateTrickplayInternal = async (options: EnsureTrickplayOptions): Promi
       }
     }
     if (sheets.length === 0) {
-      sheets = await runFfmpegWithFallback(options.originalPath, stagingDir, plan, false, options.settings);
+      sheets = await runFfmpegWithFallback(options.originalPath, stagingDir, plan, false, timeoutMs, options.settings);
     }
     if (sheets.length === 0) {
       return null;
