@@ -1,4 +1,5 @@
-export type PresetThemeId = 'default' | 'midnight-ocean' | 'nordic-frost' | 'catppuccin' | 'forest-moss' | 'amber-noir';
+export type PresetThemeId =
+  'default' | 'midnight-ocean' | 'nordic-frost' | 'catppuccin' | 'forest-moss' | 'amber-noir' | 'lumina-studio';
 
 export interface ThemeSwatchSet {
   bg: string;
@@ -15,7 +16,8 @@ export type PresetThemeNameKey =
   | 'theme_preset_nordic_frost_name'
   | 'theme_preset_catppuccin_name'
   | 'theme_preset_forest_moss_name'
-  | 'theme_preset_amber_noir_name';
+  | 'theme_preset_amber_noir_name'
+  | 'theme_preset_lumina_studio_name';
 
 export type PresetThemeDescriptionKey =
   | 'theme_preset_default_description'
@@ -23,12 +25,14 @@ export type PresetThemeDescriptionKey =
   | 'theme_preset_nordic_frost_description'
   | 'theme_preset_catppuccin_description'
   | 'theme_preset_forest_moss_description'
-  | 'theme_preset_amber_noir_description';
+  | 'theme_preset_amber_noir_description'
+  | 'theme_preset_lumina_studio_description';
 
 export interface PresetTheme {
   id: PresetThemeId;
   nameKey: PresetThemeNameKey;
   descriptionKey: PresetThemeDescriptionKey;
+  uiStyle?: 'studio';
   preview: {
     light: ThemeSwatchSet;
     dark: ThemeSwatchSet;
@@ -204,6 +208,34 @@ const amberNeutrals: ColorScale = {
   800: '#2d2824',
   900: '#1c1917',
   950: '#110f0d',
+};
+
+const studioLightNeutrals: ColorScale = {
+  50: '#faf8f4',
+  100: '#f3efe8',
+  200: '#e6dfd4',
+  300: '#d6cdc0',
+  400: '#aba194',
+  500: '#7f766b',
+  600: '#635b52',
+  700: '#49433c',
+  800: '#312c27',
+  900: '#1c1916',
+  950: '#111114',
+};
+
+const studioDarkNeutrals: ColorScale = {
+  50: '#111114',
+  100: '#1a1a1f',
+  200: '#26262e',
+  300: '#363640',
+  400: '#55545e',
+  500: '#77747d',
+  600: '#9c958c',
+  700: '#c4bdb4',
+  800: '#ded8cf',
+  900: '#ede8df',
+  950: '#f7f4ef',
 };
 
 export const PRESET_THEMES: readonly PresetTheme[] = [
@@ -608,6 +640,83 @@ export const PRESET_THEMES: readonly PresetTheme[] = [
         legacyBgRgb: '17 15 13',
         legacyFgRgb: '245 239 230',
         legacyGrayRgb: '45 40 36',
+      },
+    ),
+  },
+  {
+    id: 'lumina-studio',
+    nameKey: 'theme_preset_lumina_studio_name',
+    descriptionKey: 'theme_preset_lumina_studio_description',
+    uiStyle: 'studio',
+    preview: {
+      light: {
+        bg: '#f5f2ec',
+        surface: '#ffffff',
+        border: '#ddd6ca',
+        primary: '#b94020',
+        text: '#1c1916',
+        muted: '#635b52',
+      },
+      dark: {
+        bg: '#111114',
+        surface: '#1a1a1f',
+        border: '#282830',
+        primary: '#f27452',
+        text: '#f4f1eb',
+        muted: '#9c958c',
+      },
+    },
+    css: buildPresetCss(
+      {
+        primary: {
+          50: '#fff5f1',
+          100: '#ffe6dc',
+          200: '#ffcbb8',
+          300: '#fca589',
+          400: '#e8724f',
+          500: '#b94020',
+          600: '#9e3418',
+          700: '#822a13',
+          800: '#682210',
+          900: '#521c0e',
+          950: '#300e06',
+        },
+        light: studioLightNeutrals,
+        dark: invertScale(studioLightNeutrals),
+        canvas: '#f5f2ec',
+        text: '#1c1916',
+        muted: '#635b52',
+        subtle: '#ece7de',
+        border: '#ddd6ca',
+        legacyPrimaryRgb: '185 64 32',
+        legacyBgRgb: '245 242 236',
+        legacyFgRgb: '28 25 22',
+      },
+      {
+        primary: {
+          50: '#2b140e',
+          100: '#421d13',
+          200: '#632b1c',
+          300: '#8f3e28',
+          400: '#c95738',
+          500: '#f27452',
+          600: '#f69378',
+          700: '#fab39f',
+          800: '#fcd2c5',
+          900: '#feebe5',
+          950: '#fff6f3',
+        },
+        light: studioDarkNeutrals,
+        dark: invertScale(studioDarkNeutrals),
+        canvas: '#111114',
+        text: '#f4f1eb',
+        muted: '#9c958c',
+        subtle: '#18181d',
+        border: '#282830',
+        legacyPrimaryRgb: '242 116 82',
+        legacyBgRgb: '17 17 20',
+        legacyFgRgb: '244 241 235',
+        legacyGrayRgb: '26 26 31',
       },
     ),
   },

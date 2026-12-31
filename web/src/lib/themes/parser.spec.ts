@@ -10,12 +10,20 @@ import { CUSTOM_THEME_STARTER_CSS, PRESET_THEMES, getPresetTheme, isPresetThemeI
 import { describe, expect, it } from 'vitest';
 
 describe('theme presets', () => {
-  it('provides default plus 5 distinct pre-made themes with light and dark tokens', () => {
-    expect(PRESET_THEMES).toHaveLength(6);
+  it('provides default plus 6 distinct pre-made themes with light and dark tokens', () => {
+    expect(PRESET_THEMES).toHaveLength(7);
 
     const ids = PRESET_THEMES.map((theme) => theme.id);
-    expect(new Set(ids).size).toBe(6);
-    expect(ids).toEqual(['default', 'midnight-ocean', 'nordic-frost', 'catppuccin', 'forest-moss', 'amber-noir']);
+    expect(new Set(ids).size).toBe(7);
+    expect(ids).toEqual([
+      'default',
+      'midnight-ocean',
+      'nordic-frost',
+      'catppuccin',
+      'forest-moss',
+      'amber-noir',
+      'lumina-studio',
+    ]);
 
     for (const preset of PRESET_THEMES) {
       expect(isPresetThemeId(preset.id)).toBe(true);
@@ -31,6 +39,8 @@ describe('theme presets', () => {
         expect(preset.css).toContain('--immich-dark-bg:');
       }
     }
+
+    expect(getPresetTheme('lumina-studio').uiStyle).toBe('studio');
   });
 
   it('falls back to default preset for unknown ids', () => {

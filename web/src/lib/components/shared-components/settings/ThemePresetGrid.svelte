@@ -23,6 +23,7 @@
     {const palette = $derived(getPalette(preset))}
     {const isSelected = $derived(selectedId === preset.id)}
     {const isServerDefault = $derived(serverDefaultId === preset.id && serverDefaultId !== 'default')}
+    {const isStudio = $derived(preset.uiStyle === 'studio')}
     <button
       type="button"
       {disabled}
@@ -43,7 +44,7 @@
         aria-hidden="true"
       >
         <div
-          class="flex w-8 shrink-0 flex-col gap-1.5 rounded-md p-1.5"
+          class={['flex w-8 shrink-0 flex-col gap-1.5 p-1.5', isStudio ? 'rounded-xl shadow-xs' : 'rounded-md']}
           style:background-color={palette.surface}
           style:border={`1px solid ${palette.border}`}
         >
@@ -52,22 +53,29 @@
           <div class="h-1 w-2/3 rounded-full opacity-35" style:background-color={palette.muted}></div>
         </div>
         <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div class="flex items-center justify-between gap-1">
+          <div
+            class={['flex items-center justify-between gap-1', isStudio && 'rounded-full px-1.5 py-0.5']}
+            style:background-color={isStudio ? palette.surface : undefined}
+            style:border={isStudio ? `1px solid ${palette.border}` : undefined}
+          >
             <div class="h-2 w-12 rounded-full opacity-80" style:background-color={palette.text}></div>
             <div class="h-3 w-7 rounded-full" style:background-color={palette.primary}></div>
           </div>
-          <div class="grid flex-1 grid-cols-3 gap-1">
+          <div class={['grid flex-1 grid-cols-3', isStudio ? 'gap-1.5' : 'gap-1']}>
             <div
-              class="rounded-sm"
+              class={isStudio ? 'rounded-lg shadow-xs' : 'rounded-sm'}
               style:background-color={palette.surface}
               style:border={`1px solid ${palette.border}`}
             ></div>
             <div
-              class="rounded-sm"
+              class={isStudio ? 'rounded-lg shadow-xs' : 'rounded-sm'}
               style:background-color={palette.surface}
               style:border={`1px solid ${palette.border}`}
             ></div>
-            <div class="rounded-sm opacity-25" style:background-color={palette.primary}></div>
+            <div
+              class={[isStudio ? 'rounded-lg' : 'rounded-sm', 'opacity-30']}
+              style:background-color={palette.primary}
+            ></div>
           </div>
         </div>
       </div>
@@ -77,6 +85,11 @@
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-sm font-semibold text-dark">{$t(preset.nameKey)}</span>
+              {#if isStudio}
+                <span class="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                  {$t('theme_full_ui_badge')}
+                </span>
+              {/if}
               {#if isServerDefault}
                 <span class="rounded-full bg-light-200 px-1.5 py-0.5 text-[10px] font-medium text-muted">
                   {$t('theme_server_default_badge')}
