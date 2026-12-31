@@ -6,7 +6,7 @@ import path, { basename } from 'node:path';
 import { Duplex, PassThrough, Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { coerce, satisfies } from 'semver';
-import { serverVersion } from 'src/constants.js';
+import { LUMINA_VERSION } from 'src/constants.js';
 import { StorageCore } from 'src/cores/storage.core.js';
 import { OnEvent, OnJob } from 'src/decorators.js';
 import { DatabaseBackupListResponseDto } from 'src/dtos/database-backup.dto.js';
@@ -28,9 +28,12 @@ import { getConfig } from 'src/utils/config.js';
 import {
   UnsupportedPostgresError,
   findDatabaseBackupVersion,
+  getDatabaseBackupSortKey,
   isFailedDatabaseBackupName,
+  isLuminaDatabaseBackupName,
   isValidDatabaseBackupName,
   isValidDatabaseRoutineBackupName,
+  normalizeDatabaseBackupVersion,
 } from 'src/utils/database-backups.js';
 import { ImmichFileResponse } from 'src/utils/file.js';
 import { handlePromiseError } from 'src/utils/misc.js';
@@ -249,7 +252,11 @@ export class DatabaseBackupService {
 
     this.logger.log(`Database Backup Starting. Database Version: ${databaseMajorVersion}`);
 
-    const filename = `${filenamePrefix}immich-db-backup-${DateTime.now().toFormat("yyyyLLdd'T'HHmmss")}-v${serverVersion.toString()}-pg${databaseVersion.split(' ', 1)[0]}.sql.gz`;
+    const backupVersion = normalizeDatabaseBackupVersion(
+      this.configRepository.getEnv().buildMetadata?.build,
+      LUMINA_VERSION,
+    );
+    const filename = `${filenamePrefix}lumina-db-backup-${DateTime.now().toFormat("yyyyLLdd'T'HHmmss")}-${backupVersion}-pg${databaseVersion.split(' ', 1)[0]}.sql.gz`;
     const backupFilePath = path.join(StorageCore.getBaseFolder(StorageFolder.Backups), filename);
     const temporaryFilePath = `${backupFilePath}.tmp`;
 
@@ -380,7 +387,7 @@ export class DatabaseBackupService {
     const files = await this.storageRepository.readdir(backupsFolder);
     const backups = files
       .filter((filename) => isValidDatabaseRoutineBackupName(filename))
-      .toSorted()
+      .toSorted((a, b) => getDatabaseBackupSortKey(a).localeCompare(getDatabaseBackupSortKey(b)))
       .toReversed();
     const failedBackups = files.filter((filename) => isFailedDatabaseBackupName(filename));
 
@@ -409,11 +416,8 @@ export class DatabaseBackupService {
       const backupFilePath = path.join(StorageCore.getBaseFolder(StorageFolder.Backups), filename);
       await this.storageRepository.stat(backupFilePath); // => check file exists
 
-      let isPgClusterDump = false;
       const version = findDatabaseBackupVersion(filename);
-      if (version && satisfies(version, '<= 2.4')) {
-        isPgClusterDump = true;
-      }
+      const isPgClusterDump = !isLuminaDatabaseBackupName(filename) && Boolean(version && satisfies(version, '<= 2.4'));
 
       const { bin, args, databaseUsername, databasePassword, databaseMajorVersion } =
         await this.buildPostgresLaunchArguments('psql', {

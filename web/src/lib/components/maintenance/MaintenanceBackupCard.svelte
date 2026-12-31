@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BackupFileStatus } from '#lib/constants.ts';
+  import { BackupFileStatus, LUMINA_VERSION } from '#lib/constants.ts';
   import { getDatabaseBackupDateTime } from '#lib/services/database-backups.service.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
   import { getBytesWithUnit } from '#lib/utils/byte-units.ts';
@@ -39,12 +39,14 @@
   const relativeTime = $derived(backupDateTime?.toRelative({ locale: $locale }));
 
   const version = $derived(/-v(.*)-/.exec(filename)?.[1]);
+  const isLuminaBackup = $derived(/^(?:restore-point-|uploaded-)?lumina-db-backup-/.test(filename));
+  const targetVersion = $derived(isLuminaBackup ? LUMINA_VERSION.replace(/^v/, '') : expectedVersion);
 
   const status = $derived.by(() => {
     if (!version) {
       return BackupFileStatus.UnknownVersion;
     }
-    if (version !== expectedVersion) {
+    if (version !== targetVersion) {
       return BackupFileStatus.DifferentVersion;
     }
     return BackupFileStatus.OK;

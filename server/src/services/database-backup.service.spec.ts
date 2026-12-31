@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Duplex, PassThrough, Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
+import { LUMINA_VERSION } from 'src/constants.js';
 import { StorageCore } from 'src/cores/storage.core.js';
 import { SystemConfig, defaults } from 'src/dtos/config.dto.js';
 import { ImmichWorker, JobStatus, StorageFolder } from 'src/enum.js';
@@ -178,6 +179,23 @@ describe(DatabaseBackupService.name, () => {
         `${StorageCore.getBaseFolder(StorageFolder.Backups)}/immich-db-backup-20250727T110116-v1.234.5-pg14.5.sql.gz`,
       );
     });
+
+    it('should prune mixed lumina and legacy immich backups by timestamp and remove failed lumina tmp files', async () => {
+      mocks.systemMetadata.get.mockResolvedValue(systemConfigStub.backupEnabled);
+      mocks.storage.readdir.mockResolvedValue([
+        'immich-db-backup-20261231T160000-v4.0.0-rc.0-pg19.0.sql.gz',
+        'lumina-db-backup-20261231T170000-v0.8.1-pg19.0.sql.gz',
+        'lumina-db-backup-20261231T180000-v0.8.1-pg19.0.sql.gz.tmp',
+      ]);
+      await sut.cleanupDatabaseBackups();
+      expect(mocks.storage.unlink).toHaveBeenCalledTimes(2);
+      expect(mocks.storage.unlink).toHaveBeenCalledWith(
+        `${StorageCore.getBaseFolder(StorageFolder.Backups)}/immich-db-backup-20261231T160000-v4.0.0-rc.0-pg19.0.sql.gz`,
+      );
+      expect(mocks.storage.unlink).toHaveBeenCalledWith(
+        `${StorageCore.getBaseFolder(StorageFolder.Backups)}/lumina-db-backup-20261231T180000-v0.8.1-pg19.0.sql.gz.tmp`,
+      );
+    });
   });
 
   describe('handleBackupDatabase / createDatabaseBackup', () => {
@@ -252,6 +270,22 @@ describe(DatabaseBackupService.name, () => {
       const result = await sut.handleBackupDatabase();
       expect(result).toBe(JobStatus.Success);
       expect(mocks.storage.rename).toHaveBeenCalled();
+    });
+
+    it('should name backups with lumina app prefix and lumina version', async () => {
+      mocks.database.getPostgresVersion.mockResolvedValue('19.0 (Debian 19.0-1.pgdg120+1)');
+      const backupPath = await sut.createDatabaseBackup();
+      const escapedVersion = LUMINA_VERSION.replaceAll('.', String.raw`\.`);
+      expect(backupPath).toMatch(
+        new RegExp(String.raw`^/data/backups/lumina-db-backup-\d{8}T\d{6}-${escapedVersion}-pg19\.0\.sql\.gz$`),
+      );
+    });
+
+    it('should normalize IMMICH_BUILD lumina prefix in backup filename', async () => {
+      mocks.config.getEnv.mockReturnValue(mockEnvData({ buildMetadata: { build: 'lumina-v0.9.2' } }));
+      mocks.database.getPostgresVersion.mockResolvedValue('19.0');
+      const backupPath = await sut.createDatabaseBackup();
+      expect(backupPath).toMatch(/^\/data\/backups\/lumina-db-backup-\d{8}T\d{6}-v0\.9\.2-pg19\.0\.sql\.gz$/);
     });
 
     it('should compress with gzip when pigz is not installed', async () => {
@@ -943,6 +977,19 @@ describe(DatabaseBackupService.name, () => {
                 \c postgres
               SELECT 1;"
       `);
+    });
+
+    it('should restore lumina backups in single transaction mode instead of legacy cluster dump mode', async () => {
+      mocks.user.hasAdmin.mockResolvedValue(true);
+      mocks.process.spawnDuplexStream.mockImplementation(() => mockDuplex()('command', 0, 'data', ''));
+
+      await sut.restoreDatabaseBackup('lumina-db-backup-20261231T170000-v0.8.1-pg19.0.sql.gz');
+
+      expect(mocks.process.spawnDuplexStream).toHaveBeenLastCalledWith(
+        expect.stringMatching('/bin/psql'),
+        expect.arrayContaining(['--single-transaction', '--set', 'ON_ERROR_STOP=on']),
+        expect.any(Object),
+      );
     });
 
     it('should fail if backup creation fails', async () => {
