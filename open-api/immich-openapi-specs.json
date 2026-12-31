@@ -20741,11 +20741,38 @@
           "modelName": {
             "description": "Name of the model to use",
             "type": "string"
+          },
+          "videoAdaptiveSampling": {
+            "description": "Scale sampled video frame budget by video duration instead of fixed high-rate sampling",
+            "type": "boolean"
+          },
+          "videoDedupThreshold": {
+            "description": "Minimum normalized perceptual difference between kept video frames for CLIP (0 disables deduplication)",
+            "format": "double",
+            "maximum": 0.5,
+            "minimum": 0,
+            "type": "number"
+          },
+          "videoMaxFrames": {
+            "description": "Maximum number of sampled video frames encoded for CLIP smart search",
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "videoMaxWidth": {
+            "description": "Maximum width in pixels for sampled video frames sent to CLIP",
+            "maximum": 1920,
+            "minimum": 224,
+            "type": "integer"
           }
         },
         "required": [
           "enabled",
-          "modelName"
+          "modelName",
+          "videoAdaptiveSampling",
+          "videoDedupThreshold",
+          "videoMaxFrames",
+          "videoMaxWidth"
         ],
         "type": "object"
       },

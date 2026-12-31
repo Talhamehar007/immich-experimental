@@ -223,7 +223,14 @@ const adminConfig = (overrides: Partial<ResponseOf<'getAdminConfig'>> = {}): Res
     enabled: false,
     urls: ['http://immich-machine-learning:3003'],
     availabilityChecks: { enabled: true, timeout: 2000, interval: 30_000 },
-    clip: { enabled: true, modelName: 'ViT-B-32__openai' },
+    clip: {
+      enabled: true,
+      modelName: 'ViT-B-32__openai',
+      videoMaxFrames: 12,
+      videoAdaptiveSampling: true,
+      videoDedupThreshold: 0.08,
+      videoMaxWidth: 512,
+    },
     duplicateDetection: { enabled: true, maxDistance: 0.01 },
     facialRecognition: {
       enabled: true,

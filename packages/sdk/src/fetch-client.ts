@@ -213,6 +213,14 @@ export type AdminConfigClipDto = {
     enabled: boolean;
     /** Name of the model to use */
     modelName: string;
+    /** Scale sampled video frame budget by video duration instead of fixed high-rate sampling */
+    videoAdaptiveSampling: boolean;
+    /** Minimum normalized perceptual difference between kept video frames for CLIP (0 disables deduplication) */
+    videoDedupThreshold: number;
+    /** Maximum number of sampled video frames encoded for CLIP smart search */
+    videoMaxFrames: number;
+    /** Maximum width in pixels for sampled video frames sent to CLIP */
+    videoMaxWidth: number;
 };
 export type AdminConfigDuplicateDetectionDto = {
     /** Whether the task is enabled */

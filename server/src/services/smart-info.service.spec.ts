@@ -303,6 +303,12 @@ describe(SmartInfoService.name, () => {
         12,
         15,
         expect.any(Function),
+        {
+          adaptiveDurationBudget: true,
+          dedupThreshold: 0.08,
+          maxWidth: 512,
+          jpegQuality: 5,
+        },
       );
       expect(mocks.machineLearning.encodeImage).toHaveBeenCalledTimes(2);
       expect(mocks.search.upsert).toHaveBeenCalledWith(asset.id, '[0.70710678,0.70710678]');

@@ -13,7 +13,7 @@ import {
   parseDurationToSeconds,
 } from 'src/utils/misc.js';
 
-const VIDEO_SAMPLE_FRAMES = 12;
+const CLIP_VIDEO_JPEG_QUALITY = 5;
 const FRAME_ML_CONCURRENCY = 2;
 
 @Injectable()
@@ -115,7 +115,7 @@ export class SmartInfoService extends BaseService {
       const durationSeconds = parseDurationToSeconds(asset.duration);
       await this.mediaRepository.withVideoSampleFrames(
         asset.originalPath,
-        VIDEO_SAMPLE_FRAMES,
+        machineLearning.clip.videoMaxFrames,
         durationSeconds,
         async (sampleFrames) => {
           if (sampleFrames.length === 0) {
@@ -155,6 +155,12 @@ export class SmartInfoService extends BaseService {
           }
           embedding = combined;
           this.logger.debug(`Combined ${frameEmbeddings.length} video frame embeddings for asset ${asset.id}`);
+        },
+        {
+          adaptiveDurationBudget: machineLearning.clip.videoAdaptiveSampling,
+          dedupThreshold: machineLearning.clip.videoDedupThreshold,
+          maxWidth: machineLearning.clip.videoMaxWidth,
+          jpegQuality: CLIP_VIDEO_JPEG_QUALITY,
         },
       );
     }

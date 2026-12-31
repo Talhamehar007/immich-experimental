@@ -1,4 +1,4 @@
-import { decodeImage, imageDimensions, type Decode, type Step, type Transform } from '@immich/native-core';
+import { decodeImage, imageDimensions, type Decode, type Pixels, type Step, type Transform } from '@immich/native-core';
 import { Injectable } from '@nestjs/common';
 import { ExifDateTime, WriteTags, exiftool } from 'exiftool-vendored';
 import ffmpeg, { FfprobeData, FfprobeStream } from 'fluent-ffmpeg';
@@ -52,6 +52,125 @@ type ProgressEvent = {
   targetSize: number;
   timemark: string;
   percent?: number;
+};
+
+export type VideoSampleFramesOptions = {
+  adaptiveDurationBudget?: boolean;
+  dedupThreshold?: number;
+  maxWidth?: number;
+  jpegQuality?: number;
+};
+
+const FINGERPRINT_GRID_SIZE = 16;
+
+export const computeVideoSampleFrameTarget = (
+  durationSeconds: number,
+  maxFrames: number,
+  adaptiveDurationBudget = false,
+): number => {
+  if (maxFrames <= 0) {
+    return 0;
+  }
+  if (durationSeconds <= 0) {
+    return maxFrames;
+  }
+  if (!adaptiveDurationBudget) {
+    return Math.max(1, Math.min(maxFrames, Math.ceil(durationSeconds * 2)));
+  }
+  if (durationSeconds <= 2) {
+    return Math.min(maxFrames, 1);
+  }
+  if (durationSeconds <= 5) {
+    return Math.min(maxFrames, 2);
+  }
+  if (durationSeconds <= 30) {
+    return Math.min(maxFrames, 4);
+  }
+  if (durationSeconds <= 180) {
+    return Math.min(maxFrames, 6);
+  }
+  return maxFrames;
+};
+
+export const computeLumaFingerprint = (pixels: Pixels, gridSize = FINGERPRINT_GRID_SIZE): Uint8Array => {
+  const result = new Uint8Array(gridSize * gridSize);
+  const { data, width, height } = pixels;
+  if (width <= 0 || height <= 0 || data.length < width * height * 4) {
+    return result;
+  }
+
+  for (let gy = 0; gy < gridSize; gy++) {
+    const sy = Math.min(height - 1, Math.floor(((gy + 0.5) * height) / gridSize));
+    for (let gx = 0; gx < gridSize; gx++) {
+      const sx = Math.min(width - 1, Math.floor(((gx + 0.5) * width) / gridSize));
+      const offset = (sy * width + sx) * 4;
+      const r = data[offset];
+      const g = data[offset + 1];
+      const b = data[offset + 2];
+      result[gy * gridSize + gx] = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+    }
+  }
+
+  return result;
+};
+
+export const computeFingerprintDifference = (a: Uint8Array, b: Uint8Array): number => {
+  const len = Math.min(a.length, b.length);
+  if (len === 0) {
+    return 1;
+  }
+  let diffSum = 0;
+  for (let i = 0; i < len; i++) {
+    diffSum += Math.abs(a[i] - b[i]);
+  }
+  return diffSum / (len * 255);
+};
+
+export const filterDistinctVideoFrames = async (
+  framePaths: string[],
+  threshold: number,
+  getFingerprint: (framePath: string) => Promise<Uint8Array | null>,
+): Promise<string[]> => {
+  if (threshold <= 0 || framePaths.length <= 1) {
+    return framePaths;
+  }
+
+  const keptPaths: string[] = [];
+  const keptFingerprints: Uint8Array[] = [];
+
+  for (const framePath of framePaths) {
+    const fingerprint = await getFingerprint(framePath);
+    if (!fingerprint) {
+      keptPaths.push(framePath);
+      continue;
+    }
+
+    if (keptFingerprints.length === 0) {
+      keptPaths.push(framePath);
+      keptFingerprints.push(fingerprint);
+      continue;
+    }
+
+    let minDiff = 1;
+    for (const prev of keptFingerprints) {
+      const diff = computeFingerprintDifference(fingerprint, prev);
+      if (diff < minDiff) {
+        minDiff = diff;
+      }
+      if (minDiff < threshold) {
+        break;
+      }
+    }
+
+    if (minDiff < threshold) {
+      continue;
+    }
+
+    keptPaths.push(framePath);
+    keptFingerprints.push(fingerprint);
+  }
+
+  return keptPaths.length > 0 ? keptPaths : [framePaths[0]];
 };
 
 export type EmbeddedImage = {
@@ -557,12 +676,31 @@ export class MediaRepository {
     return imageDimensions(input);
   }
 
-  async extractVideoSampleFrames(input: string, maxFrames = 30, durationSeconds?: number): Promise<string[]> {
+  private async computeFrameLumaFingerprint(framePath: string): Promise<Uint8Array | null> {
+    try {
+      using bitmap = await this.decodeImage(framePath, {
+        profile: 'srgb',
+        strict: false,
+        size: FINGERPRINT_GRID_SIZE,
+      });
+      const pixels = await bitmap.pixels({ steps: [], size: FINGERPRINT_GRID_SIZE, fit: 'inside' });
+      return computeLumaFingerprint(pixels, FINGERPRINT_GRID_SIZE);
+    } catch (error: any) {
+      this.logger.debug(`Could not fingerprint video sample frame (${framePath}): ${error?.message ?? error}`);
+      return null;
+    }
+  }
+
+  async extractVideoSampleFrames(
+    input: string,
+    maxFrames = 30,
+    durationSeconds?: number,
+    options?: VideoSampleFramesOptions,
+  ): Promise<string[]> {
     if (!input || maxFrames <= 0) {
       return [];
     }
 
-    // durationSeconds is already normalised to seconds by parseDurationToSeconds()
     let duration = durationSeconds && Number.isFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : 0;
     if (!duration) {
       try {
@@ -573,9 +711,15 @@ export class MediaRepository {
       }
     }
 
-    const targetFrames = duration > 0 ? Math.max(1, Math.min(maxFrames, Math.ceil(duration * 2))) : maxFrames;
+    const targetFrames = computeVideoSampleFrameTarget(
+      duration,
+      maxFrames,
+      options?.adaptiveDurationBudget ?? false,
+    );
     const minIntervalSeconds = duration > 0 ? Math.max(0.25, duration / targetFrames) : 0;
-    const scaleFilter = `scale='min(1080,iw)':-2:out_range=pc,format=yuvj420p`;
+    const maxWidth = options?.maxWidth ?? 1080;
+    const jpegQuality = options?.jpegQuality ?? 2;
+    const scaleFilter = `scale='min(${maxWidth},iw)':-2:out_range=pc,format=yuvj420p`;
 
     const buildFilter = (skipNonIntra: boolean) => {
       if (duration <= 0) {
@@ -620,7 +764,7 @@ export class MediaRepository {
           '-strict',
           'unofficial',
           '-q:v',
-          '2',
+          String(jpegQuality),
           join(tempDir, 'frame_%03d.jpg'),
         ];
         const proc = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -666,6 +810,17 @@ export class MediaRepository {
         return [];
       }
 
+      const dedupThreshold = options?.dedupThreshold ?? 0;
+      if (dedupThreshold > 0 && framePaths.length > 1) {
+        const keptFrames = await filterDistinctVideoFrames(framePaths, dedupThreshold, (framePath) =>
+          this.computeFrameLumaFingerprint(framePath),
+        );
+        this.logger.debug(
+          `Deduplicated video sample frames for ${input}: kept ${keptFrames.length}/${framePaths.length} (threshold=${dedupThreshold})`,
+        );
+        return keptFrames;
+      }
+
       return framePaths;
     } catch (error: any) {
       this.logger.warn(`Failed to extract sample frames from video ${input}: ${error?.message ?? error}`);
@@ -679,8 +834,9 @@ export class MediaRepository {
     maxFrames: number,
     durationSeconds: number | undefined,
     fn: (framePaths: string[]) => Promise<T>,
+    options?: VideoSampleFramesOptions,
   ): Promise<T> {
-    const framePaths = await this.extractVideoSampleFrames(input, maxFrames, durationSeconds);
+    const framePaths = await this.extractVideoSampleFrames(input, maxFrames, durationSeconds, options);
     try {
       return await fn(framePaths);
     } finally {

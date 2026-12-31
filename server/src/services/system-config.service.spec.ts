@@ -131,6 +131,10 @@ const updatedConfig = Object.freeze<SystemConfig>({
     clip: {
       enabled: true,
       modelName: 'ViT-B-16-SigLIP2__webli',
+      videoMaxFrames: 12,
+      videoAdaptiveSampling: true,
+      videoDedupThreshold: 0.08,
+      videoMaxWidth: 512,
     },
     duplicateDetection: {
       enabled: true,
@@ -240,7 +244,7 @@ const updatedConfig = Object.freeze<SystemConfig>({
     extractEmbedded: false,
   },
   newVersionCheck: {
-    enabled: true,
+    enabled: false,
     channel: ReleaseChannel.Stable,
   },
   trash: {

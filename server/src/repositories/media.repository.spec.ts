@@ -6,8 +6,24 @@ import { join } from 'node:path';
 import { AssetEditAction, AssetEditActionItem, MirrorAxis } from 'src/dtos/editing.dto.js';
 import { AacProfile, Colorspace, ImageEffort, ImageFormat } from 'src/enum.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
-import { MediaRepository } from 'src/repositories/media.repository.js';
+import {
+  MediaRepository,
+  computeFingerprintDifference,
+  computeLumaFingerprint,
+  computeVideoSampleFrameTarget,
+  filterDistinctVideoFrames,
+} from 'src/repositories/media.repository.js';
 import { automock } from 'test/utils.js';
+
+const buildSolidPixels = (value: number): Pixels => {
+  const data = Buffer.alloc(16 * 16 * 4, 255);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = value;
+    data[i + 1] = value;
+    data[i + 2] = value;
+  }
+  return { data, width: 16, height: 16 };
+};
 
 const getPixelColor = ({ data, width }: Pixels, x: number, y: number) => {
   const idx = (y * width + x) * 4;
@@ -384,6 +400,44 @@ describe(MediaRepository.name, () => {
         ['-skip_frame', 'nointra', '-sws_flags', 'accurate_rnd+full_chroma_int'],
         ['-sws_flags', 'accurate_rnd+full_chroma_int'],
       ]);
+    });
+  });
+
+  describe('smart CLIP video frame sampling helpers', () => {
+    it('should preserve legacy 2 fps cap when adaptiveDurationBudget is false (face pipeline default)', () => {
+      expect(computeVideoSampleFrameTarget(4, 30, false)).toBe(8);
+      expect(computeVideoSampleFrameTarget(15, 30, false)).toBe(30);
+      expect(computeVideoSampleFrameTarget(60, 12, false)).toBe(12);
+    });
+
+    it('should scale frame budget by video duration when adaptiveDurationBudget is true', () => {
+      expect(computeVideoSampleFrameTarget(1.5, 12, true)).toBe(1);
+      expect(computeVideoSampleFrameTarget(4, 12, true)).toBe(2);
+      expect(computeVideoSampleFrameTarget(20, 12, true)).toBe(4);
+      expect(computeVideoSampleFrameTarget(90, 12, true)).toBe(6);
+      expect(computeVideoSampleFrameTarget(300, 12, true)).toBe(12);
+      expect(computeVideoSampleFrameTarget(300, 5, true)).toBe(5);
+    });
+
+    it('should compute luma fingerprints and drop near-identical frames while keeping distinct scenes', async () => {
+      const fpDark = computeLumaFingerprint(buildSolidPixels(20));
+      const fpAlmostSame = computeLumaFingerprint(buildSolidPixels(25));
+      const fpBright = computeLumaFingerprint(buildSolidPixels(210));
+      expect(computeFingerprintDifference(fpDark, fpAlmostSame)).toBeLessThan(0.03);
+      expect(computeFingerprintDifference(fpDark, fpBright)).toBeGreaterThan(0.5);
+
+      const map: Record<string, Uint8Array | null> = {
+        'f1.jpg': fpDark,
+        'f2.jpg': fpAlmostSame,
+        'f3.jpg': fpBright,
+        'f4.jpg': fpDark,
+        'f5.jpg': null,
+      };
+      const kept = await filterDistinctVideoFrames(Object.keys(map), 0.08, (p) => Promise.resolve(map[p]));
+      expect(kept).toEqual(['f1.jpg', 'f3.jpg', 'f5.jpg']);
+
+      const noDedup = await filterDistinctVideoFrames(Object.keys(map), 0, (p) => Promise.resolve(map[p]));
+      expect(noDedup).toEqual(Object.keys(map));
     });
   });
 });

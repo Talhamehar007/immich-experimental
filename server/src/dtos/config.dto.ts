@@ -257,7 +257,29 @@ const AdminConfigSchemaWithVisibility = z
             interval: z.int(),
           })
           .meta({ id: 'AdminConfigMachineLearningAvailabilityChecksDto' }),
-        clip: AdminConfigMachineLearningModelSchema.meta({ id: 'AdminConfigClipDto' }),
+        clip: AdminConfigMachineLearningModelSchema.extend({
+          videoMaxFrames: z
+            .int()
+            .min(1)
+            .max(30)
+            .describe('Maximum number of sampled video frames encoded for CLIP smart search'),
+          videoAdaptiveSampling: configBool.describe(
+            'Scale sampled video frame budget by video duration instead of fixed high-rate sampling',
+          ),
+          videoDedupThreshold: z
+            .number()
+            .min(0)
+            .max(0.5)
+            .describe(
+              'Minimum normalized perceptual difference between kept video frames for CLIP (0 disables deduplication)',
+            )
+            .meta({ format: 'double' }),
+          videoMaxWidth: z
+            .int()
+            .min(224)
+            .max(1920)
+            .describe('Maximum width in pixels for sampled video frames sent to CLIP'),
+        }).meta({ id: 'AdminConfigClipDto' }),
         duplicateDetection: AdminConfigMachineLearningTaskSchema.extend({
           maxDistance: z
             .number()
@@ -865,6 +887,10 @@ export const defaults = Object.freeze<SystemConfig>({
     clip: {
       enabled: true,
       modelName: 'ViT-B-16-SigLIP2__webli',
+      videoMaxFrames: 12,
+      videoAdaptiveSampling: true,
+      videoDedupThreshold: 0.08,
+      videoMaxWidth: 512,
     },
     duplicateDetection: {
       enabled: true,
