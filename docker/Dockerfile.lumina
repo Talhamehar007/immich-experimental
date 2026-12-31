@@ -1,0 +1,60 @@
+FROM ghcr.io/immich-app/base-server-dev:202612190043@sha256:e71d7c0dd51e25069d7b295b698bd5a91156df4d917250debb42790c6c459d5b AS rust
+
+COPY --from=ghcr.io/jdx/mise:2026.12.15@sha256:a91c955b883f6ea1f24d595685e2e5d5b59e5c664b90fa9145f309e596ce16e2 /usr/local/bin/mise /usr/local/bin/mise
+COPY ./mise.toml ./mise.lock /usr/src/app/
+COPY ./native/mise.toml /usr/src/app/native/
+ENV MISE_TRUSTED_CONFIG_PATHS=/usr/src/app/mise.toml:/usr/src/app/native/mise.toml \
+  RUSTUP_HOME=/usr/local/rustup \
+  CARGO_HOME=/usr/local/cargo
+RUN mise --cd /usr/src/app/native install --locked rust conda:nasm
+
+FROM rust AS native-build
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+  CI=1 \
+  COREPACK_HOME=/tmp \
+  PNPM_HOME=/buildcache/pnpm-store \
+  PATH="/usr/local/cargo/bin:/buildcache/pnpm-store:$PATH"
+
+RUN npm install --global corepack@latest && \
+  corepack enable pnpm && \
+  pnpm config set store-dir "$PNPM_HOME" && \
+  cat /proc/sys/kernel/random/uuid | tr -d - > /etc/machine-id
+
+WORKDIR /usr/src/app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
+COPY ./native/crates/native_core_node/package.json ./native/crates/native_core_node/package.json
+RUN --mount=type=cache,id=pnpm,target=/buildcache/pnpm-store pnpm --filter @immich/native-core install --frozen-lockfile
+
+COPY ./native ./native/
+RUN --mount=type=cache,id=pnpm,target=/buildcache/pnpm-store \
+  --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
+  pnpm --filter @immich/native-core build
+
+FROM ghcr.io/immich-app/immich-server:v4
+
+ARG BUILD_ID=lumina-v0.7.2
+ARG BUILD_IMAGE=lumina-server:v0.7.2
+ARG BUILD_SOURCE_REF=main
+ARG BUILD_SOURCE_COMMIT=unknown
+
+ENV IMMICH_BUILD=${BUILD_ID} \
+  IMMICH_BUILD_IMAGE=${BUILD_IMAGE} \
+  IMMICH_REPOSITORY=Talhamehar007/immich-experimental \
+  IMMICH_REPOSITORY_URL=https://github.com/Talhamehar007/immich-experimental \
+  IMMICH_SOURCE_REF=${BUILD_SOURCE_REF} \
+  IMMICH_SOURCE_COMMIT=${BUILD_SOURCE_COMMIT} \
+  IMMICH_SOURCE_URL=https://github.com/Talhamehar007/immich-experimental/commit/${BUILD_SOURCE_COMMIT}
+
+COPY --from=native-build /usr/src/app/native/crates/native_core_node/dist /tmp/lumina-native-core-dist
+RUN set -eu; \
+  NATIVE_DIR="$(readlink -f /usr/src/app/server/node_modules/@immich/native-core)"; \
+  rm -rf "${NATIVE_DIR}/dist"; \
+  mv /tmp/lumina-native-core-dist "${NATIVE_DIR}/dist"
+
+RUN rm -rf /usr/src/app/server/dist /build/www
+COPY ./server/dist /usr/src/app/server/dist
+COPY ./server/helmet.json /usr/src/app/server/helmet.json
+COPY ./web/build /build/www
+
+RUN cd /usr/src/app/server && node -e "import('@immich/native-core').then((m) => { if (typeof m.mp4FaststartPlan !== 'function') { console.error('mp4FaststartPlan missing'); process.exit(1); } console.log('native-core OK:', m.version()); })"
