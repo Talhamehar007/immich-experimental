@@ -2,8 +2,8 @@
 # Immich Isolated Development & Native Environment Backing Services (v4)
 # ==============================================================================
 # Fully isolated from production Immich containers, networks, and host ports.
-# - Production Immich uses: default network, ports 2283, 3003, 5432, 6379, 8901
-# - Isolated Immich uses:   network 'immich_exp_network', ports 3283, 3004, 5433, 6380
+# - Production Immich uses: default network, ports 2283, 3003/3004, 5432, 6379, 8901
+# - Isolated Dev uses:      network 'immich_exp_network', ports 4283, 4004, 5443, 6390
 #
 # Note: Upgrading from an older PG14 isolated volume requires removing the old
 # immich_exp_pgdata volume (docker volume rm immich_exp_pgdata) or migrating data.
@@ -43,10 +43,10 @@ services:
     volumes:
       - immich_exp_pgdata:/var/lib/postgresql
     ports:
-      # Bound strictly to 127.0.0.1 on port 5433 (never conflicts with default 5432)
-      - '127.0.0.1:${DB_PORT:-5433}:5432'
+      # Bound strictly to 127.0.0.1 on port 5443 (never conflicts with production 5432)
+      - '127.0.0.1:${DB_PORT:-5443}:5432'
     shm_size: 1gb
-    restart: unless-stopped
+    restart: 'no'
     networks:
       - immich_exp_network
     healthcheck:
@@ -62,9 +62,9 @@ services:
     volumes:
       - immich_exp_redisdata:/data
     ports:
-      # Bound strictly to 127.0.0.1 on port 6380 (never conflicts with default 6379)
-      - '127.0.0.1:${REDIS_PORT:-6380}:6379'
-    restart: unless-stopped
+      # Bound strictly to 127.0.0.1 on port 6390 (never conflicts with production 6379)
+      - '127.0.0.1:${REDIS_PORT:-6390}:6379'
+    restart: 'no'
     networks:
       - immich_exp_network
     healthcheck:
@@ -94,8 +94,8 @@ services:
       - IMMICH_CONFIG_MACHINE_LEARNING_URLS=http://immich-exp-machine-learning:3003
       - IMMICH_PORT=2283
     ports:
-      # Exposes server to 127.0.0.1:3283 on host (never conflicts with production 2283)
-      - '127.0.0.1:${IMMICH_PORT:-3283}:2283'
+      # Exposes dev server to 127.0.0.1:4283 on host (never conflicts with production 2283)
+      - '127.0.0.1:${IMMICH_PORT:-4283}:2283'
     depends_on:
       immich-exp-database:
         condition: service_healthy
@@ -103,7 +103,7 @@ services:
         condition: service_healthy
     networks:
       - immich_exp_network
-    restart: unless-stopped
+    restart: 'no'
 
   # Optional: Containerized ML for Isolated Stack (runs when profile 'containers' is specified)
   immich-exp-machine-learning:
@@ -116,8 +116,8 @@ services:
     environment:
       - MACHINE_LEARNING_MODEL_REVISION=v2
     ports:
-      # Exposes ML to 127.0.0.1:3004 on host
-      - '127.0.0.1:${IMMICH_ML_PORT:-3004}:3003'
+      # Exposes dev ML to 127.0.0.1:4004 on host (never conflicts with production 3003/3004)
+      - '127.0.0.1:${IMMICH_ML_PORT:-4004}:3003'
     networks:
       - immich_exp_network
-    restart: unless-stopped
+    restart: 'no'

@@ -369,15 +369,16 @@ def test_network_and_port_isolation() -> None:
     prod_ports = {
         "immich_server": 2283,
         "immich_machine_learning": 3003,
+        "lumina_native_ml": 3004,
         "immich_postgres": 5432,
         "immich_redis": 6379,
         "immich_power_tools": 8901,
     }
     isolated_ports = {
-        "isolated_server": int(get_setting("IMMICH_PORT", "3283")),
-        "isolated_ml": int(get_setting("IMMICH_ML_PORT", "3004")),
-        "isolated_database": int(get_setting("DB_PORT", "5433")),
-        "isolated_redis": int(get_setting("REDIS_PORT", "6380")),
+        "isolated_server": int(get_setting("IMMICH_PORT", "4283")),
+        "isolated_ml": int(get_setting("IMMICH_ML_PORT", "4004")),
+        "isolated_database": int(get_setting("DB_PORT", "5443")),
+        "isolated_redis": int(get_setting("REDIS_PORT", "6390")),
     }
 
     for name, port in isolated_ports.items():

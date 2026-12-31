@@ -4,8 +4,8 @@
 # Provides hardware acceleration for VideoToolbox transcoding, CoreML, and ANE
 #
 # GUARANTEED ZERO-INTERFERENCE ISOLATION ARCHITECTURE:
-# - Production Ports: 2283 (Server), 3003 (ML), 5432 (Postgres), 6379 (Redis), 8901 (Power Tools)
-# - Isolated Ports:   3283 (Server), 3004 (ML), 5433 (Postgres), 6380 (Redis)
+# - Production Ports: 2283 (Server), 3003/3004 (ML), 5432 (Postgres), 6379 (Redis), 8901 (Power Tools)
+# - Isolated Dev:     4283 (Server), 4004 (ML), 5443 (Postgres), 6390 (Redis)
 # - Isolated Docker Network: immich_exp_network (disjoint from immich_default)
 # - Host Bindings:    127.0.0.1 (Loopback only, zero LAN exposure)
 # ==============================================================================
@@ -36,21 +36,21 @@ if [ -f "${REPO_ROOT}/.env.isolated" ]; then
   set +a
 fi
 
-# Fallback isolated defaults (strictly segregated from production 2283 / 3003 / 5432 / 6379 / 8901)
+# Fallback isolated dev defaults (strictly segregated from production 2283 / 3003 / 3004 / 5432 / 6379 / 8901)
 export IMMICH_HOST="${IMMICH_HOST:-127.0.0.1}"
 export IMMICH_ML_HOST="${IMMICH_ML_HOST:-${IMMICH_HOST}}"
-export IMMICH_SERVER_PORT="${IMMICH_PORT:-3283}"
+export IMMICH_SERVER_PORT="${IMMICH_PORT:-4283}"
 export IMMICH_PORT="${IMMICH_SERVER_PORT}"
-export IMMICH_ML_PORT="${IMMICH_ML_PORT:-3004}"
+export IMMICH_ML_PORT="${IMMICH_ML_PORT:-4004}"
 export IMMICH_CONFIG_MACHINE_LEARNING_URLS="${IMMICH_CONFIG_MACHINE_LEARNING_URLS:-${IMMICH_MACHINE_LEARNING_URL:-http://127.0.0.1:${IMMICH_ML_PORT}}}"
 export DB_HOSTNAME="${DB_HOSTNAME:-127.0.0.1}"
-export DB_PORT="${DB_PORT:-5433}"
+export DB_PORT="${DB_PORT:-5443}"
 export DB_USERNAME="${DB_USERNAME:-postgres}"
 export DB_PASSWORD="${DB_PASSWORD:-postgres}"
 export DB_DATABASE_NAME="${ISOLATED_DB_NAME:-${DB_DATABASE_NAME:-immich_exp}}"
 export DB_VECTOR_EXTENSION="${DB_VECTOR_EXTENSION:-vectorchord}"
 export REDIS_HOSTNAME="${REDIS_HOSTNAME:-127.0.0.1}"
-export REDIS_PORT="${REDIS_PORT:-6380}"
+export REDIS_PORT="${REDIS_PORT:-6390}"
 export REDIS_DBINDEX="${REDIS_DBINDEX:-0}"
 export IMMICH_MEDIA_LOCATION="${IMMICH_MEDIA_LOCATION:-${HOME}/immich-experimental-data}"
 export UPLOAD_LOCATION="${UPLOAD_LOCATION:-$IMMICH_MEDIA_LOCATION}"
@@ -99,11 +99,11 @@ assert_port_available() {
 }
 
 assert_no_prod_port_collision() {
-  local prod_ports=(2283 3003 5432 6379 8901)
+  local prod_ports=(2283 3003 3004 5432 6379 8901)
   local p
   for p in "${prod_ports[@]}"; do
     if [ "$IMMICH_SERVER_PORT" = "$p" ] || [ "$IMMICH_ML_PORT" = "$p" ] || [ "$DB_PORT" = "$p" ] || [ "$REDIS_PORT" = "$p" ]; then
-      log_error "FATAL: Port collision detected on port ${p}! Isolated ports must NEVER equal production ports (2283, 3003, 5432, 6379, 8901)."
+      log_error "FATAL: Port collision detected on port ${p}! Isolated ports must NEVER equal production ports (2283, 3003, 3004, 5432, 6379, 8901)."
       exit 1
     fi
   done
@@ -231,7 +231,7 @@ cmd_doctor() {
 
   log_info "Isolated Ports Assignment:"
   echo "  - Isolated Immich Server Port : ${IMMICH_SERVER_PORT} (Production uses 2283)"
-  echo "  - Isolated Machine Learning   : ${IMMICH_ML_PORT} (Production uses 3003)"
+  echo "  - Isolated Machine Learning   : ${IMMICH_ML_PORT} (Production uses 3003/3004)"
   echo "  - Isolated PostgreSQL Port    : ${DB_PORT} (Production uses 5432)"
   echo "  - Isolated Redis Port         : ${REDIS_PORT} (Production uses 6379)"
   echo "  - Host Binding Address        : ${IMMICH_HOST} (Strict loopback)"
@@ -618,7 +618,7 @@ cmd_help() {
   echo ""
   echo "Port Configuration Matrix:"
   echo "  - Immich Server:      ${IMMICH_SERVER_PORT} (Production: 2283)"
-  echo "  - Machine Learning:   ${IMMICH_ML_PORT} (Production: 3003)"
+  echo "  - Machine Learning:   ${IMMICH_ML_PORT} (Production: 3003/3004)"
   echo "  - Postgres Database:  ${DB_PORT} (Production: 5432)"
   echo "  - Redis Cache:        ${REDIS_PORT} (Production: 6379)"
   echo "  - Bind Address:       ${IMMICH_HOST} (Loopback only)"

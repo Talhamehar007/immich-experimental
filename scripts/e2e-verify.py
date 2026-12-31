@@ -4,7 +4,7 @@ End-to-End Verification Suite for Immich-Experimental (v4)
 Verifies core APIs, Uploads, Streaming, Search, Web Chunks, and Cleanup.
 
 Environment variables:
-  IMMICH_BASE_URL        (default: http://127.0.0.1:3283)
+  IMMICH_BASE_URL        (default: http://127.0.0.1:4283)
   IMMICH_API_KEY         (required for authenticated API checks)
   IMMICH_SESSION_COOKIE  (optional: immich_access_token=...)
   IMMICH_TEST_EMAIL      (optional: expected email for /users/me check)
@@ -25,7 +25,7 @@ from io import BytesIO
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-WEB_URL = os.environ.get("IMMICH_BASE_URL", "http://127.0.0.1:3283").rstrip("/")
+WEB_URL = os.environ.get("IMMICH_BASE_URL", "http://127.0.0.1:4283").rstrip("/")
 BASE_URL = f"{WEB_URL}/api"
 API_KEY = os.environ.get("IMMICH_API_KEY", "")
 COOKIE = os.environ.get("IMMICH_SESSION_COOKIE", "")

@@ -17,10 +17,10 @@ This document describes the isolation architecture for running and testing exper
 
 | Component | Production Environment | Isolated Experimental Environment | Loopback Binding | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
-| **Immich Server / Web API** | `2283` | `3283` | `127.0.0.1:3283` | Primary Web UI and REST API |
-| **Machine Learning Service** | `3003` (internal Docker) | `3004` (test: `3042`) | `127.0.0.1:3004` | CoreML, Face detection, CLIP smart search |
-| **PostgreSQL (VectorChord)** | `5432` (internal Docker) | `5433` | `127.0.0.1:5433` | Isolated Postgres database (`immich_exp`) |
-| **Redis / Valkey Cache** | `6379` (host/Docker) | `6380` | `127.0.0.1:6380` | Background job queues and cache |
+| **Immich Server / Web API** | `2283` | `4283` | `127.0.0.1:4283` | Primary Web UI and REST API |
+| **Machine Learning Service** | `3003` (Docker) / `3004` (Native ML) | `4004` (test: `3042`) | `127.0.0.1:4004` | CoreML, Face detection, CLIP smart search |
+| **PostgreSQL (VectorChord)** | `5432` (internal Docker) | `5443` | `127.0.0.1:5443` | Isolated Postgres database (`immich_exp`) |
+| **Redis / Valkey Cache** | `6379` (host/Docker) | `6390` | `127.0.0.1:6390` | Background job queues and cache |
 | **Docker Network** | `immich_default` | `immich_exp_network` | Disjoint bridge | Container-to-container routing |
 | **Media / Upload Directory** | Production data folder | `${HOME}/immich-experimental-data` | Local filesystem | Uploaded photos, videos, and transcoded assets |
 
@@ -36,7 +36,7 @@ This document describes the isolation architecture for running and testing exper
 |  +-----------------------------------------------------------------------------+  |
 |  | Network: immich_default                                                      |  |
 |  | - immich_server             (Port 0.0.0.0:2283)                             |  |
-|  | - immich_machine_learning   (Port 3003 internal)                            |  |
+|  | - immich_machine_learning   (Port 3003 internal / 3004 Native ML)             |  |
 |  | - immich_postgres           (Port 5432 internal)                            |  |
 |  | - immich_redis              (Port 6379 internal/host)                       |  |
 |  | - immich_power_tools        (Port 0.0.0.0:8901)                             |  |
@@ -45,13 +45,13 @@ This document describes the isolation architecture for running and testing exper
 |  [ EXPERIMENTAL ISOLATED STACK ]                                                  |
 |  +-----------------------------------------------------------------------------+  |
 |  | 1. Docker Backing Services (Network: immich_exp_network)                     |  |
-|  |    - immich_exp_postgres    (Port 127.0.0.1:5433 -> 5432)                   |  |
-|  |    - immich_exp_redis       (Port 127.0.0.1:6380 -> 6379)                   |  |
+|  |    - immich_exp_postgres    (Port 127.0.0.1:5443 -> 5432)                   |  |
+|  |    - immich_exp_redis       (Port 127.0.0.1:6390 -> 6379)                   |  |
 |  |                                                                             |  |
 |  | 2. Native Apple Silicon Processes (Outside Docker)                          |  |
-|  |    - Native ML Service      (Port 127.0.0.1:3004)                           |  |
+|  |    - Native ML Service      (Port 127.0.0.1:4004)                           |  |
 |  |         +- CoreMLExecutionProvider -> Apple Neural Engine (ANE) / Metal GPU |  |
-|  |    - Native Immich Server   (Port 127.0.0.1:3283)                           |  |
+|  |    - Native Immich Server   (Port 127.0.0.1:4283)                           |  |
 |  |         +- VideoToolbox Transcoding (h264_videotoolbox, hevc_videotoolbox)  |  |
 |  |         +- YouTube Video Player Suite (Adaptive HLS, Settings, HUD)         |  |
 |  +-----------------------------------------------------------------------------+  |
@@ -77,7 +77,7 @@ Checks:
 ```bash
 ./scripts/apple-silicon/immich-macos.sh start-deps
 ```
-This boots `immich_exp_postgres` (on `127.0.0.1:5433`) and `immich_exp_redis` (on `127.0.0.1:6380`) inside `immich_exp_network`.
+This boots `immich_exp_postgres` (on `127.0.0.1:5443`) and `immich_exp_redis` (on `127.0.0.1:6390`) inside `immich_exp_network`.
 
 ### 3. Check Live Status
 ```bash
@@ -85,21 +85,21 @@ This boots `immich_exp_postgres` (on `127.0.0.1:5433`) and `immich_exp_redis` (o
 ```
 Displays:
 1. Production status (verifies `immich_server` is untouched and healthy)
-2. Isolated containers (`immich_exp_postgres` on 5433, `immich_exp_redis` on 6380)
+2. Isolated containers (`immich_exp_postgres` on 5443, `immich_exp_redis` on 6390)
 3. Native background processes
 
 ### 4. Start Native ML Service (Apple Neural Engine / CoreML)
 ```bash
 ./scripts/apple-silicon/immich-macos.sh start-ml
 ```
-Runs natively outside Docker on `http://127.0.0.1:3004`.
+Runs natively outside Docker on `http://127.0.0.1:4004`.
 
 ### 5. Start Native Immich Server (VideoToolbox + YouTube Player)
 ```bash
 ./scripts/apple-silicon/immich-macos.sh start-server
 ```
-Runs natively outside Docker on `http://127.0.0.1:3283`.
-Access the web application at: [http://127.0.0.1:3283](http://127.0.0.1:3283).
+Runs natively outside Docker on `http://127.0.0.1:4283`.
+Access the web application at: [http://127.0.0.1:4283](http://127.0.0.1:4283).
 
 ### 6. Run Automated Hardware & Isolation Verification Tests
 ```bash
