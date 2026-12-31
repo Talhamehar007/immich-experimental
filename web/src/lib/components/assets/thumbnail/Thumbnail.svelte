@@ -36,6 +36,7 @@
     thumbnailHeight?: number;
     selected?: boolean;
     selectionCandidate?: boolean;
+    highlighted?: boolean;
     disabled?: boolean;
     disableLinkMouseOver?: boolean;
     readonly?: boolean;
@@ -58,6 +59,7 @@
     thumbnailHeight = undefined,
     selected = false,
     selectionCandidate = false,
+    highlighted = false,
     disabled = false,
     disableLinkMouseOver = false,
     readonly = false,
@@ -270,6 +272,7 @@
   data-asset={asset.id}
   data-thumbnail-focus-container
   data-selected={selected || undefined}
+  data-highlighted={highlighted || undefined}
   data-readonly={readonly || undefined}
   data-disabled={disabled || undefined}
   tabindex={0}
@@ -468,7 +471,16 @@
       </button>
     {/if}
 
-    <!-- Outline on focus -->
+    {#if highlighted}
+      <div
+        class={['lumina-timeline-highlight pointer-events-none absolute inset-0 z-20', { 'rounded-xl': selected }]}
+        data-testid="timeline-asset-highlight"
+        aria-hidden="true"
+      >
+        <span class="lumina-timeline-highlight-beacon"></span>
+      </div>
+    {/if}
+
     <div
       class={[
         'pointer-events-none absolute z-1 size-full outline-immich-primary group-focus-visible:outline-4 group-focus-visible:-outline-offset-4 dark:outline-immich-dark-primary',
@@ -478,3 +490,77 @@
     ></div>
   </div>
 </div>
+
+<style>
+  .lumina-timeline-highlight {
+    box-shadow:
+      inset 0 0 0 4px var(--immich-ui-primary-400, #38bdf8),
+      inset 0 0 0 6px rgba(255, 255, 255, 0.92),
+      inset 0 0 28px color-mix(in srgb, var(--immich-ui-primary-500, #0ea5e9) 42%, transparent);
+    background: color-mix(in srgb, var(--immich-ui-primary-400, #38bdf8) 14%, transparent);
+    animation: lumina-timeline-spotlight 3.6s ease-out forwards;
+  }
+
+  .lumina-timeline-highlight-beacon {
+    position: absolute;
+    top: 10px;
+    inset-inline-end: 10px;
+    width: 12px;
+    height: 12px;
+    border-radius: 9999px;
+    background: var(--immich-ui-primary-400, #38bdf8);
+    box-shadow:
+      0 0 0 2px rgba(255, 255, 255, 0.95),
+      0 0 12px 2px var(--immich-ui-primary-500, #0ea5e9);
+    animation: lumina-timeline-beacon-pulse 1.1s ease-in-out 3;
+  }
+
+  @keyframes lumina-timeline-spotlight {
+    0% {
+      opacity: 0;
+      box-shadow:
+        inset 0 0 0 6px var(--immich-ui-primary-400, #38bdf8),
+        inset 0 0 0 8px rgba(255, 255, 255, 0.95),
+        inset 0 0 40px color-mix(in srgb, var(--immich-ui-primary-500, #0ea5e9) 55%, transparent);
+    }
+    12% {
+      opacity: 1;
+    }
+    28% {
+      opacity: 0.72;
+    }
+    44% {
+      opacity: 1;
+    }
+    64% {
+      opacity: 0.78;
+    }
+    82% {
+      opacity: 0.95;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes lumina-timeline-beacon-pulse {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.35);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lumina-timeline-highlight {
+      animation: none;
+      opacity: 1;
+    }
+
+    .lumina-timeline-highlight-beacon {
+      animation: none;
+    }
+  }
+</style>

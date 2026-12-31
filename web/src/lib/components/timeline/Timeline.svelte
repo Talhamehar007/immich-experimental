@@ -27,7 +27,12 @@
   import { keyboardManager } from '#lib/stores/keyboard-manager.svelte.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { isAssetViewerRoute, navigate } from '#lib/utils/navigation.ts';
-  import { getTimes, toTimelineAsset, type ScrubberListener } from '#lib/utils/timeline-util.ts';
+  import {
+    computeCenteredScrollTop,
+    getTimes,
+    toTimelineAsset,
+    type ScrubberListener,
+  } from '#lib/utils/timeline-util.ts';
   import {
     type AlbumResponseDto,
     type AssetResponseDto,
@@ -97,7 +102,33 @@
 
   const timelineManager = new TimelineManager();
   boundTimelineManager = timelineManager;
-  onDestroy(() => timelineManager.destroy());
+
+  const HIGHLIGHT_DURATION_MS = 3600;
+  let highlightedAssetId = $state<string | null>(null);
+  let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const clearAssetHighlight = () => {
+    if (highlightTimer) {
+      clearTimeout(highlightTimer);
+      highlightTimer = undefined;
+    }
+    highlightedAssetId = null;
+  };
+
+  const triggerAssetHighlight = async (assetId: string) => {
+    clearAssetHighlight();
+    await tick();
+    highlightedAssetId = assetId;
+    highlightTimer = setTimeout(() => {
+      highlightedAssetId = null;
+      highlightTimer = undefined;
+    }, HIGHLIGHT_DURATION_MS);
+  };
+
+  onDestroy(() => {
+    clearAssetHighlight();
+    timelineManager.destroy();
+  });
   $effect(() => options && void timelineManager.updateOptions(options));
 
   const onAssetReturn = async (asset: AssetResponseDto) => {
@@ -141,65 +172,59 @@
   const getAssetPosition = (assetId: string, timelineMonth: TimelineMonth) =>
     timelineMonth.findAssetAbsolutePosition(assetId);
 
-  const scrollToAssetPosition = (assetId: string, timelineMonth: TimelineMonth) => {
+  const scrollToAssetPosition = (assetId: string, timelineMonth: TimelineMonth, options?: { center?: boolean }) => {
     const position = getAssetPosition(assetId, timelineMonth);
 
     if (!position) {
       return;
     }
 
-    // Need to update window positions/intersections because <Portal> may have
-    // gone from invisible to visible.
     timelineManager.updateSlidingWindow();
 
     const assetTop = position.top;
     const assetBottom = position.top + position.height;
     const visibleTop = timelineManager.visibleWindow.top;
     const visibleBottom = timelineManager.visibleWindow.bottom;
+    const viewportHeight =
+      visibleBottom - visibleTop || timelineManager.viewportHeight || scrollableElement?.clientHeight || 0;
 
-    // Check if the asset is already at least partially visible in the viewport
+    if (options?.center) {
+      const centeredTop = computeCenteredScrollTop({
+        assetTop,
+        assetHeight: position.height,
+        viewportHeight,
+        totalHeight: timelineManager.totalViewerHeight,
+      });
+      timelineManager.scrollTo(centeredTop);
+      return;
+    }
+
     if (isIntersecting(assetTop, assetBottom, visibleTop, visibleBottom)) {
       return;
     }
 
     const currentTop = scrollableElement?.scrollTop || 0;
-    const viewportHeight = visibleBottom - visibleTop;
 
-    // Calculate the minimum scroll needed to bring the asset into view.
-    // Compare two alignment strategies and choose whichever requires less scroll distance:
-    // 1. Align asset top with viewport top
-    // 2. Align asset bottom with viewport bottom
-
-    // Option 1: Scroll so the top of the asset is at the top of the viewport
     const scrollToAlignTop = assetTop;
     const distanceToAlignTop = Math.abs(scrollToAlignTop - currentTop);
 
-    // Option 2: Scroll so the bottom of the asset is at the bottom of the viewport
     const scrollToAlignBottom = assetBottom - viewportHeight;
     const distanceToAlignBottom = Math.abs(scrollToAlignBottom - currentTop);
 
-    // Choose whichever option requires the minimum scroll distance
     const scrollTarget = distanceToAlignTop < distanceToAlignBottom ? scrollToAlignTop : scrollToAlignBottom;
 
     timelineManager.scrollTo(scrollTarget);
   };
 
-  const scrollAndLoadAsset = async (assetId: string) => {
+  const scrollAndLoadAsset = async (assetId: string, options?: { center?: boolean }) => {
     try {
-      // This flag prevents layout deferral to fix scroll positioning issues.
-      // When layouts are deferred and we scroll to an asset at the end of the timeline,
-      // we can calculate the asset's position, but the scrollableElement's scrollHeight
-      // hasn't been updated yet to reflect the new layout. This creates a mismatch that
-      // breaks scroll positioning. By disabling layout deferral in this case, we maintain
-      // the performance benefits of deferred layouts while still supporting deep linking
-      // to assets at the end of the timeline.
       timelineManager.isScrollingOnLoad = true;
       const timelineMonth = await timelineManager.findTimelineMonthForAsset({ id: assetId });
       if (!timelineMonth) {
-        return false;
+        return null;
       }
-      scrollToAssetPosition(assetId, timelineMonth);
-      return true;
+      scrollToAssetPosition(assetId, timelineMonth, options);
+      return timelineMonth;
     } finally {
       timelineManager.isScrollingOnLoad = false;
     }
@@ -216,8 +241,6 @@
 
   export const scrollAfterNavigate = async () => {
     if (timelineManager.viewportHeight === 0 || timelineManager.viewportWidth === 0) {
-      // this can happen if you do the following navigation order
-      // /photos?at=<id>, /photos/<id>, https://example.com, browser back, browser back
       const rect = scrollableElement?.getBoundingClientRect();
       if (rect) {
         timelineManager.viewportHeight = rect.height;
@@ -225,16 +248,27 @@
       }
     }
     const scrollTarget = assetViewerManager.gridScrollTarget?.at;
-    const scrolled = scrollTarget ? await scrollAndLoadAsset(scrollTarget) : false;
-    if (!scrolled) {
+    const timelineMonth = scrollTarget ? await scrollAndLoadAsset(scrollTarget, { center: true }) : null;
+    if (!timelineMonth) {
       timelineManager.scrollTo(scrollTarget ? lastVisibleScrollTop : 0);
     }
 
     invisible = false;
 
-    if (scrolled && scrollTarget) {
+    if (timelineMonth && scrollTarget) {
       await tick();
+      if (timelineManager.viewportHeight === 0) {
+        const rect = scrollableElement?.getBoundingClientRect();
+        if (rect) {
+          timelineManager.viewportHeight = rect.height;
+          timelineManager.viewportWidth = rect.width;
+        }
+      }
+      scrollToAssetPosition(scrollTarget, timelineMonth, { center: true });
       focusAsset(scrollTarget);
+      if (!assetViewerManager.isViewing) {
+        void triggerAssetHighlight(scrollTarget);
+      }
     }
   };
 
@@ -305,6 +339,7 @@
   // note: don't throttle, debounce, or otherwise make this function async - it causes flicker
   // this function scrolls the timeline to the specified month group and offset, based on scrubber interaction
   const onScrub: ScrubberListener = (scrubberData) => {
+    clearAssetHighlight();
     const { scrubberMonth, overallScrollPercent, scrubberMonthScrollPercent } = scrubberData;
 
     const leadIn = scrubberMonth === 'lead-in';
@@ -694,7 +729,9 @@
                 {asset}
                 {albumUsers}
                 {groupIndex}
+                highlighted={highlightedAssetId === asset.id}
                 onClick={(asset) => {
+                  clearAssetHighlight();
                   if (typeof onThumbnailClick === 'function') {
                     onThumbnailClick(asset, timelineManager, timelineDay, _onClick);
                   } else {

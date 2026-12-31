@@ -220,3 +220,24 @@ export function setDifference<T>(setA: Set<T>, setB: Set<T>): SvelteSet<T> {
 
 export const getOrderingDate = (asset: TimelineAsset, order: AssetOrderBy) =>
   order === AssetOrderBy.CreatedAt ? asset.createdAt : asset.localDateTime;
+
+export const computeCenteredScrollTop = ({
+  assetTop,
+  assetHeight,
+  viewportHeight,
+  totalHeight,
+}: {
+  assetTop: number;
+  assetHeight: number;
+  viewportHeight: number;
+  totalHeight: number;
+}): number => {
+  if (viewportHeight <= 0) {
+    return Math.max(0, Math.round(assetTop));
+  }
+
+  const assetCenter = assetTop + assetHeight / 2;
+  const idealTop = assetCenter - viewportHeight / 2;
+  const maxScrollTop = totalHeight > 0 ? Math.max(0, totalHeight - viewportHeight) : Math.max(0, idealTop);
+  return Math.max(0, Math.min(maxScrollTop, Math.round(idealTop)));
+};
