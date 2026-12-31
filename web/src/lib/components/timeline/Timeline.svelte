@@ -103,7 +103,7 @@
   const timelineManager = new TimelineManager();
   boundTimelineManager = timelineManager;
 
-  const HIGHLIGHT_DURATION_MS = 3600;
+  const HIGHLIGHT_DURATION_MS = 4000;
   let highlightedAssetId = $state<string | null>(null);
   let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 

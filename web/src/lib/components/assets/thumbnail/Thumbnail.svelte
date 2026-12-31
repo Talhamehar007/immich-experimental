@@ -491,8 +491,9 @@
 
 <style>
   .lumina-timeline-highlight {
-    border: 4px solid var(--immich-ui-primary-500, rgb(var(--immich-primary)));
-    animation: lumina-timeline-border-blink 0.72s ease-in-out 5;
+    border: 4px solid #facc15;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+    animation: lumina-timeline-border-blink 0.5s ease-in-out 8;
   }
 
   @keyframes lumina-timeline-border-blink {
