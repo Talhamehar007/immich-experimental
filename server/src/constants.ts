@@ -82,7 +82,7 @@ const basePath = dirname(import.meta.filename);
 const packageFile = join(basePath, '..', 'package.json');
 const { version } = JSON.parse(readFileSync(packageFile, 'utf8'));
 export const serverVersion = new SemVer(version);
-export const LUMINA_VERSION = 'v0.8.1';
+export const LUMINA_VERSION = 'v0.9.0';
 
 export const citiesFile = 'cities500.txt';
 export const reverseGeocodeMaxDistance = 25_000;

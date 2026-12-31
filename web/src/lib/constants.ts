@@ -1,4 +1,4 @@
-export const LUMINA_VERSION = 'v0.8.1';
+export const LUMINA_VERSION = 'v0.9.0';
 
 export const UUID_REGEX = /^[\dA-Fa-f]{8}(?:\b-[\dA-Fa-f]{4}){3}\b-[\dA-Fa-f]{12}$/;
 

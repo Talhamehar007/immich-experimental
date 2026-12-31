@@ -22,6 +22,10 @@ const PUBLIC_PROPERTIES = [
   'passkey.enabled',
   'passwordLogin.enabled',
   'server.loginPageMessage',
+  'theme.allowUserThemes',
+  'theme.maxCustomCssBytes',
+  'theme.maxCustomThemesPerUser',
+  'theme.preset',
 ];
 
 describe('configFields', () => {
