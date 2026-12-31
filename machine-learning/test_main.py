@@ -354,6 +354,39 @@ class TestOrtSessions:
         assert isinstance(device.kind, str)
         assert isinstance(device.version, str)
 
+    def test_coreml_provider_options_adapts_to_model_size_and_env(
+        self, tmp_path: Path, monkeypatch: MonkeyPatch
+    ) -> None:
+        from immich_ml.sessions.ort import COREML_LARGE_MODEL_THRESHOLD_BYTES, _coreml_provider_options
+
+        monkeypatch.delenv("MACHINE_LEARNING_COREML_COMPUTE_UNITS", raising=False)
+        monkeypatch.delenv("MACHINE_LEARNING_COREML_SPECIALIZATION", raising=False)
+
+        model_dir = tmp_path / "visual"
+        cache_dir = model_dir / "coreml" / "apple_m4" / "batch1"
+        cache_dir.mkdir(parents=True)
+        weights = model_dir / "model.safetensors"
+        weights.write_bytes(b"small")
+
+        small_opts = _coreml_provider_options(cache_dir, model_dir)
+        assert small_opts["MLComputeUnits"] == "ALL"
+        assert small_opts["SpecializationStrategy"] == "FastPrediction"
+        assert small_opts["ModelCacheDirectory"] == cache_dir.as_posix()
+
+        with weights.open("wb") as handle:
+            handle.truncate(COREML_LARGE_MODEL_THRESHOLD_BYTES + 1)
+
+        large_opts = _coreml_provider_options(cache_dir, model_dir)
+        assert large_opts["MLComputeUnits"] == "CPUAndGPU"
+        assert large_opts["SpecializationStrategy"] == "Default"
+        assert large_opts["ModelCacheDirectory"] == cache_dir.as_posix()
+
+        monkeypatch.setenv("MACHINE_LEARNING_COREML_COMPUTE_UNITS", "CPUOnly")
+        monkeypatch.setenv("MACHINE_LEARNING_COREML_SPECIALIZATION", "FastPrediction")
+        env_opts = _coreml_provider_options(cache_dir, model_dir)
+        assert env_opts["MLComputeUnits"] == "CPUOnly"
+        assert env_opts["SpecializationStrategy"] == "FastPrediction"
+
     def test_sets_custom_execution_providers(self, monkeypatch: MonkeyPatch) -> None:
         from immich_ml.config import Settings
         from immich_ml.sessions.ort import _providers_default, ort

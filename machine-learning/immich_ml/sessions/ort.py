@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import pickle
 import platform
 import subprocess
@@ -198,13 +199,7 @@ class GraphSpec:
                     if not self.half:  # the GPU would otherwise run an fp32 graph at fp16
                         options["precision"] = "FP32"
                 case "CoreMLExecutionProvider":
-                    options = {
-                        "ModelFormat": "MLProgram",
-                        "MLComputeUnits": "ALL",
-                        "SpecializationStrategy": "FastPrediction",
-                        "AllowLowPrecisionAccumulationOnGPU": "1",
-                        "ModelCacheDirectory": self.directory.as_posix(),
-                    }
+                    options = _coreml_provider_options(self.directory, self.model_path.parent)
                 case _:
                     options = {}
             provider_options.append(options)
@@ -488,3 +483,37 @@ def _disabled_optimizers_default(providers: list[str]) -> list[str]:
         disabled_optimizers.append("MatMulAddFusion")
 
     return disabled_optimizers
+
+
+COREML_LARGE_MODEL_THRESHOLD_BYTES = 512 * 1024 * 1024
+
+
+def _coreml_provider_options(cache_directory: Path, model_directory: Path | None = None) -> dict[str, str]:
+    weights_dir = model_directory or cache_directory
+    weight_bytes = 0
+    for suffix in ("*.onnx", "*.safetensors", "*.onnx_data"):
+        for path in weights_dir.glob(suffix):
+            try:
+                weight_bytes += path.stat().st_size
+            except OSError:
+                continue
+
+    is_large_model = weight_bytes > COREML_LARGE_MODEL_THRESHOLD_BYTES
+    compute_units = os.environ.get("MACHINE_LEARNING_COREML_COMPUTE_UNITS") or (
+        "CPUAndGPU" if is_large_model else "ALL"
+    )
+    specialization = os.environ.get("MACHINE_LEARNING_COREML_SPECIALIZATION") or (
+        "Default" if is_large_model else "FastPrediction"
+    )
+    if is_large_model:
+        log.info(
+            f"Using CoreML MLComputeUnits={compute_units} SpecializationStrategy={specialization} "
+            f"for large model ({weight_bytes / (1024 * 1024):.0f} MiB) in {weights_dir.name}"
+        )
+    return {
+        "ModelFormat": "MLProgram",
+        "MLComputeUnits": compute_units,
+        "SpecializationStrategy": specialization,
+        "AllowLowPrecisionAccumulationOnGPU": "1",
+        "ModelCacheDirectory": cache_directory.as_posix(),
+    }
