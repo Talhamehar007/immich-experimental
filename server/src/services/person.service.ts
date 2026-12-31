@@ -72,7 +72,7 @@ import {
 import { FaceBoundingBox, getOutputDimensions, inverseTransformFaceBoundingBox } from 'src/utils/transform.js';
 
 const VIDEO_SAMPLE_FRAMES = 30;
-const FRAME_ML_CONCURRENCY = 6;
+const FRAME_ML_CONCURRENCY = 4;
 const VIDEO_FACE_RECOVERY_COOLDOWN_MS = 5 * 60 * 1000;
 const VIDEO_FACE_RECOVERY_CACHE_MAX = 500;
 const isMultiFrameMedia = (type: AssetType | undefined, originalPath: string | null | undefined) =>

@@ -14,7 +14,7 @@ import {
 } from 'src/utils/misc.js';
 
 const VIDEO_SAMPLE_FRAMES = 12;
-const FRAME_ML_CONCURRENCY = 6;
+const FRAME_ML_CONCURRENCY = 2;
 
 @Injectable()
 export class SmartInfoService extends BaseService {
