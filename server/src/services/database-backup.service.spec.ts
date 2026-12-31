@@ -1,5 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { DateTime } from 'luxon';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { Duplex, PassThrough, Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
@@ -668,6 +671,25 @@ describe(DatabaseBackupService.name, () => {
             "databaseVersion": "14.10 (Debian 14.10-1.pgdg120+1)",
           }
         `);
+      });
+
+      it('should resolve postgres binary from IMMICH_POSTGRES_BIN_DIR when present', async () => {
+        const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'immich-pg-bin-'));
+        const fakePgDump = path.join(tmpDir, 'pg_dump');
+        await fs.writeFile(fakePgDump, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+        const previousDir = process.env.IMMICH_POSTGRES_BIN_DIR;
+        process.env.IMMICH_POSTGRES_BIN_DIR = tmpDir;
+        try {
+          const result = await sut.buildPostgresLaunchArguments('pg_dump');
+          expect(result.bin).toBe(fakePgDump);
+        } finally {
+          if (previousDir === undefined) {
+            delete process.env.IMMICH_POSTGRES_BIN_DIR;
+          } else {
+            process.env.IMMICH_POSTGRES_BIN_DIR = previousDir;
+          }
+          await fs.rm(tmpDir, { recursive: true, force: true });
+        }
       });
     });
   });

@@ -387,6 +387,9 @@ cmd_start_server() {
   IMMICH_REAL_FFMPEG="$(resolve_real_ffmpeg)"
   export IMMICH_REAL_FFMPEG
   export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
+  if [ -z "${IMMICH_POSTGRES_BIN_DIR:-}" ] && [ -x "/opt/homebrew/opt/libpq/bin/pg_dump" ]; then
+    export IMMICH_POSTGRES_BIN_DIR="/opt/homebrew/opt/libpq/bin"
+  fi
   export TMPDIR="${IMMICH_TMP_DIR}"
   export TEMP="${IMMICH_TMP_DIR}"
   export TMP="${IMMICH_TMP_DIR}"
@@ -483,6 +486,9 @@ start_server_daemon() {
   IMMICH_REAL_FFMPEG="$(resolve_real_ffmpeg)"
   export IMMICH_REAL_FFMPEG
   export FFMPEG_PATH="${SCRIPT_DIR}/ffmpeg-videotoolbox.sh"
+  if [ -z "${IMMICH_POSTGRES_BIN_DIR:-}" ] && [ -x "/opt/homebrew/opt/libpq/bin/pg_dump" ]; then
+    export IMMICH_POSTGRES_BIN_DIR="/opt/homebrew/opt/libpq/bin"
+  fi
   export TMPDIR="${IMMICH_TMP_DIR}"
   export TEMP="${IMMICH_TMP_DIR}"
   export TMP="${IMMICH_TMP_DIR}"

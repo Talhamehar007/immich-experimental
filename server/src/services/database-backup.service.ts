@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { debounce } from 'lodash-es';
 import { DateTime } from 'luxon';
+import { existsSync } from 'node:fs';
 import path, { basename } from 'node:path';
 import { Duplex, PassThrough, Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -33,6 +34,25 @@ import {
 } from 'src/utils/database-backups.js';
 import { ImmichFileResponse } from 'src/utils/file.js';
 import { handlePromiseError } from 'src/utils/misc.js';
+
+const resolvePostgresBinary = (bin: 'pg_dump' | 'pg_dumpall' | 'psql', databaseMajorVersion: number): string => {
+  const defaultPath = `/usr/lib/postgresql/${databaseMajorVersion}/bin/${bin}`;
+  const envDir = process.env.IMMICH_POSTGRES_BIN_DIR?.trim();
+  const candidates = [
+    ...(envDir ? [path.join(envDir, bin)] : []),
+    defaultPath,
+    `/opt/homebrew/opt/postgresql@${databaseMajorVersion}/bin/${bin}`,
+    `/usr/local/opt/postgresql@${databaseMajorVersion}/bin/${bin}`,
+  ];
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return defaultPath;
+};
 
 @Injectable()
 export class DatabaseBackupService {
@@ -212,7 +232,7 @@ export class DatabaseBackupService {
     }
 
     return {
-      bin: `/usr/lib/postgresql/${databaseMajorVersion}/bin/${bin}`,
+      bin: resolvePostgresBinary(bin, databaseMajorVersion),
       args,
       databaseUsername,
       databasePassword,
