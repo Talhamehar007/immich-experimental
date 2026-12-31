@@ -300,7 +300,7 @@ describe(SmartInfoService.name, () => {
 
       expect(mocks.media.withVideoSampleFrames).toHaveBeenCalledWith(
         '/videos/sample.mp4',
-        30,
+        12,
         15,
         expect.any(Function),
       );

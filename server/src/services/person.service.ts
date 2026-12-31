@@ -72,6 +72,7 @@ import {
 import { FaceBoundingBox, getOutputDimensions, inverseTransformFaceBoundingBox } from 'src/utils/transform.js';
 
 const VIDEO_SAMPLE_FRAMES = 30;
+const FRAME_ML_CONCURRENCY = 6;
 const VIDEO_FACE_RECOVERY_COOLDOWN_MS = 5 * 60 * 1000;
 const VIDEO_FACE_RECOVERY_CACHE_MAX = 500;
 const isMultiFrameMedia = (type: AssetType | undefined, originalPath: string | null | undefined) =>
@@ -384,61 +385,84 @@ export class PersonService extends BaseService {
           return;
         }
 
-        for (const framePath of sampleFrames) {
-          let frameRes: { imageHeight: number; imageWidth: number; faces: Face[] };
-          try {
-            frameRes = await this.machineLearningRepository.detectFaces(framePath, machineLearning.facialRecognition);
-          } catch (error: any) {
-            this.logger.debug(`Skipping recovery frame ${framePath} for video ${asset.id}: ${error?.message ?? error}`);
-            continue;
-          }
+        for (let i = 0; i < sampleFrames.length; i += FRAME_ML_CONCURRENCY) {
+          const batch = sampleFrames.slice(i, i + FRAME_ML_CONCURRENCY);
+          const batchResults = await Promise.all(
+            batch.map(async (framePath) => {
+              try {
+                const frameRes = await this.machineLearningRepository.detectFaces(
+                  framePath,
+                  machineLearning.facialRecognition,
+                );
+                return { framePath, frameRes };
+              } catch (error: any) {
+                this.logger.debug(
+                  `Skipping recovery frame ${framePath} for video ${asset.id}: ${error?.message ?? error}`,
+                );
+                return null;
+              }
+            }),
+          );
 
-          for (const detected of frameRes.faces) {
-            const detectedBox: FaceBoundingBox = {
-              boundingBoxX1: detected.boundingBox.x1,
-              boundingBoxY1: detected.boundingBox.y1,
-              boundingBoxX2: detected.boundingBox.x2,
-              boundingBoxY2: detected.boundingBox.y2,
-              imageWidth: frameRes.imageWidth,
-              imageHeight: frameRes.imageHeight,
-            };
-            const detectedVec = parseEmbeddingVector(detected.embedding);
-            const rank = this.scoreVideoFaceCandidate(
-              detected,
-              frameRes.imageWidth,
-              frameRes.imageHeight,
-              preferUpright,
-            );
+          for (const entry of batchResults) {
+            if (!entry) {
+              continue;
+            }
+            const { framePath, frameRes } = entry;
 
-            for (const targetFace of missingFaces) {
-              const iou = this.iou(targetFace, detectedBox);
-              const distance =
-                targetFace.embeddingVec && detectedVec
-                  ? 1 - cosineSimilarity(targetFace.embeddingVec, detectedVec)
-                  : null;
+            for (const detected of frameRes.faces) {
+              const detectedBox: FaceBoundingBox = {
+                boundingBoxX1: detected.boundingBox.x1,
+                boundingBoxY1: detected.boundingBox.y1,
+                boundingBoxX2: detected.boundingBox.x2,
+                boundingBoxY2: detected.boundingBox.y2,
+                imageWidth: frameRes.imageWidth,
+                imageHeight: frameRes.imageHeight,
+              };
+              const detectedVec = parseEmbeddingVector(detected.embedding);
+              const rank = this.scoreVideoFaceCandidate(
+                detected,
+                frameRes.imageWidth,
+                frameRes.imageHeight,
+                preferUpright,
+              );
 
-              // Priority 1: exact spatial match (IoU >= 0.5) on the stored bounding box
-              if (iou >= 0.5 && (distance === null || distance <= maxDistance + 0.15)) {
-                const prev = targetFace.bestIouMatch;
-                if (!prev || iou > prev.iou + 0.05 || (Math.abs(iou - prev.iou) <= 0.05 && rank > prev.rank)) {
-                  targetFace.bestIouMatch = { iou, rank, framePath, rollAngle: detected.rollAngle };
+              for (const targetFace of missingFaces) {
+                const iou = this.iou(targetFace, detectedBox);
+                const distance =
+                  targetFace.embeddingVec && detectedVec
+                    ? 1 - cosineSimilarity(targetFace.embeddingVec, detectedVec)
+                    : null;
+
+                if (iou >= 0.5 && (distance === null || distance <= maxDistance + 0.15)) {
+                  const prev = targetFace.bestIouMatch;
+                  if (!prev || iou > prev.iou + 0.05 || (Math.abs(iou - prev.iou) <= 0.05 && rank > prev.rank)) {
+                    targetFace.bestIouMatch = { iou, rank, framePath, rollAngle: detected.rollAngle };
+                  }
+                }
+
+                if (
+                  targetFace.sourceType !== SourceType.MachineLearning ||
+                  distance === null ||
+                  distance > maxDistance
+                ) {
+                  continue;
+                }
+                const prev = targetFace.bestEmbedMatch;
+                if (!prev || rank > prev.rank) {
+                  targetFace.bestEmbedMatch = {
+                    distance,
+                    rank,
+                    framePath,
+                    box: detectedBox,
+                    rollAngle: detected.rollAngle,
+                  };
                 }
               }
+            }
 
-              // Priority 2: embedding match for legacy ML faces whose sampled timestamps shifted
-              if (targetFace.sourceType !== SourceType.MachineLearning || distance === null || distance > maxDistance) {
-                continue;
-              }
-              const prev = targetFace.bestEmbedMatch;
-              if (!prev || rank > prev.rank) {
-                targetFace.bestEmbedMatch = {
-                  distance,
-                  rank,
-                  framePath,
-                  box: detectedBox,
-                  rollAngle: detected.rollAngle,
-                };
-              }
+            if (missingFaces.every((f) => f.bestIouMatch && f.bestIouMatch.iou >= 0.92)) {
+              break;
             }
           }
 
@@ -818,12 +842,28 @@ export class PersonService extends BaseService {
           let firstWidth = 0;
           let processedFrames = 0;
 
-          for (const framePath of sampleFrames) {
-            try {
-              const frameRes = await this.machineLearningRepository.detectFaces(
-                framePath,
-                machineLearning.facialRecognition,
-              );
+          for (let i = 0; i < sampleFrames.length; i += FRAME_ML_CONCURRENCY) {
+            const batch = sampleFrames.slice(i, i + FRAME_ML_CONCURRENCY);
+            const batchResults = await Promise.all(
+              batch.map(async (framePath) => {
+                try {
+                  const frameRes = await this.machineLearningRepository.detectFaces(
+                    framePath,
+                    machineLearning.facialRecognition,
+                  );
+                  return { framePath, frameRes };
+                } catch (error: any) {
+                  this.logger.warn(`Failed to detect faces in video frame ${framePath} for asset ${asset.id}: ${error}`);
+                  return null;
+                }
+              }),
+            );
+
+            for (const entry of batchResults) {
+              if (!entry) {
+                continue;
+              }
+              const { framePath, frameRes } = entry;
               processedFrames++;
               if (!firstHeight && frameRes.imageHeight) {
                 firstHeight = frameRes.imageHeight;
@@ -862,8 +902,8 @@ export class PersonService extends BaseService {
                   const cluster = clusters[bestClusterIndex];
                   cluster.embeddings.push(face.embedding);
                   if (vec && cluster.sumVector && vec.length === cluster.sumVector.length) {
-                    for (let i = 0; i < vec.length; i++) {
-                      cluster.sumVector[i] += vec[i];
+                    for (let idxVec = 0; idxVec < vec.length; idxVec++) {
+                      cluster.sumVector[idxVec] += vec[idxVec];
                     }
                   }
                   if (candidateRank > cluster.bestRank) {
@@ -889,8 +929,6 @@ export class PersonService extends BaseService {
                   });
                 }
               }
-            } catch (error: any) {
-              this.logger.warn(`Failed to detect faces in video frame ${framePath} for asset ${asset.id}: ${error}`);
             }
           }
 

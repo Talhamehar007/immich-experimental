@@ -13,7 +13,8 @@ import {
   parseDurationToSeconds,
 } from 'src/utils/misc.js';
 
-const VIDEO_SAMPLE_FRAMES = 30;
+const VIDEO_SAMPLE_FRAMES = 12;
+const FRAME_ML_CONCURRENCY = 6;
 
 @Injectable()
 export class SmartInfoService extends BaseService {
@@ -121,14 +122,22 @@ export class SmartInfoService extends BaseService {
             return;
           }
           const frameEmbeddings: string[] = [];
-          for (const framePath of sampleFrames) {
-            try {
-              const frameEmb = await this.machineLearningRepository.encodeImage(framePath, machineLearning.clip);
+          for (let i = 0; i < sampleFrames.length; i += FRAME_ML_CONCURRENCY) {
+            const batch = sampleFrames.slice(i, i + FRAME_ML_CONCURRENCY);
+            const batchResults = await Promise.all(
+              batch.map(async (framePath) => {
+                try {
+                  return await this.machineLearningRepository.encodeImage(framePath, machineLearning.clip);
+                } catch (error: any) {
+                  this.logger.warn(`Failed to encode video frame ${framePath} for asset ${asset.id}: ${error}`);
+                  return null;
+                }
+              }),
+            );
+            for (const frameEmb of batchResults) {
               if (frameEmb) {
                 frameEmbeddings.push(frameEmb);
               }
-            } catch (error: any) {
-              this.logger.warn(`Failed to encode video frame ${framePath} for asset ${asset.id}: ${error}`);
             }
           }
 
