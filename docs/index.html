@@ -469,7 +469,7 @@
             <h3>Parallel Video ML &amp; Upright Face AI</h3>
             <p>Replaces frame-0-only video indexing with concurrent multi-frame CLIP pooling (12 frames) and cosine-clustered face recognition (30 frames) capped safely for 24 GiB unified memory.</p>
             <ul>
-              <li>6&times; faster video frame ML with 2 CLIP / 4 Face concurrency caps</li>
+              <li>6&times; faster video frame ML with 2 CLIP / 4 Face concurrency caps &amp; full-frame face decode for clips &lt; 60s</li>
               <li>Routes &gt;512 MiB CoreML models to Metal <code>CPUAndGPU</code> to avoid ANE compile hangs</li>
               <li>SCRFD eye-landmark roll detection, upright avatar auto-straightening &amp; <code>/api/faces/:id/frame</code></li>
             </ul>
@@ -503,8 +503,8 @@
             <p>Automatic database backups resolve <code>pg_dump</code>/<code>psql</code> across <code>IMMICH_POSTGRES_BIN_DIR</code>, Homebrew <code>libpq</code>/<code>postgresql@&lt;ver&gt;</code>, and Debian paths.</p>
             <ul>
               <li>Outputs <code>lumina-db-backup-&lt;ts&gt;-&lt;ver&gt;-pg&lt;ver&gt;.sql.gz</code> with full legacy restore support</li>
-              <li>Namespaced <code>lumina_*</code> cookies let Lumina run alongside stock Immich on <code>localhost</code></li>
-              <li>Reversible Immich-to-Lumina migration CLI (<code>pnpm migrate inspect / clone</code>)</li>
+              <li>Accurate multi-volume decimal GB/TB storage stats (<code>IMMICH_STORAGE_PATHS</code>) &amp; click-to-expand sidebar breakdown</li>
+              <li>Race-safe per-asset serialized <code>SidecarWrite</code> preventing concurrent API tag wipes</li>
             </ul>
           </article>
         </div>
