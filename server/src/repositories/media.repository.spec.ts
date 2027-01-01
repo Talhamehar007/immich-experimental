@@ -12,6 +12,7 @@ import {
   computeLumaFingerprint,
   computeVideoSampleFrameTarget,
   filterDistinctVideoFrames,
+  shouldUseFullVideoDecode,
 } from 'src/repositories/media.repository.js';
 import { automock } from 'test/utils.js';
 
@@ -438,6 +439,17 @@ describe(MediaRepository.name, () => {
 
       const noDedup = await filterDistinctVideoFrames(Object.keys(map), 0, (p) => Promise.resolve(map[p]));
       expect(noDedup).toEqual(Object.keys(map));
+    });
+
+    it('should use full decode for animated gifs and videos strictly shorter than fullDecodeMaxDurationSeconds', () => {
+      expect(shouldUseFullVideoDecode(12, false, 60)).toBe(true);
+      expect(shouldUseFullVideoDecode(59.9, false, 60)).toBe(true);
+      expect(shouldUseFullVideoDecode(60, false, 60)).toBe(false);
+      expect(shouldUseFullVideoDecode(120, false, 60)).toBe(false);
+      expect(shouldUseFullVideoDecode(0, false, 60)).toBe(false);
+      expect(shouldUseFullVideoDecode(12, false, 0)).toBe(false);
+      expect(shouldUseFullVideoDecode(120, true, 0)).toBe(true);
+      expect(shouldUseFullVideoDecode(12, false)).toBe(false);
     });
   });
 });

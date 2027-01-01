@@ -1760,7 +1760,13 @@ describe(PersonService.name, () => {
 
       await expect(sut.handleDetectFaces({ id: asset.id })).resolves.toBe(JobStatus.Success);
 
-      expect(mocks.media.withVideoSampleFrames).toHaveBeenCalledWith('/videos/clip.mp4', 30, 20, expect.any(Function));
+      expect(mocks.media.withVideoSampleFrames).toHaveBeenCalledWith(
+        '/videos/clip.mp4',
+        30,
+        20,
+        expect.any(Function),
+        { fullDecodeMaxDurationSeconds: 60 },
+      );
       expect(mocks.machineLearning.detectFaces).toHaveBeenCalledTimes(2);
       expect(mocks.person.refreshFaces).toHaveBeenCalledWith(
         [
@@ -2218,6 +2224,7 @@ describe(PersonService.name, () => {
         30,
         0,
         expect.any(Function),
+        { fullDecodeMaxDurationSeconds: 60 },
       );
       expect(mocks.storage.copyFile).toHaveBeenCalledWith(
         '/tmp/immich-video-frames-gif/frame_002.jpg',

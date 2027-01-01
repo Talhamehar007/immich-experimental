@@ -241,6 +241,7 @@ const adminConfig = (overrides: Partial<ResponseOf<'getAdminConfig'>> = {}): Res
       preferUprightFaces: true,
       autoStraightenThumbnails: true,
       straightenMinAngle: 10,
+      videoFullDecodeMaxDuration: 60,
     },
     ocr: {
       enabled: true,

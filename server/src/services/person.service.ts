@@ -503,6 +503,7 @@ export class PersonService extends BaseService {
           }
         }
       },
+      { fullDecodeMaxDurationSeconds: machineLearning.facialRecognition.videoFullDecodeMaxDuration },
     );
 
     if (rollAnglesToSave.length > 0) {
@@ -985,6 +986,7 @@ export class PersonService extends BaseService {
             `${faces.length} unique face(s) clustered across ${processedFrames} sampled frames for video ${asset.id}`,
           );
         },
+        { fullDecodeMaxDurationSeconds: machineLearning.facialRecognition.videoFullDecodeMaxDuration },
       );
     }
 

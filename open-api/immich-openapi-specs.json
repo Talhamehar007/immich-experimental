@@ -21140,6 +21140,12 @@
             "maximum": 45,
             "minimum": 0,
             "type": "integer"
+          },
+          "videoFullDecodeMaxDuration": {
+            "description": "Maximum video duration in seconds to use full-frame decode instead of keyframe-only sampling for face detection (0 disables full-decode shortcut)",
+            "maximum": 3600,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -21150,7 +21156,8 @@
           "minScore",
           "modelName",
           "preferUprightFaces",
-          "straightenMinAngle"
+          "straightenMinAngle",
+          "videoFullDecodeMaxDuration"
         ],
         "type": "object"
       },

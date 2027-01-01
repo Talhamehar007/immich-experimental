@@ -377,6 +377,20 @@
             isEdited={configToEdit.machineLearning.facialRecognition.straightenMinAngle !==
               config.machineLearning.facialRecognition.straightenMinAngle}
           />
+
+          <SettingInputField
+            inputType={SettingInputFieldType.NUMBER}
+            label={$t('admin.machine_learning_facial_recognition_video_full_decode_max_duration')}
+            description={$t('admin.machine_learning_facial_recognition_video_full_decode_max_duration_description')}
+            key="machineLearning.facialRecognition.videoFullDecodeMaxDuration"
+            bind:value={configToEdit.machineLearning.facialRecognition.videoFullDecodeMaxDuration}
+            step="1"
+            min={0}
+            max={3600}
+            disabled={!configToEdit.machineLearning.enabled || !configToEdit.machineLearning.facialRecognition.enabled}
+            isEdited={configToEdit.machineLearning.facialRecognition.videoFullDecodeMaxDuration !==
+              config.machineLearning.facialRecognition.videoFullDecodeMaxDuration}
+          />
         </div>
       </SettingAccordion>
 

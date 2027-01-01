@@ -318,6 +318,13 @@ const AdminConfigSchemaWithVisibility = z
             .max(45)
             .describe('Minimum head roll angle in degrees before auto-straightening a face thumbnail')
             .meta({ visibility: User }),
+          videoFullDecodeMaxDuration: z
+            .int()
+            .min(0)
+            .max(3600)
+            .describe(
+              'Maximum video duration in seconds to use full-frame decode instead of keyframe-only sampling for face detection (0 disables full-decode shortcut)',
+            ),
         }).meta({ id: 'AdminConfigFacialRecognitionDto' }),
         ocr: AdminConfigMachineLearningModelSchema.extend({
           maxResolution: z.int().min(1).describe('Maximum resolution for OCR processing'),
@@ -905,6 +912,7 @@ export const defaults = Object.freeze<SystemConfig>({
       preferUprightFaces: true,
       autoStraightenThumbnails: true,
       straightenMinAngle: 10,
+      videoFullDecodeMaxDuration: 60,
     },
     ocr: {
       enabled: true,

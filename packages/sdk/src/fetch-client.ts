@@ -245,6 +245,8 @@ export type AdminConfigFacialRecognitionDto = {
     preferUprightFaces: boolean;
     /** Minimum head roll angle in degrees before auto-straightening a face thumbnail */
     straightenMinAngle: number;
+    /** Maximum video duration in seconds to use full-frame decode instead of keyframe-only sampling for face detection (0 disables full-decode shortcut) */
+    videoFullDecodeMaxDuration: number;
 };
 export type AdminConfigOcrDto = {
     /** Whether the task is enabled */

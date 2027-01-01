@@ -59,7 +59,15 @@ export type VideoSampleFramesOptions = {
   dedupThreshold?: number;
   maxWidth?: number;
   jpegQuality?: number;
+  fullDecodeMaxDurationSeconds?: number;
 };
+
+export const shouldUseFullVideoDecode = (
+  durationSeconds: number,
+  isGif: boolean,
+  fullDecodeMaxDurationSeconds = 0,
+): boolean =>
+  isGif || (fullDecodeMaxDurationSeconds > 0 && durationSeconds > 0 && durationSeconds < fullDecodeMaxDurationSeconds);
 
 const FINGERPRINT_GRID_SIZE = 16;
 
@@ -782,10 +790,15 @@ export class MediaRepository {
       });
 
     const isGifInput = input.toLowerCase().endsWith('.gif');
+    const preferFullDecode = shouldUseFullVideoDecode(
+      duration,
+      isGifInput,
+      options?.fullDecodeMaxDurationSeconds ?? 0,
+    );
 
     try {
-      let ranFullDecode = isGifInput;
-      if (isGifInput) {
+      let ranFullDecode = preferFullDecode;
+      if (preferFullDecode) {
         await runExtract(false);
       } else {
         try {
