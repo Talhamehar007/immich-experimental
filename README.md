@@ -1,31 +1,78 @@
 <p align="center">
-  <img src="design/lumina-hero.png" alt="Lumina — Experimental Apple Silicon fork of Immich" width="100%" />
+  <img src="design/lumina-hero.png" alt="Lumina — Native Apple Silicon Fork of Immich" width="100%" />
 </p>
 
 <p align="center">
-  <a href="https://talhamehar007.github.io/immich-experimental/"><img src="https://img.shields.io/badge/showcase-Live_Site-0EA5E9?style=flat-square&labelColor=09090B" alt="Lumina Showcase"></a>
+  <a href="https://talhamehar007.github.io/immich-experimental/"><img src="https://img.shields.io/badge/website-Live_Showcase-0EA5E9?style=flat-square&labelColor=09090B" alt="Lumina Website"></a>
   <a href="https://github.com/Talhamehar007/immich-experimental/releases/latest"><img src="https://img.shields.io/github/v/release/Talhamehar007/immich-experimental?label=release&color=38BDF8&style=flat-square&labelColor=09090B" alt="Latest Release"></a>
   <a href="https://opensource.org/license/agpl-v3"><img src="https://img.shields.io/badge/license-AGPL--3.0-18181B?style=flat-square&labelColor=09090B" alt="License: AGPL-3.0"></a>
   <img src="https://img.shields.io/badge/upstream-Immich_v4.0.0--rc.0-52525B?style=flat-square&labelColor=09090B" alt="Upstream Immich v4.0.0-rc.0">
   <img src="https://img.shields.io/badge/platform-macOS_Apple_Silicon-27272A?style=flat-square&labelColor=09090B" alt="macOS Apple Silicon">
 </p>
 
+<p align="center">
+  <a href="#product-tour">Product Tour</a> &middot;
+  <a href="#apple-m4-measured-benchmarks">Benchmarks</a> &middot;
+  <a href="#complete-feature-catalog">Features</a> &middot;
+  <a href="#what-lumina-improves-over-upstream-immich">Upstream Diff</a> &middot;
+  <a href="#configuration-reference">Configuration</a> &middot;
+  <a href="#quick-start-macos-apple-silicon">Quick Start</a>
+</p>
+
 ---
 
 ## Overview
 
-**Lumina** (`immich-experimental`) is an independent, native Apple Silicon fork of [Immich](https://github.com/immich-app/immich) engineered for macOS. It preserves full API and wire compatibility with **official Immich iOS/Android `v4.x` mobile apps** and SDK clients while re-engineering 4K video playback, hardware Trickplay scrubbing, native CoreML/Metal/ANE machine learning, parallel multi-frame video AI, Apple Vision OCR, persistent semantic search caching, Theme Studio, and native macOS database operations.
+**Lumina** (`immich-experimental`) is an independent, native Apple Silicon fork of [Immich](https://github.com/immich-app/immich) engineered from the ground up for macOS hardware. It maintains **100% API and wire compatibility with official Immich iOS & Android `v4.x` mobile apps** while replacing CPU-bound bottlenecks with native Apple Silicon acceleration:
 
-- **Showcase Page:** [talhamehar007.github.io/immich-experimental](https://talhamehar007.github.io/immich-experimental/)
-- **Upstream Base:** `immich-app/immich` `main` @ `v4.0.0-rc.0` (`9fb8ce76f`)
-- **Mobile Compatibility:** Wire-compatible with official Immich mobile apps (`v4.x`) — mobile clients automatically benefit from multi-frame video CLIP search, multi-frame face clustering, accurate video person avatars, faststart MP4 playback, and PostgreSQL query-embedding caching
-- **Runtime Target:** Native macOS Server + Native Apple Silicon ML (Neural Engine, CoreML, Metal GPU, VideoToolbox) backed by PostgreSQL 19 (VectorChord) + dedicated Valkey
+- **Instant 4K Direct Play** via zero-copy Rust virtual MP4 faststart (`~1 ms` on 250 MB 4K clips) and closed-GOP VideoToolbox HLS
+- **33× Faster Video Trickplay Scrubbing** via zero-decode bitstream keyframe-drop (`-bsf:v noise`) + Apple VideoToolbox
+- **15× Faster Apple Vision ANE OCR** (`~20 ms/photo`) with native Apple Live Text selection overlay
+- **6× Faster Parallel Multi-Frame Video AI** (12-frame CLIP, 30-frame cosine-clustered Faces, `< 60s` full-frame face decode, SCRFD upright avatar straightening, and Metal GPU CoreML routing)
+- **~2 ms Semantic Search** backed by a permanent PostgreSQL L2 CLIP text-vector cache and 10,000-entry searchable per-user history
+- **Lumina Studio & 6-Theme Studio**, accurate multi-volume decimal `GB`/`TB` storage reporting (`IMMICH_STORAGE_PATHS`), race-safe per-asset serialized `SidecarWrite`, and native macOS database backups
 
-> **Disclaimer:** Lumina is not affiliated with, endorsed by, or supported by the Immich team. Do not open issues from this fork on upstream Immich's repository or Discord. Always maintain a [3-2-1 backup](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/) before running experimental builds against personal media.
+> **Live Product Website:** [talhamehar007.github.io/immich-experimental](https://talhamehar007.github.io/immich-experimental/)
+>
+> **Disclaimer:** Lumina is an independent fork and is not affiliated with, endorsed by, or supported by the Immich team. Do not report Lumina issues on upstream Immich's repository or Discord. Always maintain a [3-2-1 backup](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/) before running experimental builds against personal media.
+
+---
+
+## Product Tour
+
+### 1. Lumina Studio UI, Uniform Album Grid & ~2 ms Semantic Search
+Frosted glass navigation, floating pill sidebar with click-to-expand multi-volume `Storage space` (`GB`/`TB`), uniform spaced album cards (`gap-4`, stretched row heights), centered signal-yellow timeline target jumps, and persistent PostgreSQL L2 CLIP search history.
+
+<p align="center">
+  <img src="docs/images/showcase-studio-gallery.png" alt="Lumina Studio UI, Uniform Album Grid, Semantic Search & Multi-Volume Sidebar" width="100%" />
+</p>
+
+### 2. 4K Direct Play, Hardware Trickplay & Stats for Nerds
+Defaults to Original (Source) playback with `~1 ms` Rust virtual MP4 faststart, automatic 1-shot HLS fallback, HiDPI Jellyfin-style Trickplay hover sprites generated 33× faster via BSF keyframe-drop + VideoToolbox, quick speed chips (`0.5×`–`2×`), dynamic `8K`/`4K`/`2K`/`HD` badges, and a live **Stats for Nerds** HUD.
+
+<p align="center">
+  <img src="docs/images/showcase-video-trickplay.png" alt="Lumina 4K Direct Play Video Player, Hardware Trickplay Hover & Stats for Nerds" width="100%" />
+</p>
+
+### 3. Apple Vision ANE Live Text & Parallel Multi-Frame Video AI
+Compiled Swift `libvision_ocr.dylib` runs on the Apple Neural Engine with translucent selectable Live Text boxes and a floating **Copy all** pill. Video indexing samples 12 CLIP frames and 30 Face frames in parallel with `< 60s` full-frame face decode, SCRFD eye-landmark upright avatar straightening, and Metal `CPUAndGPU` routing for `> 512 MiB` CoreML models.
+
+<p align="center">
+  <img src="docs/images/showcase-ai-ocr-faces.png" alt="Apple Vision ANE Live Text OCR & Parallel Multi-Frame Video AI" width="100%" />
+</p>
+
+### 4. Admin Operations, Multi-Volume Decimal Storage & 6-Theme Studio
+Real-time 1s BullMQ queue monitoring, accurate decimal `GB`/`TB` combined and per-drive disk stats across pooled volumes (`IMMICH_STORAGE_PATHS`), race-safe per-asset serialized `SidecarWrite`, native Homebrew `pg_dump` Lumina backups, and CSP-safe 6-theme Theme Studio.
+
+<p align="center">
+  <img src="docs/images/showcase-admin-ops.png" alt="Lumina Admin Server Status, Multi-Volume Decimal Storage, Live Queues & Theme Studio" width="100%" />
+</p>
 
 ---
 
 ## Apple M4 Measured Benchmarks
+
+Benchmarked on Apple M4 (10-core CPU, 10-core GPU, 16-core ANE, 24 GiB unified memory) running the native macOS stack.
 
 <p align="center">
   <img src="design/lumina-benchmarks.png" alt="Lumina Apple M4 Measured Benchmarks" width="100%" />
@@ -42,15 +89,15 @@
 | **Video Trickplay Scrubbing** | Timestamp-only hover tooltip on the seek bar. | **Jellyfin-style tiled Trickplay sprites** on dedicated `VideoTrickplay` queue, **zero-decode BSF keyframe-drop + VideoToolbox** (`33×` faster on 4K60), full-range YUV MJPEG & long-video timeout hardening, and HiDPI hover cards. |
 | **Video Player UI** | Defaults to transcoded stream; static `HD` badge. | **Defaults to Original (Source)** with automatic 1-shot HLS fallback, dynamic **`8K`/`4K`/`2K`/`HD` badge**, quick speed chips (`0.5×`–`2×`), fine `0.25×`–`3×` slider, PiP, touch/keyboard gestures, and **Stats for Nerds**. |
 | **Apple Vision ANE OCR & Live Text** | CPU ONNX PaddleOCR with opaque blue boxes and ghosted hover labels. | **Compiled Swift Apple Vision ANE OCR** (`apple-vision` default on Apple Silicon, `apple-vision-fast` `~20 ms/photo`, 3-card Admin selector) + **Apple Live Text overlay** (translucent highlight, native `::selection`, floating **Copy all** pill). |
-| **Parallel Multi-Frame Video AI** | Runs CLIP and face detection on frame 0 only; serial frame calls; keyframe-only sampling misses brief faces; >512 MiB CoreML models hang on ANE compile. | **Parallel video frame ML (`6×` throughput)** capped safely for 24 GiB unified RAM (`2` CLIP / `4` Face concurrent, 12-frame CLIP / 30-frame Face), **full-frame face decode for clips `< 60s`** (`videoFullDecodeMaxDuration`), **>512 MiB CoreML Metal GPU routing**, **upright best-frame preference**, **eye-landmark auto-straightening**, and `GET /api/faces/:id/frame` previews. |
+| **Parallel Multi-Frame Video AI** | Runs CLIP and face detection on frame 0 only; serial frame calls; keyframe-only sampling misses brief faces; `> 512 MiB` CoreML models hang on ANE compile. | **Parallel video frame ML (`6×` throughput)** capped safely for 24 GiB unified RAM (`2` CLIP / `4` Face concurrent, 12-frame CLIP / 30-frame Face), **full-frame face decode for clips `< 60s`** (`videoFullDecodeMaxDuration`), **`> 512 MiB` CoreML Metal GPU routing**, **upright best-frame preference**, **eye-landmark auto-straightening**, and `GET /api/faces/:id/frame` previews. |
 | **Search History & CLIP Cache** | In-memory 5-term history lost on reload; RAM-only text cache triggers `8–10 s` cold CLIP reloads. | **Persistent per-user search history** (`10,000` stored, instant prefix/substring filter) + **Permanent PostgreSQL CLIP text-vector cache** (`~2 ms` repeat queries across restarts). |
-| **Theme Studio & UI Polish** | Single dark/light theme with raw CSS textarea. | **6 built-in themes (including Lumina Studio full-UI redesign) + interactive Theme Studio** (live CSS/JSON import/export, strict CSP compliance, per-user toggle), centered blinking timeline jumps, and fixed zoom info-panel layout. |
-| **Native macOS Backups & Ops** | Hardcoded Debian `pg_dump` fails on macOS; `unionfs-fuse` RO branches inflate reported disk usage; concurrent `SidecarWrite` jobs can collide and wipe API tags. | **Cross-platform `pg_dump`/`psql` resolution**, **Lumina-branded backups**, **accurate multi-volume decimal `GB`/`TB` storage stats** (`IMMICH_STORAGE_PATHS` + click-to-expand sidebar breakdown), **race-safe serialized `SidecarWrite`** preserving `lockedProperties`, and upstream version-check disabled by default. |
-| **Large Uploads, Isolation & Migration** | Eager directory scans, Chromium WASM OOM, shared `immich_*` cookies collide on `localhost`. | **Lazy streaming uploads** + pooled SHA-1 Workers, **1s live queue polling**, **namespaced `lumina_*` cookies** (with non-localhost fallback), **isolated dev stack** (`4283`/`4004`/`5443`/`6390`), and a **reversible Immich→Lumina migration CLI**. |
+| **Theme Studio & Gallery Polish** | Single dark/light theme with raw CSS textarea; album cards lack horizontal gap or uniform row height when styled. | **6 built-in themes (including Lumina Studio full-UI redesign) + interactive Theme Studio** (live CSS/JSON import/export, strict CSP compliance, per-user toggle), **uniform spaced album grid (`gap-4`, `h-full`)**, centered blinking timeline jumps, and fixed zoom info-panel layout. |
+| **Storage Stats & Sidecar Reliability** | `unionfs-fuse` RO branches inflate reported used space; binary `GiB`/`TiB` units; concurrent `SidecarWrite` jobs collide and wipe API tags. | **Multi-volume decimal `GB`/`TB` storage stats** (`IMMICH_STORAGE_PATHS` with `stat.dev` dedup, Admin volume table, click-to-expand sidebar breakdown) + **race-safe per-asset serialized `SidecarWrite`** preserving `lockedProperties` on errors/moves/edits. |
+| **Native macOS Backups & Ops** | Hardcoded Debian `/usr/lib/postgresql/<ver>/bin/pg_dump` fails natively on macOS; shared `immich_*` cookies collide on `localhost`. | **Cross-platform `pg_dump`/`psql` resolution**, **Lumina-branded backups** (`lumina-db-backup-*`) with legacy restore compatibility, **namespaced `lumina_*` cookies**, **1s live queue polling**, **isolated dev stack** (`4283`/`4004`/`5443`/`6390`), and a **reversible Immich→Lumina migration CLI**. |
 
 ---
 
-## Technical Deep Dive
+## Complete Feature Catalog
 
 ### 1. Video Playback, Rust Faststart & Hardware Trickplay
 - **Rust Virtual Faststart (`@immich/native-core`):** Parses MP4/MOV box trees in Rust (`~1 ms` on 250 MB 4K clips) and remaps HTTP Range slices in memory (`server/src/utils/faststart.ts`) without touching originals on disk.
@@ -58,24 +105,29 @@
 
 ### 2. Apple Silicon CoreML, Vision ANE OCR & Parallel Video AI
 - **Native Swift Apple Vision OCR (`libvision_ocr.dylib`):** Loaded in-process via GIL-releasing `ctypes` with automatic `.accurate` → `.fast` fallback and a 3-card Admin engine selector alongside PaddleOCR ONNX.
-- **Parallel Multi-Frame Video ML:** Runs concurrent frame inference (`2` concurrent CLIP across 12 sampled frames, `4` concurrent Face across 30 sampled frames) with automatic `CPUAndGPU` CoreML routing for >512 MiB models to prevent ANE compilation hangs on unified memory Macs.
+- **Parallel Multi-Frame Video ML:** Runs concurrent frame inference (`2` concurrent CLIP across 12 adaptive/perceptually deduplicated frames, `4` concurrent Face across 30 sampled frames), full-frame VideoToolbox decode for clips shorter than `60s` (`videoFullDecodeMaxDuration`), and automatic `CPUAndGPU` CoreML routing for `> 512 MiB` models.
 - **Upright & Auto-Straightened Faces:** Emits SCRFD eye-landmark `rollAngle`, prefers upright representative frames per face cluster, persists metadata in `lumina_face_metadata`, straightens tilted avatars via zero-black-corner FFmpeg `crop → rotate → crop`, and serves exact video frames via `GET /api/faces/:id/frame`.
 
 ### 3. Persistent Search History & PostgreSQL Text-Vector Cache
 - **L1 + L2 CLIP Text-Vector Cache (`lumina_search_embedding_cache`):** Checks a 1,000-entry RAM `LRUMap`, then an indexed PostgreSQL table (`UPDATE ... RETURNING embedding` atomic hit bump), skipping `8–10 s` cold text-encoder reloads on repeat queries.
 - **Per-User History (`lumina_search_history`):** Hydrates instantly from `localStorage`, syncs with PostgreSQL (`GET/POST/DELETE /api/search/history`), and preserves cached embeddings when a user clears personal search history.
 
-### 4. Theme Studio & Native macOS Operations
-- **Theme Studio:** Ships 6 curated built-in themes — including **Lumina Studio** (rounded gallery tiles, floating pill sidebar, frosted glass chrome, and focus-blurred search) — plus live custom CSS/JSON import & export under strict CSP, configurable globally or per-user.
-- **Native Database Backups:** Resolves `pg_dump`/`pg_dumpall`/`psql` via `IMMICH_POSTGRES_BIN_DIR`, Debian paths, and Homebrew `postgresql@<ver>` / `libpq`, writes `lumina-db-backup-<timestamp>-<lumina-version>-pg<pg-version>.sql.gz`, and maintains backwards-compatible retention and restore for legacy `immich-db-backup-*` archives.
+### 4. Theme Studio, Multi-Volume Storage & Sidecar Integrity
+- **Theme Studio & Gallery Polish:** Ships 6 curated built-in themes — including **Lumina Studio** (rounded gallery tiles, floating pill sidebar, frosted glass chrome, focus-blurred search, and uniform spaced album cards) — plus live custom CSS/JSON import & export under strict CSP, configurable globally or per-user.
+- **Accurate Multi-Volume Decimal Storage (`IMMICH_STORAGE_PATHS`):** Sums true `statfs` usage across physical volumes with `stat.dev` deduplication, exposes optional `volumes[]` on `GET /api/server/storage`, renders decimal `GB`/`TB` readouts matching `df -H`, and provides both an Admin Server Status volume table and a click-to-expand sidebar breakdown.
+- **Race-Safe `SidecarWrite`:** Rethrows ExifTool write errors in `MetadataRepository.writeTags()`, serializes `SidecarWrite` per `assetId` via an in-process FIFO lock, cleans up stale `.xmp` files and re-queues on mid-write moves/deletes, and diffs pre/post-write snapshots per locked property so rapid API tag/description updates never wipe asset metadata.
+- **Native Database Backups:** Resolves `pg_dump`/`pg_dumpall`/`psql` via `IMMICH_POSTGRES_BIN_DIR`, Debian paths, and Homebrew `postgresql@<ver>` / `libpq`, writing `lumina-db-backup-<timestamp>-<lumina-version>-pg<pg-version>.sql.gz` with backwards-compatible retention and restore for legacy `immich-db-backup-*` archives.
 
-### 5. First-Class Configurability (Admin GUI, JSON & Env Vars)
-Every Lumina subsystem is configurable through **Admin Settings**, Admin JSON import/export, and `IMMICH_CONFIG_*` environment variables (with automatic UI lock hints):
+---
+
+## Configuration Reference
+
+Every Lumina subsystem is configurable through **Admin Settings**, Admin JSON import/export, and environment variables (with automatic UI lock hints):
 
 | Subsystem | Environment Variables | Defaults |
 | :--- | :--- | :--- |
 | **Search Cache & History** | `IMMICH_CONFIG_MACHINE_LEARNING_SEARCH_CACHE_{ENABLED,MAX_ENTRIES,HISTORY_ENABLED,RECENT_LIMIT,HISTORY_MAX_ENTRIES}` | `true`, `10000` (`0`=forever), `true`, `5`, `10000` |
-| **Upright & Straightened Faces** | `IMMICH_CONFIG_MACHINE_LEARNING_FACIAL_RECOGNITION_{PREFER_UPRIGHT_FACES,AUTO_STRAIGHTEN_THUMBNAILS,STRAIGHTEN_MIN_ANGLE,VIDEO_FULL_DECODE_MAX_DURATION}` | `true`, `true`, `10` (`0–45°`), `60`s |
+| **Video Face & Upright Avatars** | `IMMICH_CONFIG_MACHINE_LEARNING_FACIAL_RECOGNITION_{PREFER_UPRIGHT_FACES,AUTO_STRAIGHTEN_THUMBNAILS,STRAIGHTEN_MIN_ANGLE,VIDEO_FULL_DECODE_MAX_DURATION}` | `true`, `true`, `10` (`0–45°`), `60`s |
 | **Multi-Volume Storage Stats** | `IMMICH_STORAGE_PATHS` | Comma-separated absolute paths (`[Label=]/path`) for accurate decimal `GB`/`TB` pool & per-drive stats |
 | **Video Trickplay** | `IMMICH_CONFIG_TRICKPLAY_{ENABLED,TILE_SIZE,QUALITY,INTERVAL_SCALE,MAX_TILES,HARDWARE_ACCELERATION,GENERATE_ON_DEMAND}` | `true`, `320`, `85`, `1`, `1200`, `true`, `true` |
 | **Trickplay Concurrency** | `IMMICH_CONFIG_JOB_VIDEO_TRICKPLAY_CONCURRENCY` | `4` |
@@ -139,7 +191,7 @@ Open **`http://127.0.0.1:4283/`** (isolated dev) or your production port.
 
 ## Documentation & License
 
-- **Interactive Showcase:** [talhamehar007.github.io/immich-experimental](https://talhamehar007.github.io/immich-experimental/)
+- **Live Showcase Website:** [talhamehar007.github.io/immich-experimental](https://talhamehar007.github.io/immich-experimental/)
 - **Migrating from Official Immich:** [`docs/migration-from-immich.md`](docs/migration-from-immich.md)
 - **Isolated Side-by-Side Setup:** [`docs/isolated-environment.md`](docs/isolated-environment.md)
 - **Apple Silicon Native Notes:** [`docs/apple-silicon-native.md`](docs/apple-silicon-native.md)

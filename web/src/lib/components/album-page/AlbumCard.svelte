@@ -29,7 +29,7 @@
 </script>
 
 <div
-  class="group relative rounded-2xl border border-transparent p-5 hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-800 dark:hover:bg-gray-900"
+  class="group relative flex h-full w-full flex-col rounded-2xl border border-transparent p-5 hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-800 dark:hover:bg-gray-900"
   data-testid="album-card"
 >
   {#if contextMenuItems}
@@ -60,7 +60,7 @@
     {/if}
   </div>
 
-  <div class="mt-4">
+  <div class="mt-4 flex flex-1 flex-col">
     <p
       class="line-clamp-2 w-full text-lg/6 font-semibold wrap-break-word text-black group-hover:text-primary dark:text-white"
       data-testid="album-name"

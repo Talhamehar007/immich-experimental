@@ -25,6 +25,32 @@ test('shows a cover image for an album without a thumbnail', async ({ data, rend
   await expect.element(app.albums.card('Empty').getByAltText('Empty')).toBeVisible();
 });
 
+test('renders album cards in a spaced grid with uniform full-height stretching', async ({ data, render, app }) => {
+  data.addAlbums([
+    factory.album({ albumName: 'Short', albumThumbnailAssetId: null }),
+    factory.album({
+      albumName: 'Very Long Album Title That Wraps Onto A Second Line In The Grid',
+      albumThumbnailAssetId: null,
+    }),
+  ]);
+
+  await render(Page, load);
+
+  const shortCard = app.albums.card('Short');
+  const longCard = app.albums.card('Very Long Album Title That Wraps Onto A Second Line In The Grid');
+  await expect.element(shortCard).toBeVisible();
+  await expect.element(longCard).toBeVisible();
+
+  await expect.element(shortCard).toHaveClass('flex');
+  await expect.element(shortCard).toHaveClass('h-full');
+  await expect.element(longCard).toHaveClass('h-full');
+
+  const cardLink = shortCard.element().closest('a');
+  expect(cardLink?.classList.contains('h-full')).toBe(true);
+  expect(cardLink?.classList.contains('flex')).toBe(true);
+  expect(cardLink?.parentElement?.classList.contains('gap-4')).toBe(true);
+});
+
 test('sidebar lists the three most recently updated albums', async ({ data, render, settle, app }) => {
   const albums = [
     factory.album({ albumName: 'Oldest', updatedAt: '2024-01-01T00:00:00Z' }),
