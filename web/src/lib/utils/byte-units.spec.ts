@@ -1,4 +1,11 @@
-import { ByteUnit, getByteUnitString, getBytesWithUnit } from '#lib/utils/byte-units.ts';
+import {
+  ByteUnit,
+  DecimalByteUnit,
+  getByteUnitString,
+  getBytesWithUnit,
+  getDecimalByteUnitString,
+  getDecimalBytesWithUnit,
+} from '#lib/utils/byte-units.ts';
 
 describe('getBytesWithUnit', () => {
   const tests = [
@@ -21,5 +28,29 @@ describe('getBytesWithUnit', () => {
 describe('asByteUnitString', () => {
   it('should correctly return string', () => {
     expect(getByteUnitString(42 * 2 ** 20)).toEqual('42 MiB');
+  });
+});
+
+describe('getDecimalBytesWithUnit', () => {
+  const tests = [
+    { bytes: 0, expected: [0, DecimalByteUnit.B] },
+    { bytes: 500, expected: [500, DecimalByteUnit.B] },
+    { bytes: 500_000_000_000, expected: [500, DecimalByteUnit.GB] },
+    { bytes: 268_790_362_112, expected: [268.8, DecimalByteUnit.GB] },
+    { bytes: 1_778_530_156_544, maxPrecision: 2, expected: [1.78, DecimalByteUnit.TB] },
+    { bytes: 2_500_189_179_904, maxPrecision: 2, expected: [2.5, DecimalByteUnit.TB] },
+  ];
+  for (const { bytes, maxPrecision, expected } of tests) {
+    it(`${bytes} should convert to ${expected[0]} ${expected[1]}`, () => {
+      expect(getDecimalBytesWithUnit(bytes, maxPrecision)).toEqual(expected);
+    });
+  }
+});
+
+describe('getDecimalByteUnitString', () => {
+  it('should format GB and TB with decimal SI units', () => {
+    expect(getDecimalByteUnitString(268_790_362_112, 'en-US')).toEqual('268.8 GB');
+    expect(getDecimalByteUnitString(2_047_320_518_656, 'en-US')).toEqual('2.05 TB');
+    expect(getDecimalByteUnitString(2_500_189_179_904, 'en-US')).toEqual('2.5 TB');
   });
 });

@@ -7,14 +7,14 @@ const PiB = Math.pow(1024, 5);
 export const HumanReadableSize = { KiB, MiB, GiB, TiB, PiB };
 
 export function asHumanReadable(bytes: number, precision = 1): string {
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB'];
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB'];
 
   let magnitude = 0;
   let remainder = bytes;
-  while (remainder >= 1024) {
+  while (remainder >= 1000) {
     if (magnitude + 1 < units.length) {
       magnitude++;
-      remainder /= 1024;
+      remainder /= 1000;
     } else {
       break;
     }

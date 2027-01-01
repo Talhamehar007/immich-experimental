@@ -3232,6 +3232,27 @@ export type ServerStorageResponseDto = {
     diskUse: string;
     /** Used disk space in bytes */
     diskUseRaw: number;
+    /** Individual storage volumes when multiple storage paths are configured */
+    volumes?: {
+        /** Available volume space (human-readable format) */
+        diskAvailable: string;
+        /** Available volume space in bytes */
+        diskAvailableRaw: number;
+        /** Total volume size (human-readable format) */
+        diskSize: string;
+        /** Total volume size in bytes */
+        diskSizeRaw: number;
+        /** Volume usage percentage (0-100) */
+        diskUsagePercentage: number;
+        /** Used volume space (human-readable format) */
+        diskUse: string;
+        /** Used volume space in bytes */
+        diskUseRaw: number;
+        /** Volume label */
+        label: string;
+        /** Storage path */
+        path: string;
+    }[];
 };
 export type ServerVersionResponseDto = {
     /** Highest feature level supported by the server, which increments independently of the release version */

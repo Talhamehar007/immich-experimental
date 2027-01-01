@@ -34,39 +34,39 @@ describe(ServerService.name, () => {
       expect(mocks.storage.checkDiskUsage).toHaveBeenCalledWith(expect.stringContaining('/data/library'));
     });
 
-    it('should return the disk space as KiB', async () => {
+    it('should return the disk space as KB', async () => {
       mocks.storage.checkDiskUsage.mockResolvedValue({ free: 200_000, available: 300_000, total: 500_000 });
 
       await expect(sut.getStorage()).resolves.toEqual({
-        diskAvailable: '293.0 KiB',
+        diskAvailable: '300.0 KB',
         diskAvailableRaw: 300_000,
-        diskSize: '488.3 KiB',
+        diskSize: '500.0 KB',
         diskSizeRaw: 500_000,
         diskUsagePercentage: 60,
-        diskUse: '293.0 KiB',
+        diskUse: '300.0 KB',
         diskUseRaw: 300_000,
       });
 
       expect(mocks.storage.checkDiskUsage).toHaveBeenCalledWith(expect.stringContaining('/data/library'));
     });
 
-    it('should return the disk space as MiB', async () => {
+    it('should return the disk space as MB', async () => {
       mocks.storage.checkDiskUsage.mockResolvedValue({ free: 200_000_000, available: 300_000_000, total: 500_000_000 });
 
       await expect(sut.getStorage()).resolves.toEqual({
-        diskAvailable: '286.1 MiB',
+        diskAvailable: '300.0 MB',
         diskAvailableRaw: 300_000_000,
-        diskSize: '476.8 MiB',
+        diskSize: '500.0 MB',
         diskSizeRaw: 500_000_000,
         diskUsagePercentage: 60,
-        diskUse: '286.1 MiB',
+        diskUse: '300.0 MB',
         diskUseRaw: 300_000_000,
       });
 
       expect(mocks.storage.checkDiskUsage).toHaveBeenCalledWith(expect.stringContaining('/data/library'));
     });
 
-    it('should return the disk space as GiB', async () => {
+    it('should return the disk space as GB', async () => {
       mocks.storage.checkDiskUsage.mockResolvedValue({
         free: 200_000_000_000,
         available: 300_000_000_000,
@@ -74,19 +74,19 @@ describe(ServerService.name, () => {
       });
 
       await expect(sut.getStorage()).resolves.toEqual({
-        diskAvailable: '279.4 GiB',
+        diskAvailable: '300.0 GB',
         diskAvailableRaw: 300_000_000_000,
-        diskSize: '465.7 GiB',
+        diskSize: '500.0 GB',
         diskSizeRaw: 500_000_000_000,
         diskUsagePercentage: 60,
-        diskUse: '279.4 GiB',
+        diskUse: '300.0 GB',
         diskUseRaw: 300_000_000_000,
       });
 
       expect(mocks.storage.checkDiskUsage).toHaveBeenCalledWith(expect.stringContaining('/data/library'));
     });
 
-    it('should return the disk space as TiB', async () => {
+    it('should return the disk space as TB', async () => {
       mocks.storage.checkDiskUsage.mockResolvedValue({
         free: 200_000_000_000_000,
         available: 300_000_000_000_000,
@@ -94,19 +94,19 @@ describe(ServerService.name, () => {
       });
 
       await expect(sut.getStorage()).resolves.toEqual({
-        diskAvailable: '272.8 TiB',
+        diskAvailable: '300.0 TB',
         diskAvailableRaw: 300_000_000_000_000,
-        diskSize: '454.7 TiB',
+        diskSize: '500.0 TB',
         diskSizeRaw: 500_000_000_000_000,
         diskUsagePercentage: 60,
-        diskUse: '272.8 TiB',
+        diskUse: '300.0 TB',
         diskUseRaw: 300_000_000_000_000,
       });
 
       expect(mocks.storage.checkDiskUsage).toHaveBeenCalledWith(expect.stringContaining('/data/library'));
     });
 
-    it('should return the disk space as PiB', async () => {
+    it('should return the disk space as PB', async () => {
       mocks.storage.checkDiskUsage.mockResolvedValue({
         free: 200_000_000_000_000_000,
         available: 300_000_000_000_000_000,
@@ -114,13 +114,118 @@ describe(ServerService.name, () => {
       });
 
       await expect(sut.getStorage()).resolves.toEqual({
-        diskAvailable: '266.5 PiB',
+        diskAvailable: '300.0 PB',
         diskAvailableRaw: 300_000_000_000_000_000,
-        diskSize: '444.1 PiB',
+        diskSize: '500.0 PB',
         diskSizeRaw: 500_000_000_000_000_000,
         diskUsagePercentage: 60,
-        diskUse: '266.5 PiB',
+        diskUse: '300.0 PB',
         diskUseRaw: 300_000_000_000_000_000,
+      });
+
+      expect(mocks.storage.checkDiskUsage).toHaveBeenCalledWith(expect.stringContaining('/data/library'));
+    });
+
+    it('should aggregate accurate stats across configured IMMICH_STORAGE_PATHS volumes', async () => {
+      mocks.config.getEnv.mockReturnValue(
+        mockEnvData({
+          storage: {
+            ignoreMountCheckErrors: false,
+            storagePaths: [
+              { label: 'T7_Sheild', path: '/Volumes/T7_Sheild/immich-server/library' },
+              { label: 'Immich_500G', path: '/Volumes/Immich_500G/immich-server/library' },
+            ],
+          },
+        }),
+      );
+      mocks.storage.checkDiskUsageForPaths.mockResolvedValue({
+        total: 2_500_000_000_000,
+        free: 453_000_000_000,
+        available: 453_000_000_000,
+        volumes: [
+          {
+            label: 'T7_Sheild',
+            path: '/Volumes/T7_Sheild/immich-server/library',
+            total: 2_000_000_000_000,
+            free: 222_000_000_000,
+            available: 222_000_000_000,
+          },
+          {
+            label: 'Immich_500G',
+            path: '/Volumes/Immich_500G/immich-server/library',
+            total: 500_000_000_000,
+            free: 231_000_000_000,
+            available: 231_000_000_000,
+          },
+        ],
+      });
+
+      await expect(sut.getStorage()).resolves.toEqual({
+        diskAvailable: '453.0 GB',
+        diskAvailableRaw: 453_000_000_000,
+        diskSize: '2.5 TB',
+        diskSizeRaw: 2_500_000_000_000,
+        diskUsagePercentage: 81.88,
+        diskUse: '2.0 TB',
+        diskUseRaw: 2_047_000_000_000,
+        volumes: [
+          {
+            label: 'T7_Sheild',
+            path: '/Volumes/T7_Sheild/immich-server/library',
+            diskAvailable: '222.0 GB',
+            diskAvailableRaw: 222_000_000_000,
+            diskSize: '2.0 TB',
+            diskSizeRaw: 2_000_000_000_000,
+            diskUsagePercentage: 88.9,
+            diskUse: '1.8 TB',
+            diskUseRaw: 1_778_000_000_000,
+          },
+          {
+            label: 'Immich_500G',
+            path: '/Volumes/Immich_500G/immich-server/library',
+            diskAvailable: '231.0 GB',
+            diskAvailableRaw: 231_000_000_000,
+            diskSize: '500.0 GB',
+            diskSizeRaw: 500_000_000_000,
+            diskUsagePercentage: 53.8,
+            diskUse: '269.0 GB',
+            diskUseRaw: 269_000_000_000,
+          },
+        ],
+      });
+
+      expect(mocks.storage.checkDiskUsageForPaths).toHaveBeenCalledWith([
+        { label: 'T7_Sheild', path: '/Volumes/T7_Sheild/immich-server/library' },
+        { label: 'Immich_500G', path: '/Volumes/Immich_500G/immich-server/library' },
+      ]);
+      expect(mocks.storage.checkDiskUsage).not.toHaveBeenCalled();
+    });
+
+    it('should fall back to library base when configured IMMICH_STORAGE_PATHS resolve no volumes', async () => {
+      mocks.config.getEnv.mockReturnValue(
+        mockEnvData({
+          storage: {
+            ignoreMountCheckErrors: false,
+            storagePaths: [{ label: 'Missing', path: '/Volumes/Missing' }],
+          },
+        }),
+      );
+      mocks.storage.checkDiskUsageForPaths.mockResolvedValue({
+        total: 0,
+        free: 0,
+        available: 0,
+        volumes: [],
+      });
+      mocks.storage.checkDiskUsage.mockResolvedValue({ free: 200, available: 300, total: 500 });
+
+      await expect(sut.getStorage()).resolves.toEqual({
+        diskAvailable: '300 B',
+        diskAvailableRaw: 300,
+        diskSize: '500 B',
+        diskSizeRaw: 500,
+        diskUsagePercentage: 60,
+        diskUse: '300 B',
+        diskUseRaw: 300,
       });
 
       expect(mocks.storage.checkDiskUsage).toHaveBeenCalledWith(expect.stringContaining('/data/library'));

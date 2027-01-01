@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import { vitest } from 'vitest';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
@@ -85,6 +86,59 @@ describe(StorageRepository.name, () => {
         getHandler('unlink')('/photos/unlink.jpg');
         getHandler('error')(new Error('watch error'));
       }).not.toThrow();
+    });
+  });
+
+  describe('checkDiskUsageForPaths', () => {
+    afterEach(() => {
+      vitest.restoreAllMocks();
+    });
+
+    it('should sum distinct devices, deduplicate shared mounts, and skip unreadable paths', async () => {
+      vitest
+        .spyOn(fs, 'stat')
+        .mockResolvedValueOnce({ dev: 10 } as Awaited<ReturnType<typeof fs.stat>>)
+        .mockResolvedValueOnce({ dev: 10 } as Awaited<ReturnType<typeof fs.stat>>)
+        .mockRejectedValueOnce(new Error('ENOENT'))
+        .mockResolvedValueOnce({ dev: 20 } as Awaited<ReturnType<typeof fs.stat>>);
+
+      vitest
+        .spyOn(fs, 'statfs')
+        .mockResolvedValueOnce({ bavail: 200, bfree: 200, blocks: 1000, frsize: 1000 } as Awaited<
+          ReturnType<typeof fs.statfs>
+        >)
+        .mockResolvedValueOnce({ bavail: 250, bfree: 250, blocks: 500, frsize: 1000 } as Awaited<
+          ReturnType<typeof fs.statfs>
+        >);
+
+      const result = await sut.checkDiskUsageForPaths([
+        { label: 'DriveA', path: '/Volumes/DriveA/library' },
+        { label: 'DriveA-Dup', path: '/Volumes/DriveA/upload' },
+        { label: 'Offline', path: '/Volumes/Offline/library' },
+        { label: 'DriveB', path: '/Volumes/DriveB/library' },
+      ]);
+
+      expect(result).toEqual({
+        available: 450_000,
+        free: 450_000,
+        total: 1_500_000,
+        volumes: [
+          {
+            label: 'DriveA',
+            path: '/Volumes/DriveA/library',
+            available: 200_000,
+            free: 200_000,
+            total: 1_000_000,
+          },
+          {
+            label: 'DriveB',
+            path: '/Volumes/DriveB/library',
+            available: 250_000,
+            free: 250_000,
+            total: 500_000,
+          },
+        ],
+      });
     });
   });
 });

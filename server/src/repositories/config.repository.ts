@@ -25,6 +25,11 @@ import {
 import type { VectorExtension } from 'src/types.js';
 import { applyCspHashes } from 'src/utils/helmet.js';
 
+export interface StorageVolumeConfig {
+  label: string;
+  path: string;
+}
+
 export interface EnvData {
   host?: string;
   port: number;
@@ -117,6 +122,7 @@ export interface EnvData {
   storage: {
     ignoreMountCheckErrors: boolean;
     mediaLocation?: string;
+    storagePaths: StorageVolumeConfig[];
   };
 
   workers: ImmichWorker[];
@@ -387,6 +393,7 @@ const getEnv = (): EnvData => {
     storage: {
       ignoreMountCheckErrors: !!dto.IMMICH_IGNORE_MOUNT_CHECK_ERRORS,
       mediaLocation: dto.IMMICH_MEDIA_LOCATION,
+      storagePaths: dto.IMMICH_STORAGE_PATHS ?? [],
     },
 
     telemetry: {

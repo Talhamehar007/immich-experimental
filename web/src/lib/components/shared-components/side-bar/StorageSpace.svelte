@@ -3,9 +3,12 @@
   import { createQuery } from '#lib/queries/client.ts';
   import { getStorageQuery } from '#lib/queries/server-info.query.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
-  import { getByteUnitString } from '#lib/utils/byte-units.ts';
+  import { getDecimalByteUnitString } from '#lib/utils/byte-units.ts';
+  import type { ServerStorageResponseDto } from '@immich/sdk';
   import { LoadingSpinner, Meter } from '@immich/ui';
   import { t } from 'svelte-i18n';
+
+  type StorageVolume = NonNullable<ServerStorageResponseDto['volumes']>[number];
 
   const hasQuota = $derived(authManager.user.quotaSizeInBytes !== null);
   const showServerStorage = $derived(!hasQuota && authManager.user.isAdmin);
@@ -18,6 +21,7 @@
   const availableBytes = $derived(
     (showServerStorage ? serverInfo?.diskSizeRaw : authManager.user.quotaSizeInBytes) ?? 0,
   );
+  const volumes = $derived(showServerStorage ? (serverInfo?.volumes ?? []) : []);
 
   const thresholds = [
     { from: 0.8, className: 'bg-warning' },
@@ -25,14 +29,21 @@
   ];
 
   const getUsageLabel = (maxPrecision?: number) => {
-    const used = getByteUnitString(usedBytes, $locale, maxPrecision);
+    const used = getDecimalByteUnitString(usedBytes, $locale, maxPrecision);
     if (isUnlimited) {
       return $t('storage_usage_unlimited', { values: { used } });
     }
 
     return $t('storage_usage', {
-      values: { used, available: getByteUnitString(availableBytes, $locale, maxPrecision) },
+      values: { used, available: getDecimalByteUnitString(availableBytes, $locale, maxPrecision) },
     });
+  };
+
+  const getVolumeTooltip = (volume: StorageVolume) => {
+    const used = getDecimalByteUnitString(volume.diskUseRaw, $locale, 2);
+    const total = getDecimalByteUnitString(volume.diskSizeRaw, $locale, 2);
+    const available = getDecimalByteUnitString(volume.diskAvailableRaw, $locale, 2);
+    return `${volume.label} (${volume.path}): ${used} / ${total} (${available} free, ${volume.diskUsagePercentage.toFixed(1)}%)`;
   };
 </script>
 
@@ -55,8 +66,36 @@
       containerClass="gap-2 leading-6"
       label={$t('storage')}
       valueLabel={getUsageLabel()}
-      value={usedBytes / availableBytes}
+      value={availableBytes > 0 ? usedBytes / availableBytes : 0}
       {thresholds}
     />
+
+    {#if volumes.length > 0}
+      <div
+        class="mt-2.5 flex flex-col gap-1.5 border-t border-light-200 pt-2 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-300"
+      >
+        {#each volumes as volume (volume.path)}
+          <div class="flex flex-col gap-0.5" title={getVolumeTooltip(volume)}>
+            <div class="flex items-center justify-between gap-2">
+              <span class="truncate font-medium text-immich-dark-gray dark:text-gray-200">{volume.label}</span>
+              <span class="shrink-0 tabular-nums">{volume.diskUsagePercentage.toFixed(0)}%</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="tabular-nums">
+                {getDecimalByteUnitString(volume.diskUseRaw, $locale)} / {getDecimalByteUnitString(
+                  volume.diskSizeRaw,
+                  $locale,
+                )}
+              </span>
+              <span class="shrink-0 tabular-nums">
+                {$t('storage_free_short', {
+                  values: { available: getDecimalByteUnitString(volume.diskAvailableRaw, $locale) },
+                })}
+              </span>
+            </div>
+          </div>
+        {/each}
+      </div>
+    {/if}
   {/if}
 </div>

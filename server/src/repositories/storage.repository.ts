@@ -50,6 +50,15 @@ export interface DiskUsage {
   total: number;
 }
 
+export interface DiskVolumeUsage extends DiskUsage {
+  label: string;
+  path: string;
+}
+
+export interface MultiDiskUsage extends DiskUsage {
+  volumes: DiskVolumeUsage[];
+}
+
 @Injectable()
 export class StorageRepository {
   constructor(private logger: LoggingRepository) {
@@ -224,6 +233,34 @@ export class StorageRepository {
       free: stats.bfree * stats.frsize,
       total: stats.blocks * stats.frsize,
     };
+  }
+
+  async checkDiskUsageForPaths(entries: Array<{ label: string; path: string }>): Promise<MultiDiskUsage> {
+    const seenDevices = new Set<number>();
+    const volumes: DiskVolumeUsage[] = [];
+    let available = 0;
+    let free = 0;
+    let total = 0;
+
+    for (const entry of entries) {
+      try {
+        const fileStat = await fs.stat(entry.path);
+        if (seenDevices.has(fileStat.dev)) {
+          continue;
+        }
+        seenDevices.add(fileStat.dev);
+
+        const usage = await this.checkDiskUsage(entry.path);
+        available += usage.available;
+        free += usage.free;
+        total += usage.total;
+        volumes.push({ label: entry.label, path: entry.path, ...usage });
+      } catch (error) {
+        this.logger.warn(`Unable to inspect storage volume "${entry.label}" (${entry.path}): ${error}`);
+      }
+    }
+
+    return { available, free, total, volumes };
   }
 
   async *walk(walkOptions: WalkOptionsDto): AsyncGenerator<string[]> {

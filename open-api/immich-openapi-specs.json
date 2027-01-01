@@ -31363,6 +31363,69 @@
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "volumes": {
+            "description": "Individual storage volumes when multiple storage paths are configured",
+            "items": {
+              "properties": {
+                "diskAvailable": {
+                  "description": "Available volume space (human-readable format)",
+                  "type": "string"
+                },
+                "diskAvailableRaw": {
+                  "description": "Available volume space in bytes",
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "diskSize": {
+                  "description": "Total volume size (human-readable format)",
+                  "type": "string"
+                },
+                "diskSizeRaw": {
+                  "description": "Total volume size in bytes",
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "diskUsagePercentage": {
+                  "description": "Volume usage percentage (0-100)",
+                  "format": "double",
+                  "type": "number"
+                },
+                "diskUse": {
+                  "description": "Used volume space (human-readable format)",
+                  "type": "string"
+                },
+                "diskUseRaw": {
+                  "description": "Used volume space in bytes",
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                },
+                "label": {
+                  "description": "Volume label",
+                  "type": "string"
+                },
+                "path": {
+                  "description": "Storage path",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "diskAvailable",
+                "diskAvailableRaw",
+                "diskSize",
+                "diskSizeRaw",
+                "diskUsagePercentage",
+                "diskUse",
+                "diskUseRaw",
+                "label",
+                "path"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "required": [

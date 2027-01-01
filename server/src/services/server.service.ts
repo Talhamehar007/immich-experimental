@@ -12,9 +12,11 @@ import {
   ServerPingResponse,
   ServerStatsResponseDto,
   ServerStorageResponseDto,
+  ServerStorageVolumeDto,
   UsageByUserDto,
 } from 'src/dtos/server.dto.js';
 import { StorageFolder, SystemMetadataKey } from 'src/enum.js';
+import { DiskUsage, DiskVolumeUsage } from 'src/repositories/storage.repository.js';
 import { UserStatsQueryResponse } from 'src/repositories/user.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
@@ -66,20 +68,56 @@ export class ServerService extends BaseService {
     };
   }
 
-  async getStorage(): Promise<ServerStorageResponseDto> {
-    const libraryBase = StorageCore.getBaseFolder(StorageFolder.Library);
-    const diskInfo = await this.storageRepository.checkDiskUsage(libraryBase);
+  private mapStorageVolume(volume: DiskVolumeUsage): ServerStorageVolumeDto {
+    const used = Math.max(0, volume.total - volume.free);
+    const usagePercentage = volume.total > 0 ? ((used / volume.total) * 100).toFixed(2) : '0.00';
 
-    const usagePercentage = (((diskInfo.total - diskInfo.free) / diskInfo.total) * 100).toFixed(2);
+    const dto = new ServerStorageVolumeDto();
+    dto.label = volume.label;
+    dto.path = volume.path;
+    dto.diskAvailable = asHumanReadable(volume.available);
+    dto.diskSize = asHumanReadable(volume.total);
+    dto.diskUse = asHumanReadable(used);
+    dto.diskAvailableRaw = volume.available;
+    dto.diskSizeRaw = volume.total;
+    dto.diskUseRaw = used;
+    dto.diskUsagePercentage = Number(usagePercentage);
+    return dto;
+  }
+
+  async getStorage(): Promise<ServerStorageResponseDto> {
+    const storagePaths = this.configRepository.getEnv().storage.storagePaths ?? [];
+    let diskInfo: DiskUsage;
+    let volumes: ServerStorageVolumeDto[] | undefined;
+
+    if (storagePaths.length > 0) {
+      const multiDiskInfo = await this.storageRepository.checkDiskUsageForPaths(storagePaths);
+      if (multiDiskInfo.volumes.length > 0) {
+        diskInfo = multiDiskInfo;
+        volumes = multiDiskInfo.volumes.map((volume) => this.mapStorageVolume(volume));
+      } else {
+        const libraryBase = StorageCore.getBaseFolder(StorageFolder.Library);
+        diskInfo = await this.storageRepository.checkDiskUsage(libraryBase);
+      }
+    } else {
+      const libraryBase = StorageCore.getBaseFolder(StorageFolder.Library);
+      diskInfo = await this.storageRepository.checkDiskUsage(libraryBase);
+    }
+
+    const used = Math.max(0, diskInfo.total - diskInfo.free);
+    const usagePercentage = diskInfo.total > 0 ? ((used / diskInfo.total) * 100).toFixed(2) : '0.00';
 
     const serverInfo = new ServerStorageResponseDto();
     serverInfo.diskAvailable = asHumanReadable(diskInfo.available);
     serverInfo.diskSize = asHumanReadable(diskInfo.total);
-    serverInfo.diskUse = asHumanReadable(diskInfo.total - diskInfo.free);
+    serverInfo.diskUse = asHumanReadable(used);
     serverInfo.diskAvailableRaw = diskInfo.available;
     serverInfo.diskSizeRaw = diskInfo.total;
-    serverInfo.diskUseRaw = diskInfo.total - diskInfo.free;
+    serverInfo.diskUseRaw = used;
     serverInfo.diskUsagePercentage = Number(usagePercentage);
+    if (volumes) {
+      serverInfo.volumes = volumes;
+    }
     return serverInfo;
   }
 

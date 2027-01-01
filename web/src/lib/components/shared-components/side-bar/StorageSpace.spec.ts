@@ -42,3 +42,43 @@ test('shows a meter of server disk usage for an admin with an unlimited quota', 
   await expect.element(page.getByLabelText('unlimited')).not.toBeInTheDocument();
   expect(api.getStorage).toHaveBeenCalled();
 });
+
+test('shows per-volume decimal GB/TB breakdown when server returns volumes', async ({ data }) => {
+  data.user.isAdmin = true;
+  data.user.quotaSizeInBytes = null;
+  data.storage.diskUseRaw = 2_047_320_518_656;
+  data.storage.diskSizeRaw = 2_500_189_179_904;
+  data.storage.diskAvailableRaw = 452_868_661_248;
+  data.storage.diskUsagePercentage = 81.89;
+  data.storage.volumes = [
+    {
+      label: 'T7_Sheild',
+      path: '/Volumes/T7_Sheild/immich-server/library',
+      diskUse: '1.8 TB',
+      diskSize: '2.0 TB',
+      diskAvailable: '221.7 GB',
+      diskUseRaw: 1_778_530_156_544,
+      diskSizeRaw: 2_000_189_177_856,
+      diskAvailableRaw: 221_659_021_312,
+      diskUsagePercentage: 88.92,
+    },
+    {
+      label: 'Immich_500G',
+      path: '/Volumes/Immich_500G/immich-server/library',
+      diskUse: '268.8 GB',
+      diskSize: '500.0 GB',
+      diskAvailable: '231.2 GB',
+      diskUseRaw: 268_790_362_112,
+      diskSizeRaw: 500_000_002_048,
+      diskAvailableRaw: 231_209_639_936,
+      diskUsagePercentage: 53.76,
+    },
+  ];
+  await authManager.load();
+  await render(StorageSpace);
+
+  await expect.element(page.getByText('T7_Sheild', { exact: true })).toBeVisible();
+  await expect.element(page.getByText('Immich_500G', { exact: true })).toBeVisible();
+  await expect.element(page.getByText('1.78 TB / 2 TB')).toBeVisible();
+  await expect.element(page.getByText('268.8 GB / 500 GB')).toBeVisible();
+});

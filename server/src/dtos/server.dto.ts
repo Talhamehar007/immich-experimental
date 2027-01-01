@@ -84,6 +84,18 @@ export class ServerApkLinksDto extends createZodDto({
   x86_64: z.string().describe('APK download link for x86_64 architecture'),
 }) {}
 
+export class ServerStorageVolumeDto extends createZodDto({
+  label: z.string().describe('Volume label'),
+  path: z.string().describe('Storage path'),
+  diskSize: z.string().describe('Total volume size (human-readable format)'),
+  diskUse: z.string().describe('Used volume space (human-readable format)'),
+  diskAvailable: z.string().describe('Available volume space (human-readable format)'),
+  diskSizeRaw: z.int().describe('Total volume size in bytes'),
+  diskUseRaw: z.int().describe('Used volume space in bytes'),
+  diskAvailableRaw: z.int().describe('Available volume space in bytes'),
+  diskUsagePercentage: z.number().meta({ format: 'double' }).describe('Volume usage percentage (0-100)'),
+}) {}
+
 export class ServerStorageResponseDto extends createZodDto({
   diskSize: z.string().describe('Total disk size (human-readable format)'),
   diskUse: z.string().describe('Used disk space (human-readable format)'),
@@ -92,6 +104,10 @@ export class ServerStorageResponseDto extends createZodDto({
   diskUseRaw: z.int().describe('Used disk space in bytes'),
   diskAvailableRaw: z.int().describe('Available disk space in bytes'),
   diskUsagePercentage: z.number().meta({ format: 'double' }).describe('Disk usage percentage (0-100)'),
+  volumes: z
+    .array(ServerStorageVolumeDto.schema)
+    .optional()
+    .describe('Individual storage volumes when multiple storage paths are configured'),
 }) {}
 
 const serverFeatureLevel = Math.max(...Object.values(ServerFeatureLevel).filter((value) => typeof value === 'number'));

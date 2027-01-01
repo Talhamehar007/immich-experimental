@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ByteUnit } from '#lib/utils/byte-units.ts';
+  import { ByteUnit, DecimalByteUnit } from '#lib/utils/byte-units.ts';
   import { Icon, Text } from '@immich/ui';
   import type { Snippet } from 'svelte';
 
@@ -7,7 +7,7 @@
     icon?: string;
     title: string;
     value?: number;
-    unit?: ByteUnit;
+    unit?: ByteUnit | DecimalByteUnit;
     tooltip?: string;
     footer?: Snippet;
   }

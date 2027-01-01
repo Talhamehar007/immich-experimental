@@ -1,14 +1,14 @@
 <script lang="ts">
   import ServerStatisticsCard from '#lib/components/server-statistics/ServerStatisticsCard.svelte';
   import { createPreloadedQuery, createQuery } from '#lib/queries/client.ts';
-  import { getServerStatisticsQuery } from '#lib/queries/server-info.query.ts';
+  import { getServerStatisticsQuery, getStorageQuery } from '#lib/queries/server-info.query.ts';
   import { searchUsersAdminQuery } from '#lib/queries/user-admin.query.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
-  import { getBytesWithUnit } from '#lib/utils/byte-units.ts';
+  import { getDecimalByteUnitString, getDecimalBytesWithUnit } from '#lib/utils/byte-units.ts';
   import {
     Code,
-    FormatBytes,
     Icon,
+    Meter,
     Table,
     TableBody,
     TableCell,
@@ -23,14 +23,21 @@
   const queries = {
     users: createPreloadedQuery(searchUsersAdminQuery),
     statistics: createQuery(() => ({ ...getServerStatisticsQuery(), refetchInterval: 5000 })),
+    storage: createQuery(() => ({ ...getStorageQuery(), refetchInterval: 5000 })),
   };
 
   const users = $derived(queries.users.data);
   const stats = $derived(queries.statistics.data);
+  const storageInfo = $derived(queries.storage.data);
+
+  const storageThresholds = [
+    { from: 0.8, className: 'bg-warning' },
+    { from: 0.95, className: 'bg-danger' },
+  ];
 
   const getStorageUsageWithUnit = (usage: number) => {
-    const TiB = 1024 ** 4;
-    return getBytesWithUnit(usage, usage > TiB ? 2 : 0);
+    const TB = 1000 ** 4;
+    return getDecimalBytesWithUnit(usage, usage >= TB ? 2 : 1);
   };
 
   const [storage, storageUnit] = $derived(stats ? getStorageUsageWithUnit(stats.usage) : [undefined, undefined]);
@@ -117,6 +124,55 @@
     </div>
   </div>
 
+  {#if storageInfo}
+    <div>
+      <Text class="mt-4 mb-2" fontWeight="medium">{$t('storage')}</Text>
+      <div class="rounded-2xl bg-subtle p-4 dark:bg-immich-dark-gray">
+        <Meter
+          size="small"
+          class="bg-light-200"
+          containerClass="gap-2 leading-6"
+          label={$t('storage_usage', {
+            values: {
+              used: getDecimalByteUnitString(storageInfo.diskUseRaw, $locale),
+              available: getDecimalByteUnitString(storageInfo.diskSizeRaw, $locale),
+            },
+          })}
+          valueLabel={`${$t('storage_free_short', {
+            values: { available: getDecimalByteUnitString(storageInfo.diskAvailableRaw, $locale) },
+          })} (${storageInfo.diskUsagePercentage.toFixed(1)}%)`}
+          value={storageInfo.diskSizeRaw > 0 ? storageInfo.diskUseRaw / storageInfo.diskSizeRaw : 0}
+          thresholds={storageThresholds}
+        />
+
+        {#if storageInfo.volumes && storageInfo.volumes.length > 0}
+          <div class="mt-4">
+            <Table striped size="small">
+              <TableHeader>
+                <TableHeading>{$t('storage_volume')}</TableHeading>
+                <TableHeading>{$t('storage_used')}</TableHeading>
+                <TableHeading>{$t('storage_available')}</TableHeading>
+                <TableHeading>{$t('total')}</TableHeading>
+                <TableHeading>{$t('usage')}</TableHeading>
+              </TableHeader>
+              <TableBody>
+                {#each storageInfo.volumes as volume (volume.path)}
+                  <TableRow>
+                    <TableCell title={volume.path}>{volume.label}</TableCell>
+                    <TableCell>{getDecimalByteUnitString(volume.diskUseRaw, $locale)}</TableCell>
+                    <TableCell>{getDecimalByteUnitString(volume.diskAvailableRaw, $locale)}</TableCell>
+                    <TableCell>{getDecimalByteUnitString(volume.diskSizeRaw, $locale)}</TableCell>
+                    <TableCell>{volume.diskUsagePercentage.toFixed(1)}%</TableCell>
+                  </TableRow>
+                {/each}
+              </TableBody>
+            </Table>
+          </div>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
   <div>
     <Text class="mt-4 mb-2" fontWeight="medium">{$t('user_usage_detail')}</Text>
     <Table striped size="small">
@@ -133,15 +189,15 @@
             {const userStats = $derived(getUserStats(user.id))}
             {#if userStats}
               <TableCell class="w-1/4">
-                {userStats.photos.toLocaleString($locale)} (<FormatBytes bytes={userStats.usagePhotos} />)
+                {userStats.photos.toLocaleString($locale)} ({getDecimalByteUnitString(userStats.usagePhotos, $locale)})
               </TableCell>
               <TableCell class="w-1/4">
-                {userStats.videos.toLocaleString($locale)} (<FormatBytes bytes={userStats.usageVideos} precision={0} />)
+                {userStats.videos.toLocaleString($locale)} ({getDecimalByteUnitString(userStats.usageVideos, $locale)})
               </TableCell>
               <TableCell class="w-1/4">
-                <FormatBytes bytes={userStats.usage} precision={0} />
+                {getDecimalByteUnitString(userStats.usage, $locale)}
                 {#if userStats.quotaSizeInBytes !== null}
-                  / <FormatBytes bytes={userStats.quotaSizeInBytes} precision={0} />
+                  / {getDecimalByteUnitString(userStats.quotaSizeInBytes, $locale)}
                 {/if}
                 <span class="text-primary">
                   {#if userStats.quotaSizeInBytes !== null && userStats.quotaSizeInBytes >= 0}

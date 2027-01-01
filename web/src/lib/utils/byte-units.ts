@@ -8,7 +8,26 @@ export const enum ByteUnit {
   EiB = 'EiB',
 }
 
+export const enum DecimalByteUnit {
+  B = 'B',
+  KB = 'KB',
+  MB = 'MB',
+  GB = 'GB',
+  TB = 'TB',
+  PB = 'PB',
+  EB = 'EB',
+}
+
 const byteUnits = [ByteUnit.B, ByteUnit.KiB, ByteUnit.MiB, ByteUnit.GiB, ByteUnit.TiB, ByteUnit.PiB, ByteUnit.EiB];
+const decimalByteUnits = [
+  DecimalByteUnit.B,
+  DecimalByteUnit.KB,
+  DecimalByteUnit.MB,
+  DecimalByteUnit.GB,
+  DecimalByteUnit.TB,
+  DecimalByteUnit.PB,
+  DecimalByteUnit.EB,
+];
 
 /**
 Convert bytes to best human readable unit and number of that unit.
@@ -65,6 +84,20 @@ Convert from bytes to a specified unit.
 @param unit unit to convert to
 @returns bytes (number)
 */
+export function getDecimalBytesWithUnit(bytes: number, maxPrecision = 1): [number, DecimalByteUnit] {
+  if (bytes <= 0) {
+    return [0, DecimalByteUnit.B];
+  }
+  const magnitude = Math.min(Math.floor(Math.log10(bytes) / 3), decimalByteUnits.length - 1);
+  return [Number((bytes / 1000 ** magnitude).toFixed(magnitude === 0 ? 0 : maxPrecision)), decimalByteUnits[magnitude]];
+}
+
+export function getDecimalByteUnitString(bytes: number, locale?: string, maxPrecision?: number): string {
+  const effectivePrecision = maxPrecision ?? (bytes >= 1000 ** 4 ? 2 : 1);
+  const [size, unit] = getDecimalBytesWithUnit(bytes, effectivePrecision);
+  return `${size.toLocaleString(locale)} ${unit}`;
+}
+
 export function convertFromBytes(bytes: number, unit: ByteUnit): number {
   return bytes / 1024 ** byteUnits.indexOf(unit);
 }

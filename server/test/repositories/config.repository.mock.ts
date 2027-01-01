@@ -88,6 +88,7 @@ export const envData: EnvData = {
 
   storage: {
     ignoreMountCheckErrors: false,
+    storagePaths: [],
   },
 
   telemetry: {

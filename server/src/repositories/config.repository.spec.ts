@@ -17,6 +17,7 @@ const resetEnv = () => {
     'IMMICH_TRUSTED_PROXIES',
     'IMMICH_API_METRICS_PORT',
     'IMMICH_MEDIA_LOCATION',
+    'IMMICH_STORAGE_PATHS',
     'IMMICH_MICROSERVICES_METRICS_PORT',
     'IMMICH_TELEMETRY_INCLUDE',
     'IMMICH_TELEMETRY_EXCLUDE',
@@ -173,6 +174,32 @@ describe('getEnv', () => {
     it('should throw an error for relative paths', () => {
       process.env.IMMICH_MEDIA_LOCATION = './relative/path';
       expect(() => getEnv()).toThrowError('[IMMICH_MEDIA_LOCATION] Must be an absolute path');
+    });
+  });
+
+  describe('IMMICH_STORAGE_PATHS', () => {
+    it('should parse comma-separated absolute paths and derive volume labels', () => {
+      process.env.IMMICH_STORAGE_PATHS =
+        '/Volumes/T7_Sheild/immich-server/library, /Volumes/Immich_500G/immich-server/library';
+      const { storage } = getEnv();
+      expect(storage.storagePaths).toEqual([
+        { label: 'T7_Sheild', path: '/Volumes/T7_Sheild/immich-server/library' },
+        { label: 'Immich_500G', path: '/Volumes/Immich_500G/immich-server/library' },
+      ]);
+    });
+
+    it('should accept explicit Label=/path syntax', () => {
+      process.env.IMMICH_STORAGE_PATHS = 'Primary=/mnt/drive1/immich, Archive=/data/archive';
+      const { storage } = getEnv();
+      expect(storage.storagePaths).toEqual([
+        { label: 'Primary', path: '/mnt/drive1/immich' },
+        { label: 'Archive', path: '/data/archive' },
+      ]);
+    });
+
+    it('should throw an error for relative storage paths', () => {
+      process.env.IMMICH_STORAGE_PATHS = './relative/library';
+      expect(() => getEnv()).toThrowError('[IMMICH_STORAGE_PATHS.0.path] Must be an absolute path');
     });
   });
 

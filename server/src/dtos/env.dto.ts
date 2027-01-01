@@ -34,6 +34,50 @@ const trustedProxiesSchema = z
 
   .pipe(z.union([z.undefined(), IsIPRange({ requireCIDR: false })]));
 
+const deriveVolumeLabel = (volumePath: string): string => {
+  const segments = volumePath.split('/').filter(Boolean);
+  if (segments.length >= 2 && ['Volumes', 'mnt', 'media'].includes(segments[0])) {
+    return segments[1];
+  }
+  return segments.at(-1) || volumePath;
+};
+
+const storagePathsSchema = z
+  .string()
+  .optional()
+  .transform((raw) => {
+    if (!raw) {
+      return undefined;
+    }
+    const entries = raw
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    if (entries.length === 0) {
+      return undefined;
+    }
+    return entries.map((entry) => {
+      const separatorIndex = entry.indexOf('=');
+      if (separatorIndex > 0) {
+        const label = entry.slice(0, separatorIndex).trim();
+        const volumePath = entry.slice(separatorIndex + 1).trim();
+        return { label: label || deriveVolumeLabel(volumePath), path: volumePath };
+      }
+      return { label: deriveVolumeLabel(entry), path: entry };
+    });
+  })
+  .pipe(
+    z.union([
+      z.undefined(),
+      z.array(
+        z.object({
+          label: z.string().min(1),
+          path: z.string().regex(/^\//, 'Must be an absolute path'),
+        }),
+      ),
+    ]),
+  );
+
 export const EnvSchema = z
   .object({
     IMMICH_API_METRICS_PORT: z.coerce.number().int().optional(),
@@ -51,6 +95,7 @@ export const EnvSchema = z
     IMMICH_LOG_LEVEL: LogLevelSchema.optional(),
     IMMICH_LOG_FORMAT: LogFormatSchema.optional(),
     IMMICH_MEDIA_LOCATION: absolutePath,
+    IMMICH_STORAGE_PATHS: storagePathsSchema,
     IMMICH_MICROSERVICES_METRICS_PORT: z.coerce.number().int().optional(),
     IMMICH_ALLOW_EXTERNAL_PLUGINS: stringBool.optional(),
     IMMICH_PLUGINS_INSTALL_FOLDER: absolutePath,
