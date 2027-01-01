@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ContainerDirectoryItem, ExifDateTime, Tags } from 'exiftool-vendored';
 import { Insertable } from 'kysely';
-import { isUndefined, omitBy, pick } from 'lodash-es';
+import { isEqual, isUndefined, omitBy, pick } from 'lodash-es';
 import { DateTime, Duration } from 'luxon';
 import { Stats } from 'node:fs';
 import { constants } from 'node:fs/promises';
@@ -136,6 +136,7 @@ type Dates = {
 
 @Injectable()
 export class MetadataService extends BaseService {
+  private readonly sidecarWriteLocks = new Map<string, Promise<void>>();
   @OnEvent({ name: 'AppBootstrap', workers: [ImmichWorker.Microservices] })
   async onBootstrap() {
     this.logger.log('Bootstrapping metadata service');
@@ -488,7 +489,55 @@ export class MetadataService extends BaseService {
 
   @OnJob({ name: JobName.SidecarWrite, queue: QueueName.Sidecar })
   async handleSidecarWrite(job: JobOf<JobName.SidecarWrite>): Promise<JobStatus> {
-    const { id } = job;
+    return this.withSidecarWriteLock(job.id, () => this.executeSidecarWrite(job.id));
+  }
+
+  private async withSidecarWriteLock<T>(assetId: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.sidecarWriteLocks.get(assetId) ?? Promise.resolve();
+    const { promise: current, resolve: release } = Promise.withResolvers<void>();
+    const chained = previous.then(() => current);
+    this.sidecarWriteLocks.set(assetId, chained);
+
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.sidecarWriteLocks.get(assetId) === chained) {
+        this.sidecarWriteLocks.delete(assetId);
+      }
+    }
+  }
+
+  private extractSidecarSnapshot<
+    K extends 'description' | 'dateTimeOriginal' | 'latitude' | 'longitude' | 'rating' | 'tags' | 'timeZone',
+  >(
+    exifInfo: {
+      description: string | null;
+      dateTimeOriginal: string | null;
+      latitude: number | null;
+      longitude: number | null;
+      rating: number | null;
+      tags: string[] | null;
+      timeZone: string | null;
+    },
+    lockedProperties: K[],
+  ) {
+    return pick(
+      {
+        description: exifInfo.description,
+        dateTimeOriginal: exifInfo.dateTimeOriginal,
+        latitude: exifInfo.latitude,
+        longitude: exifInfo.longitude,
+        rating: exifInfo.rating ?? 0,
+        tags: exifInfo.tags,
+        timeZone: exifInfo.timeZone,
+      },
+      lockedProperties,
+    );
+  }
+
+  private async executeSidecarWrite(id: string): Promise<JobStatus> {
     const asset = await this.assetJobRepository.getForSidecarWriteJob(id);
     if (!asset) {
       return JobStatus.Failed;
@@ -499,28 +548,17 @@ export class MetadataService extends BaseService {
     const { sidecarFile } = getAssetFiles(asset.files);
     const sidecarPath = sidecarFile?.path || `${asset.originalPath}.xmp`;
 
-    const { description, dateTimeOriginal, latitude, longitude, rating, tags, timeZone } = pick(
-      {
-        description: asset.exifInfo.description,
-        dateTimeOriginal: asset.exifInfo.dateTimeOriginal,
-        latitude: asset.exifInfo.latitude,
-        longitude: asset.exifInfo.longitude,
-        rating: asset.exifInfo.rating ?? 0,
-        tags: asset.exifInfo.tags,
-        timeZone: asset.exifInfo.timeZone,
-      },
-      lockedProperties,
-    );
+    const snapshot = this.extractSidecarSnapshot(asset.exifInfo, lockedProperties);
 
     const exif = omitBy(
       <Tags>{
-        Description: description,
-        ImageDescription: description,
-        DateTimeOriginal: mergeTimeZone(dateTimeOriginal, timeZone)?.toISO(),
-        GPSLatitude: latitude,
-        GPSLongitude: longitude,
-        Rating: rating,
-        TagsList: tags,
+        Description: snapshot.description,
+        ImageDescription: snapshot.description,
+        DateTimeOriginal: mergeTimeZone(snapshot.dateTimeOriginal, snapshot.timeZone)?.toISO(),
+        GPSLatitude: snapshot.latitude,
+        GPSLongitude: snapshot.longitude,
+        Rating: snapshot.rating,
+        TagsList: snapshot.tags,
       },
       isUndefined,
     );
@@ -529,13 +567,49 @@ export class MetadataService extends BaseService {
       return JobStatus.Skipped;
     }
 
-    await this.metadataRepository.writeTags(sidecarPath, exif);
+    try {
+      await this.metadataRepository.writeTags(sidecarPath, exif);
+    } catch (error: any) {
+      this.logger.warn(`Failed to write sidecar for asset ${id} (${sidecarPath}): ${error?.message ?? error}`);
+      const latestAfterError = await this.assetJobRepository.getForSidecarWriteJob(id);
+      const latestAfterErrorPath = latestAfterError
+        ? getAssetFiles(latestAfterError.files).sidecarFile?.path || `${latestAfterError.originalPath}.xmp`
+        : null;
+      if (latestAfterErrorPath && latestAfterErrorPath !== sidecarPath) {
+        await this.jobRepository.queue({ name: JobName.SidecarWrite, data: { id } });
+      }
+      return JobStatus.Failed;
+    }
 
-    if (asset.files.length === 0) {
+    const latestAsset = await this.assetJobRepository.getForSidecarWriteJob(id);
+    if (!latestAsset) {
+      if (!sidecarFile) {
+        await this.storageRepository.unlink(sidecarPath).catch(() => {});
+      }
+      return JobStatus.Failed;
+    }
+
+    const { sidecarFile: latestSidecarFile } = getAssetFiles(latestAsset.files);
+    const latestSidecarPath = latestSidecarFile?.path || `${latestAsset.originalPath}.xmp`;
+    if (latestSidecarPath !== sidecarPath) {
+      if (!sidecarFile) {
+        await this.storageRepository.unlink(sidecarPath).catch(() => {});
+      }
+      await this.jobRepository.queue({ name: JobName.SidecarWrite, data: { id } });
+      return JobStatus.Skipped;
+    }
+
+    if (!latestSidecarFile) {
       await this.assetRepository.upsertFile({ assetId: id, type: AssetFileType.Sidecar, path: sidecarPath });
     }
 
-    await this.assetRepository.unlockProperties(asset.id, lockedProperties);
+    const latestSnapshot = this.extractSidecarSnapshot(latestAsset.exifInfo, lockedProperties);
+    const propertiesToUnlock = lockedProperties.filter((property) =>
+      isEqual(snapshot[property], latestSnapshot[property]),
+    );
+    if (propertiesToUnlock.length > 0) {
+      await this.assetRepository.unlockProperties(asset.id, propertiesToUnlock);
+    }
 
     return JobStatus.Success;
   }

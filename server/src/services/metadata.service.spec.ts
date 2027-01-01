@@ -2302,6 +2302,160 @@ describe(MetadataService.name, () => {
       expect(mocks.metadata.writeTags).toHaveBeenCalledWith(asset.files[0].path, { Rating: 0 });
       expect(mocks.asset.unlockProperties).toHaveBeenCalledWith(asset.id, ['rating']);
     });
+
+    it('should upsert a new sidecar file record after writeTags succeeds', async () => {
+      const asset = AssetFactory.from().exif({ tags: ['gallery-dl'] }).build();
+
+      mocks.assetJob.getLockedPropertiesForMetadataExtraction.mockResolvedValue(['tags']);
+      mocks.assetJob.getForSidecarWriteJob.mockResolvedValue(getForSidecarWrite(asset));
+
+      await expect(sut.handleSidecarWrite({ id: asset.id })).resolves.toBe(JobStatus.Success);
+
+      const expectedPath = `${asset.originalPath}.xmp`;
+      expect(mocks.metadata.writeTags).toHaveBeenCalledWith(expectedPath, { TagsList: ['gallery-dl'] });
+      expect(mocks.asset.upsertFile).toHaveBeenCalledWith({
+        assetId: asset.id,
+        type: AssetFileType.Sidecar,
+        path: expectedPath,
+      });
+      expect(mocks.asset.unlockProperties).toHaveBeenCalledWith(asset.id, ['tags']);
+    });
+
+    it('should not upsert a ghost sidecar or unlock properties when writeTags fails', async () => {
+      const asset = AssetFactory.from().exif({ tags: ['gallery-dl'], description: 'caption' }).build();
+
+      mocks.assetJob.getLockedPropertiesForMetadataExtraction.mockResolvedValue(['tags', 'description']);
+      mocks.assetJob.getForSidecarWriteJob.mockResolvedValue(getForSidecarWrite(asset));
+      mocks.metadata.writeTags.mockRejectedValue(new Error('File already exists'));
+
+      await expect(sut.handleSidecarWrite({ id: asset.id })).resolves.toBe(JobStatus.Failed);
+
+      expect(mocks.asset.upsertFile).not.toHaveBeenCalled();
+      expect(mocks.asset.unlockProperties).not.toHaveBeenCalled();
+      expect(mocks.job.queue).not.toHaveBeenCalled();
+    });
+
+    it('should re-queue SidecarWrite when writeTags fails after the asset moved to a new path', async () => {
+      const beforeMove = AssetFactory.from().exif({ tags: ['gallery-dl'] }).build();
+      beforeMove.originalPath = '/data/upload/user/aa/bb/clip.mp4';
+      const afterMove = { ...beforeMove, originalPath: '/data/library/admin/2027/clip.mp4' };
+
+      mocks.assetJob.getLockedPropertiesForMetadataExtraction.mockResolvedValue(['tags']);
+      mocks.assetJob.getForSidecarWriteJob
+        .mockResolvedValueOnce(getForSidecarWrite(beforeMove))
+        .mockResolvedValueOnce(getForSidecarWrite(afterMove));
+      mocks.metadata.writeTags.mockRejectedValue(new Error('ENOENT'));
+
+      await expect(sut.handleSidecarWrite({ id: beforeMove.id })).resolves.toBe(JobStatus.Failed);
+
+      expect(mocks.asset.upsertFile).not.toHaveBeenCalled();
+      expect(mocks.asset.unlockProperties).not.toHaveBeenCalled();
+      expect(mocks.job.queue).toHaveBeenCalledWith({ name: JobName.SidecarWrite, data: { id: beforeMove.id } });
+    });
+
+    it('should unlink stale sidecar and re-queue when storage template moves the asset during writeTags', async () => {
+      const beforeMove = AssetFactory.from().exif({ tags: ['gallery-dl'] }).build();
+      beforeMove.originalPath = '/data/upload/user/aa/bb/clip.mp4';
+      const afterMove = { ...beforeMove, originalPath: '/data/library/admin/2027/clip.mp4' };
+
+      mocks.assetJob.getLockedPropertiesForMetadataExtraction.mockResolvedValue(['tags']);
+      mocks.assetJob.getForSidecarWriteJob
+        .mockResolvedValueOnce(getForSidecarWrite(beforeMove))
+        .mockResolvedValueOnce(getForSidecarWrite(afterMove));
+      mocks.storage.unlink.mockResolvedValue();
+
+      await expect(sut.handleSidecarWrite({ id: beforeMove.id })).resolves.toBe(JobStatus.Skipped);
+
+      expect(mocks.storage.unlink).toHaveBeenCalledWith('/data/upload/user/aa/bb/clip.mp4.xmp');
+      expect(mocks.asset.upsertFile).not.toHaveBeenCalled();
+      expect(mocks.asset.unlockProperties).not.toHaveBeenCalled();
+      expect(mocks.job.queue).toHaveBeenCalledWith({ name: JobName.SidecarWrite, data: { id: beforeMove.id } });
+    });
+
+    it('should keep properties locked if they changed in the database while writeTags was in flight', async () => {
+      const beforeWrite = AssetFactory.from()
+        .file({ type: AssetFileType.Sidecar })
+        .exif({ tags: ['tag-a'], description: 'caption' })
+        .build();
+      const afterWrite = {
+        ...beforeWrite,
+        exifInfo: { ...beforeWrite.exifInfo, tags: ['tag-a', 'tag-b'] },
+      };
+
+      mocks.assetJob.getLockedPropertiesForMetadataExtraction.mockResolvedValue(['tags', 'description']);
+      mocks.assetJob.getForSidecarWriteJob
+        .mockResolvedValueOnce(getForSidecarWrite(beforeWrite))
+        .mockResolvedValueOnce(getForSidecarWrite(afterWrite));
+
+      await expect(sut.handleSidecarWrite({ id: beforeWrite.id })).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.asset.unlockProperties).toHaveBeenCalledWith(beforeWrite.id, ['description']);
+    });
+
+    it('should serialize concurrent SidecarWrite jobs for the same asset', async () => {
+      const asset = AssetFactory.from().exif({ tags: ['tag-a'] }).build();
+      const events: string[] = [];
+      const firstWriteGate = Promise.withResolvers<void>();
+      const firstWriteStarted = Promise.withResolvers<void>();
+
+      mocks.assetJob.getLockedPropertiesForMetadataExtraction
+        .mockResolvedValueOnce(['tags'])
+        .mockResolvedValueOnce(['tags']);
+      mocks.assetJob.getForSidecarWriteJob.mockResolvedValue(getForSidecarWrite(asset));
+      mocks.metadata.writeTags
+        .mockImplementationOnce(async () => {
+          events.push('write-1-start');
+          firstWriteStarted.resolve();
+          await firstWriteGate.promise;
+          events.push('write-1-end');
+        })
+        .mockImplementationOnce(() => {
+          events.push('write-2-start', 'write-2-end');
+          return Promise.resolve();
+        });
+
+      const firstPromise = sut.handleSidecarWrite({ id: asset.id });
+      const secondPromise = sut.handleSidecarWrite({ id: asset.id });
+
+      await firstWriteStarted.promise;
+      expect(events).toEqual(['write-1-start']);
+
+      firstWriteGate.resolve();
+      await expect(Promise.all([firstPromise, secondPromise])).resolves.toEqual([
+        JobStatus.Success,
+        JobStatus.Success,
+      ]);
+
+      expect(events).toEqual(['write-1-start', 'write-1-end', 'write-2-start', 'write-2-end']);
+    });
+
+    it('should allow concurrent SidecarWrite jobs for different assets to run in parallel', async () => {
+      const assetA = AssetFactory.from().exif({ tags: ['a'] }).build();
+      const assetB = AssetFactory.from().exif({ tags: ['b'] }).build();
+      const gateA = Promise.withResolvers<void>();
+      const started: string[] = [];
+
+      mocks.assetJob.getLockedPropertiesForMetadataExtraction.mockResolvedValue(['tags']);
+      mocks.assetJob.getForSidecarWriteJob.mockImplementation((id) =>
+        Promise.resolve(id === assetA.id ? getForSidecarWrite(assetA) : getForSidecarWrite(assetB)),
+      );
+      mocks.metadata.writeTags.mockImplementation(async (path) => {
+        started.push(path);
+        if (path.startsWith(assetA.originalPath)) {
+          await gateA.promise;
+        }
+      });
+
+      const pA = sut.handleSidecarWrite({ id: assetA.id });
+      const pB = sut.handleSidecarWrite({ id: assetB.id });
+
+      await expect(pB).resolves.toBe(JobStatus.Success);
+      expect(started).toContain(`${assetA.originalPath}.xmp`);
+      expect(started).toContain(`${assetB.originalPath}.xmp`);
+
+      gateA.resolve();
+      await expect(pA).resolves.toBe(JobStatus.Success);
+    });
   });
 
   describe('firstDateTime', () => {
