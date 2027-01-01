@@ -3,7 +3,7 @@ import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { test } from '#test/unit/fixtures.ts';
 import { expect } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 test('shows personal usage without a meter when the quota is unlimited', async ({ data, api }) => {
   data.user.isAdmin = false;
@@ -43,7 +43,7 @@ test('shows a meter of server disk usage for an admin with an unlimited quota', 
   expect(api.getStorage).toHaveBeenCalled();
 });
 
-test('shows per-volume decimal GB/TB breakdown when server returns volumes', async ({ data }) => {
+test('hides per-volume breakdown by default and toggles it on click', async ({ data }) => {
   data.user.isAdmin = true;
   data.user.quotaSizeInBytes = null;
   data.storage.diskUseRaw = 2_047_320_518_656;
@@ -77,8 +77,18 @@ test('shows per-volume decimal GB/TB breakdown when server returns volumes', asy
   await authManager.load();
   await render(StorageSpace);
 
+  const toggleButton = page.getByRole('button');
+  await expect.element(toggleButton).toHaveAttribute('aria-expanded', 'false');
+  await expect.element(page.getByText('T7_Sheild', { exact: true })).not.toBeInTheDocument();
+
+  await userEvent.click(toggleButton);
+  await expect.element(toggleButton).toHaveAttribute('aria-expanded', 'true');
   await expect.element(page.getByText('T7_Sheild', { exact: true })).toBeVisible();
   await expect.element(page.getByText('Immich_500G', { exact: true })).toBeVisible();
   await expect.element(page.getByText('1.78 TB / 2 TB')).toBeVisible();
   await expect.element(page.getByText('268.8 GB / 500 GB')).toBeVisible();
+
+  await userEvent.click(toggleButton);
+  await expect.element(toggleButton).toHaveAttribute('aria-expanded', 'false');
+  await expect.element(page.getByText('T7_Sheild', { exact: true })).not.toBeInTheDocument();
 });

@@ -5,10 +5,14 @@
   import { locale } from '#lib/stores/preferences.store.ts';
   import { getDecimalByteUnitString } from '#lib/utils/byte-units.ts';
   import type { ServerStorageResponseDto } from '@immich/sdk';
-  import { LoadingSpinner, Meter } from '@immich/ui';
+  import { Icon, LoadingSpinner, Meter } from '@immich/ui';
+  import { mdiChevronDown } from '@mdi/js';
   import { t } from 'svelte-i18n';
+  import { slide } from 'svelte/transition';
 
   type StorageVolume = NonNullable<ServerStorageResponseDto['volumes']>[number];
+
+  let isExpanded = $state(false);
 
   const hasQuota = $derived(authManager.user.quotaSizeInBytes !== null);
   const showServerStorage = $derived(!hasQuota && authManager.user.isAdmin);
@@ -59,19 +63,34 @@
   {:else if showServerStorage && !serverInfo}
     <p class="mb-4 font-medium text-immich-dark-gray dark:text-white">{$t('storage')}</p>
     <LoadingSpinner />
-  {:else}
-    <Meter
-      size="tiny"
-      class="bg-light-200"
-      containerClass="gap-2 leading-6"
-      label={$t('storage')}
-      valueLabel={getUsageLabel()}
-      value={availableBytes > 0 ? usedBytes / availableBytes : 0}
-      {thresholds}
-    />
+  {:else if volumes.length > 0}
+    <button
+      type="button"
+      class="relative block w-full cursor-pointer text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      aria-expanded={isExpanded}
+      onclick={() => (isExpanded = !isExpanded)}
+    >
+      <Meter
+        size="tiny"
+        class="bg-light-200"
+        containerClass="gap-2 leading-6"
+        label={$t('storage')}
+        valueLabel={getUsageLabel()}
+        value={availableBytes > 0 ? usedBytes / availableBytes : 0}
+        {thresholds}
+      />
+      <span
+        class="pointer-events-none absolute end-0 top-1 text-gray-500 transition-transform duration-150 dark:text-gray-400"
+        class:rotate-180={isExpanded}
+        aria-hidden="true"
+      >
+        <Icon icon={mdiChevronDown} size="16" />
+      </span>
+    </button>
 
-    {#if volumes.length > 0}
+    {#if isExpanded}
       <div
+        transition:slide={{ duration: 150 }}
         class="mt-2.5 flex flex-col gap-1.5 border-t border-light-200 pt-2 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-300"
       >
         {#each volumes as volume (volume.path)}
@@ -97,5 +116,15 @@
         {/each}
       </div>
     {/if}
+  {:else}
+    <Meter
+      size="tiny"
+      class="bg-light-200"
+      containerClass="gap-2 leading-6"
+      label={$t('storage')}
+      valueLabel={getUsageLabel()}
+      value={availableBytes > 0 ? usedBytes / availableBytes : 0}
+      {thresholds}
+    />
   {/if}
 </div>
