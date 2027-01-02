@@ -763,17 +763,6 @@ html[data-lumina-theme='lumina-studio'] [data-image-grid] [data-thumbnail-focus-
   border-radius: 0.75rem;
 }
 
-html[data-lumina-theme='lumina-studio'] [data-image-grid] [data-thumbnail-focus-container] img {
-  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-html[data-lumina-theme='lumina-studio']
-  [data-image-grid]
-  [data-thumbnail-focus-container]:not([data-selected]):hover
-  img {
-  transform: scale(1.035);
-}
-
 html[data-lumina-theme='lumina-studio'] [data-testid='timeline-day'] > div:first-child {
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -782,9 +771,7 @@ html[data-lumina-theme='lumina-studio'] [data-testid='timeline-day'] > div:first
 html[data-lumina-theme='lumina-studio'] [data-testid='memory-card'] {
   border-radius: 1.25rem;
   box-shadow: var(--studio-shadow-md);
-  transition:
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 240ms ease;
+  transition: box-shadow 240ms ease;
 }
 
 html[data-lumina-theme='lumina-studio'] [data-testid='memory-card'] > img,
@@ -793,7 +780,6 @@ html[data-lumina-theme='lumina-studio'] [data-testid='memory-card'] > div {
 }
 
 html[data-lumina-theme='lumina-studio'] [data-testid='memory-card']:hover {
-  transform: translateY(-3px);
   box-shadow: var(--studio-shadow-lg);
 }
 
@@ -803,14 +789,12 @@ html[data-lumina-theme='lumina-studio'] [data-testid='album-card'] {
   border-color: var(--studio-border-subtle);
   box-shadow: var(--studio-shadow-xs), var(--studio-specular);
   transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 220ms ease,
     border-color 180ms ease,
     background-color 180ms ease;
 }
 
 html[data-lumina-theme='lumina-studio'] [data-testid='album-card']:hover {
-  transform: translateY(-3px);
   border-color: color-mix(in oklab, var(--immich-ui-primary-500) 40%, var(--studio-border-strong));
   background-color: var(--studio-surface);
   box-shadow: var(--studio-shadow-md), var(--studio-specular);
