@@ -52,10 +52,7 @@
     <AlbumCover {album} {preload} class="transition-all duration-300 hover:shadow-lg" />
     {#if album.isPinned}
       <span
-        class={[
-          'absolute inset-e-2.5 top-2.5 z-10 flex size-7 items-center justify-center rounded-full bg-neutral-950/80 text-white shadow-md ring-1 ring-white/30 backdrop-blur-sm transition-opacity duration-150',
-          contextMenuItems && 'group-focus-within:opacity-0 group-hover:opacity-0',
-        ]}
+        class="absolute inset-s-2.5 top-2.5 z-10 flex size-7 items-center justify-center rounded-full bg-neutral-950/80 text-white shadow-md ring-1 ring-white/30 backdrop-blur-sm"
         title={$t('pinned_album')}
         data-testid="pinned-album-badge"
       >

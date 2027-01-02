@@ -101,6 +101,7 @@ test('renders a high-contrast pin badge on pinned album cards', async ({ data, r
 
   const pinnedBadge = app.albums.card('Pinned').getByTestId('pinned-album-badge');
   await expect.element(pinnedBadge).toBeVisible();
+  await expect.element(pinnedBadge).toHaveClass('inset-s-2.5');
   await expect.element(pinnedBadge).toHaveClass('size-7');
   await expect.element(pinnedBadge).toHaveClass('text-white');
   await expect.element(app.albums.card('Regular').getByTestId('pinned-album-badge')).not.toBeInTheDocument();
