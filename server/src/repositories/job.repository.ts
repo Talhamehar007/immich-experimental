@@ -313,6 +313,16 @@ export class JobRepository {
       case JobName.DatabaseBackup: {
         return { deduplication: { id: JobName.DatabaseBackup } };
       }
+      case JobName.SmartWorkflowEvaluate: {
+        const triggerKey = [...item.data.triggers].sort().join(',');
+        return {
+          deduplication: {
+            id: `smart-workflow:${item.data.userId}:${item.data.assetId}:${triggerKey}`,
+            ttl: 4000,
+          },
+          delay: 1000,
+        };
+      }
       default: {
         return null;
       }

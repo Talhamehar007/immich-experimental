@@ -992,16 +992,18 @@ const handleSetSensitive = async (asset: AssetResponseDto, isSensitive: boolean)
 
 const handleBulkSetSensitive = async (assets: TimelineAsset[], isSensitive: boolean) => {
   const $t = await getFormatter();
-  const ids = assets.map(({ id }) => id);
-  if (ids.length === 0) {
+  const ownedIds = assets
+    .filter((asset) => !authManager.user || asset.ownerId === authManager.user.id)
+    .map(({ id }) => id);
+  if (ownedIds.length === 0) {
     return;
   }
 
   try {
-    await sensitiveAssetsManager.setBulkSensitive(ids, isSensitive);
+    const result = await sensitiveAssetsManager.setBulkSensitive(ownedIds, isSensitive);
     toastManager.info(
       $t(isSensitive ? 'sensitive_thumbnails_enabled' : 'sensitive_thumbnails_disabled', {
-        values: { count: ids.length },
+        values: { count: result.appliedCount },
       }),
     );
     assetMultiSelectManager.clear();

@@ -669,12 +669,12 @@ html[data-lumina-theme='lumina-studio'] #dashboard-navbar [role='listbox'] > div
 
 html[data-lumina-theme='lumina-studio'] main,
 html[data-lumina-theme='lumina-studio'] #sidebar {
-  transition: filter 200ms ease;
+  transition: opacity 200ms ease;
 }
 
 html[data-lumina-theme='lumina-studio']:has(#main-search-bar[aria-expanded='true']) main,
 html[data-lumina-theme='lumina-studio']:has(#main-search-bar[aria-expanded='true']) #sidebar {
-  filter: var(--studio-unfocused-filter);
+  opacity: 0.45;
 }
 
 html[data-lumina-theme='lumina-studio'] #sidebar {

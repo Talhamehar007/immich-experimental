@@ -12,7 +12,7 @@
   import { t } from 'svelte-i18n';
 
   type Props = {
-    keys: Array<keyof AdminConfigDto>;
+    keys: Array<keyof AdminConfigDto | `${keyof AdminConfigDto & string}.${string}`>;
     configToEdit: AdminConfigDto;
     onBeforeSave?: () => Promise<boolean>;
   };
@@ -47,7 +47,13 @@
   };
 
   const handleResetToDefault = () => {
-    configToEdit = { ...configToEdit, ...cloneDeep(editableDefaults) };
+    const next = cloneDeep(configToEdit);
+    for (const key of keys) {
+      if (has(editableDefaults, key)) {
+        set(next, key, cloneDeep(get(editableDefaults, key)));
+      }
+    }
+    configToEdit = next;
     toastManager.info($t('admin.reset_settings_to_default'));
   };
 

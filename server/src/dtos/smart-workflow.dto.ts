@@ -18,11 +18,27 @@ export const SmartWorkflowDateYearConditionSchema = z
   })
   .meta({ id: 'SmartWorkflowDateYearConditionDto' });
 
+const isValidIsoCalendarDate = (value: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+
+const IsoCalendarDateSchema = z
+  .string()
+  .refine(isValidIsoCalendarDate, { message: 'Date must be a valid YYYY-MM-DD calendar date' });
+
 export const SmartWorkflowDateRangeConditionSchema = z
   .object({
     type: z.literal('dateRange'),
-    startDate: z.string().optional().describe('Inclusive start date (YYYY-MM-DD)'),
-    endDate: z.string().optional().describe('Inclusive end date (YYYY-MM-DD)'),
+    startDate: IsoCalendarDateSchema.optional().describe('Inclusive start date (YYYY-MM-DD)'),
+    endDate: IsoCalendarDateSchema.optional().describe('Inclusive end date (YYYY-MM-DD)'),
+  })
+  .refine((value) => !value.startDate || !value.endDate || value.startDate <= value.endDate, {
+    message: 'startDate must be less than or equal to endDate',
   })
   .meta({ id: 'SmartWorkflowDateRangeConditionDto' });
 
@@ -57,7 +73,7 @@ export const SmartWorkflowAssetTypeConditionSchema = z
 export const SmartWorkflowFilenameConditionSchema = z
   .object({
     type: z.literal('filename'),
-    pattern: z.string().min(1).describe('Filename or path pattern'),
+    pattern: z.string().min(1).max(256).describe('Filename or path pattern'),
     matchType: z.enum(['contains', 'startsWith', 'exact', 'regex']).default('contains').describe('Pattern match mode'),
     usePath: z.boolean().optional().describe('Match against full originalPath instead of originalFileName'),
     caseSensitive: z.boolean().optional().describe('Case-sensitive matching'),
@@ -92,7 +108,7 @@ export const SmartWorkflowTagConditionSchema = z
 export const SmartWorkflowOcrTextConditionSchema = z
   .object({
     type: z.literal('ocrText'),
-    pattern: z.string().min(1).describe('OCR text pattern'),
+    pattern: z.string().min(1).max(256).describe('OCR text pattern'),
     matchType: z.enum(['contains', 'regex']).default('contains').describe('OCR match mode'),
     minScore: z.number().min(0).max(1).meta({ format: 'double' }).optional().describe('Minimum OCR text confidence score'),
   })

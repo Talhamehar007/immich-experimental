@@ -31,10 +31,11 @@ export class DownloadRepository {
       .stream();
   }
 
-  downloadUserId(userId: string) {
+  downloadUserId(userId: string, includeLocked = false) {
     return builder(this.db)
       .where('asset.ownerId', '=', userId)
       .where('asset.visibility', '!=', AssetVisibility.Hidden)
+      .$if(!includeLocked, (qb) => qb.where('asset.visibility', '!=', AssetVisibility.Locked))
       .stream();
   }
 }

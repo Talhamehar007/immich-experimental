@@ -35,11 +35,15 @@
   const isEdit = $derived(Boolean(theme));
 
   $effect(() => {
-    if (livePreview) {
-      themePresetManager.setLivePreview(css);
-    } else {
+    if (!livePreview || isOverLimit) {
       themePresetManager.setLivePreview(null);
+      return;
     }
+    const nextCss = css;
+    const timer = setTimeout(() => {
+      themePresetManager.setLivePreview(nextCss);
+    }, 200);
+    return () => clearTimeout(timer);
   });
 
   onDestroy(() => {

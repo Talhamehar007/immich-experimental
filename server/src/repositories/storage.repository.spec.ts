@@ -140,5 +140,31 @@ describe(StorageRepository.name, () => {
         ],
       });
     });
+
+    it('should deduplicate aggregate totals for sibling volumes sharing the same physical pool', async () => {
+      vitest
+        .spyOn(fs, 'stat')
+        .mockResolvedValueOnce({ dev: 101 } as Awaited<ReturnType<typeof fs.stat>>)
+        .mockResolvedValueOnce({ dev: 102 } as Awaited<ReturnType<typeof fs.stat>>);
+
+      vitest
+        .spyOn(fs, 'statfs')
+        .mockResolvedValueOnce({ bavail: 200_000_000, bfree: 200_000_000, blocks: 1_000_000_000, frsize: 1024 } as Awaited<
+          ReturnType<typeof fs.statfs>
+        >)
+        .mockResolvedValueOnce({ bavail: 200_000_000, bfree: 200_000_000, blocks: 1_000_000_000, frsize: 1024 } as Awaited<
+          ReturnType<typeof fs.statfs>
+        >);
+
+      const result = await sut.checkDiskUsageForPaths([
+        { label: 'APFS-Vol1', path: '/mnt/pool/vol1' },
+        { label: 'APFS-Vol2', path: '/mnt/pool/vol2' },
+      ]);
+
+      expect(result.volumes).toHaveLength(2);
+      expect(result.total).toBe(1_024_000_000_000);
+      expect(result.free).toBe(204_800_000_000);
+      expect(result.available).toBe(204_800_000_000);
+    });
   });
 });

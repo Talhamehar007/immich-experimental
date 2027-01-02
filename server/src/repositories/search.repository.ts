@@ -699,6 +699,30 @@ export class SearchRepository {
     return result.rows[0]?.embedding ?? null;
   }
 
+  async getCachedTextEmbeddingsReadOnly(
+    modelName: string,
+    language: string,
+    queryNorms: string[],
+  ): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    if (queryNorms.length === 0) {
+      return map;
+    }
+    await this.ensureSearchCacheTables();
+    const uniqueNorms = [...new Set(queryNorms)];
+    const result = await sql<{ query_norm: string; embedding: string }>`
+      SELECT query_norm, embedding
+      FROM lumina_search_embedding_cache
+      WHERE model_name = ${modelName}
+        AND language = ${language}
+        AND query_norm = ANY(${uniqueNorms}::text[])
+    `.execute(this.db);
+    for (const row of result.rows) {
+      map.set(row.query_norm, row.embedding);
+    }
+    return map;
+  }
+
   async touchCachedTextEmbedding(modelName: string, language: string, queryNorm: string): Promise<void> {
     await this.ensureSearchCacheTables();
     await sql`

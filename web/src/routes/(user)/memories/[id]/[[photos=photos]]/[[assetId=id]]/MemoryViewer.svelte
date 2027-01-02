@@ -21,8 +21,9 @@
   import { searchMemoriesQuery } from '#lib/queries/memory.query.ts';
   import { Route } from '#lib/route.ts';
   import { getAssetBulkActions } from '#lib/services/asset.service.ts';
-  import { locale } from '#lib/stores/preferences.store.ts';
+  import { locale, nsfwDisplaySettings } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl, handlePromiseError, memoryLaneTitle } from '#lib/utils.ts';
+  import { getSensitiveBlurClass, shouldBlurSensitiveAsset } from '#lib/utils/sensitive-blur.ts';
   import { fromISODateTimeUTC, toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import { AssetMediaSize, AssetTypeEnum, MemoryType } from '@immich/sdk';
   import { ActionButton, CommandPaletteDefaultProvider, Icon, IconButton, Text, shortcuts } from '@immich/ui';
@@ -459,9 +460,14 @@
         <!-- PREVIOUS MEMORY -->
         <div class="h-1/2 w-[20vw] rounded-2xl {current.previousMemory ? 'opacity-25 hover:opacity-70' : 'opacity-0'}">
           {#if current.previousMemory}
-            <a class="relative block size-full rounded-2xl" href={current.previousMemory.href}>
+            {@const isPrevBlurred = shouldBlurSensitiveAsset(current.previousMemory.assetId, $nsfwDisplaySettings)}
+            <a class="group relative block size-full overflow-hidden rounded-2xl" href={current.previousMemory.href}>
               <img
-                class="size-full rounded-2xl object-cover"
+                class={[
+                  'size-full rounded-2xl object-cover',
+                  isPrevBlurred &&
+                    getSensitiveBlurClass($nsfwDisplaySettings.intensity, $nsfwDisplaySettings.revealOnHover),
+                ]}
                 src={getAssetMediaUrl({ id: current.previousMemory.assetId, size: AssetMediaSize.Preview })}
                 alt={$t('previous_memory')}
                 draggable="false"
@@ -602,9 +608,14 @@
         <!-- NEXT MEMORY -->
         <div class="h-1/2 w-[20vw] rounded-2xl {current.nextMemory ? 'opacity-25 hover:opacity-70' : 'opacity-0'}">
           {#if current.nextMemory}
-            <a class="relative block size-full rounded-2xl" href={current.nextMemory.href}>
+            {@const isNextBlurred = shouldBlurSensitiveAsset(current.nextMemory.assetId, $nsfwDisplaySettings)}
+            <a class="group relative block size-full overflow-hidden rounded-2xl" href={current.nextMemory.href}>
               <img
-                class="size-full rounded-2xl object-cover"
+                class={[
+                  'size-full rounded-2xl object-cover',
+                  isNextBlurred &&
+                    getSensitiveBlurClass($nsfwDisplaySettings.intensity, $nsfwDisplaySettings.revealOnHover),
+                ]}
                 src={getAssetMediaUrl({ id: current.nextMemory.assetId, size: AssetMediaSize.Preview })}
                 alt={$t('next_memory')}
                 draggable="false"

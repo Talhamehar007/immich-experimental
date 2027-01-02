@@ -346,7 +346,24 @@ describe(DownloadService.name, () => {
         downloadResponse,
       );
 
-      expect(mocks.downloadRepository.downloadUserId).toHaveBeenCalledWith(authStub.admin.user.id);
+      expect(mocks.downloadRepository.downloadUserId).toHaveBeenCalledWith(authStub.admin.user.id, false);
+    });
+
+    it('should include locked assets for userId download only when session has elevated permission', async () => {
+      mocks.user.getMetadata.mockResolvedValue([]);
+      mocks.downloadRepository.downloadUserId.mockReturnValue(
+        makeStream([{ id: 'asset-locked', livePhotoVideoId: null, size: 1000 }]),
+      );
+
+      await sut.getDownloadInfo(
+        {
+          ...authStub.admin,
+          session: { id: 'sess-1', hasElevatedPermission: true, explicit: false },
+        },
+        { userId: authStub.admin.user.id },
+      );
+
+      expect(mocks.downloadRepository.downloadUserId).toHaveBeenCalledWith(authStub.admin.user.id, true);
     });
 
     it('should split archives by size', async () => {

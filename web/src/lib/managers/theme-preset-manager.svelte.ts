@@ -132,10 +132,14 @@ class ThemePresetManager {
     if (url.searchParams.get('resetTheme') === '1') {
       this.#loadFromStorage();
       this.#activeThemeId = 'default';
-      this.#persistState();
+      try {
+        this.#persistState();
+      } catch {
+        // ignore storage quota errors during reset
+      }
       this.#applyToDom();
       url.searchParams.delete('resetTheme');
-      history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
       return;
     }
 
@@ -256,12 +260,20 @@ class ThemePresetManager {
       updatedAt: now,
     };
 
+    const prevThemes = this.#customThemes;
+    const prevActive = this.#activeThemeId;
     this.#customThemes = [created, ...this.#customThemes];
     if (input.activate ?? true) {
       this.#activeThemeId = `${CUSTOM_THEME_PREFIX}${created.id}`;
     }
     this.#previewCss = null;
-    this.#persistState();
+    try {
+      this.#persistState();
+    } catch (error) {
+      this.#customThemes = prevThemes;
+      this.#activeThemeId = prevActive;
+      throw error;
+    }
     this.#applyToDom();
     return created;
   }
@@ -302,12 +314,20 @@ class ThemePresetManager {
       updatedAt: new Date().toISOString(),
     };
 
+    const prevThemes = this.#customThemes;
+    const prevActive = this.#activeThemeId;
     this.#customThemes = this.#customThemes.map((theme) => (theme.id === customId ? updated : theme));
     if (patch.activate) {
       this.#activeThemeId = `${CUSTOM_THEME_PREFIX}${updated.id}`;
     }
     this.#previewCss = null;
-    this.#persistState();
+    try {
+      this.#persistState();
+    } catch (error) {
+      this.#customThemes = prevThemes;
+      this.#activeThemeId = prevActive;
+      throw error;
+    }
     this.#applyToDom();
     return updated;
   }
@@ -366,14 +386,18 @@ class ThemePresetManager {
     if (!browser) {
       return;
     }
+    const state: StoredThemeState = {
+      activeThemeId: this.#activeThemeId,
+      customThemes: this.#customThemes,
+    };
     try {
-      const state: StoredThemeState = {
-        activeThemeId: this.#activeThemeId,
-        customThemes: this.#customThemes,
-      };
       localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(state));
-    } catch {
-      // ignore storage quota errors
+    } catch (error) {
+      throw new Error(
+        error instanceof Error && error.name === 'QuotaExceededError'
+          ? 'Browser storage quota exceeded. Delete an unused custom theme or reduce CSS size and try again.'
+          : 'Unable to save theme to browser storage.',
+      );
     }
   }
 
@@ -387,7 +411,13 @@ class ThemePresetManager {
     this.#appliedCustomCss = css;
 
     if (!css) {
-      existing?.remove();
+      if (existing) {
+        const oldHref = existing.href;
+        existing.remove();
+        if (oldHref.startsWith('blob:') && oldHref !== previousBlobUrl) {
+          URL.revokeObjectURL(oldHref);
+        }
+      }
       this.#currentBlobUrl = null;
       if (previousBlobUrl) {
         URL.revokeObjectURL(previousBlobUrl);

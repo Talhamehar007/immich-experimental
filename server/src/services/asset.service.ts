@@ -107,6 +107,10 @@ export class AssetService extends BaseService {
 
     const asset = await this.assetRepository.update({ id, ...rest });
 
+    if (rest.visibility === AssetVisibility.Locked) {
+      await this.albumRepository.removeAssetsFromAll([id]);
+    }
+
     if (previousMotion && asset) {
       await onAfterUnlink(repos, {
         userId: auth.user.id,

@@ -2,6 +2,8 @@
   import { SCROLL_PROPERTIES } from '#lib/components/shared-components/album-selection/album-selection-utils.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
+  import { nsfwDisplaySettings } from '#lib/stores/preferences.store.ts';
+  import { getSensitiveBlurClass, shouldBlurSensitiveAsset } from '#lib/utils/sensitive-blur.ts';
   import { normalizeSearchString } from '#lib/utils/string-utils.ts';
   import { type AlbumResponseDto } from '@immich/sdk';
   import { Icon } from '@immich/ui';
@@ -133,12 +135,16 @@
     class:dark:bg-gray-700={selected}
     {@attach longPress({ onLongPress: () => handleMultiSelectClicked() })}
   >
-    <span class="size-16 shrink-0 rounded-xl bg-slate-300">
+    <span class="group size-16 shrink-0 overflow-hidden rounded-xl bg-slate-300">
       {#if album.albumThumbnailAssetId}
+        {@const isBlurred = shouldBlurSensitiveAsset(album.albumThumbnailAssetId, $nsfwDisplaySettings)}
         <img
           src={getAssetMediaUrl({ id: album.albumThumbnailAssetId })}
           alt={album.albumName}
-          class={['size-full rounded-xl object-cover transition-all duration-300 hover:shadow-lg']}
+          class={[
+            'size-full rounded-xl object-cover transition-all duration-300 hover:shadow-lg',
+            isBlurred && getSensitiveBlurClass($nsfwDisplaySettings.intensity, $nsfwDisplaySettings.revealOnHover),
+          ]}
           data-testid="album-image"
           draggable="false"
         />

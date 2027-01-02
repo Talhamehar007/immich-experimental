@@ -7,6 +7,8 @@
   import { Route } from '#lib/route.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
+  import { nsfwDisplaySettings } from '#lib/stores/preferences.store.ts';
+  import { getSensitiveBlurClass, shouldBlurSensitiveAsset } from '#lib/utils/sensitive-blur.ts';
   import { isTenMinutesApart } from '#lib/utils/timesince.ts';
   import { AssetTypeEnum, ReactionType, type ActivityResponseDto, type AlbumUserResponseDto } from '@immich/sdk';
   import { ContextMenuButton, Icon, IconButton, LoadingSpinner, Textarea, shortcut } from '@immich/ui';
@@ -165,9 +167,17 @@
 
               <div class="w-full self-center overflow-hidden text-sm/4 wrap-break-word">{reaction.comment}</div>
               {#if assetId === undefined && reaction.assetId}
-                <a class="aspect-square size-19" href={Route.viewAlbumAsset({ albumId, assetId: reaction.assetId })}>
+                {@const isBlurred = shouldBlurSensitiveAsset(reaction.assetId, $nsfwDisplaySettings)}
+                <a
+                  class="group aspect-square size-19 overflow-hidden rounded-lg"
+                  href={Route.viewAlbumAsset({ albumId, assetId: reaction.assetId })}
+                >
                   <img
-                    class="size-19 rounded-lg object-cover"
+                    class={[
+                      'size-19 rounded-lg object-cover',
+                      isBlurred &&
+                        getSensitiveBlurClass($nsfwDisplaySettings.intensity, $nsfwDisplaySettings.revealOnHover),
+                    ]}
                     src={getAssetMediaUrl({ id: reaction.assetId })}
                     alt="Profile picture of {reaction.user.name}, who commented on this asset"
                   />

@@ -34,10 +34,8 @@
   }: Props = $props();
 
   const handleChange = (e: Event) => {
-    value = (e.target as HTMLInputElement).value;
-    if (number) {
-      value = Number.parseInt(value);
-    }
+    const rawValue = (e.target as HTMLInputElement).value;
+    value = number ? Number(rawValue) : rawValue;
     onSelect(value);
   };
 

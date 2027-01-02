@@ -265,6 +265,35 @@ describe(AuthService.name, () => {
       expect(mocks.event.emit).toHaveBeenCalledWith('SessionDelete', { sessionId: 'token123' });
     });
 
+    it('should revoke distinct legacy immich_access_token session alongside active lumina session on logout', async () => {
+      const auth = { user: { id: '123' }, session: { id: 'lumina-sess' } } as AuthDto;
+      mocks.session.get.mockResolvedValue({
+        id: 'lumina-sess',
+        expiresAt: null,
+        oauthBearerToken: null,
+        pinExpiresAt: null,
+      });
+      mocks.crypto.hashSha256.mockReturnValue('hashed-legacy-token');
+      mocks.session.getByToken.mockResolvedValue({
+        id: 'legacy-sess',
+        user: auth.user,
+        expiresAt: null,
+        oauthBearerToken: null,
+        pinExpiresAt: null,
+      } as any);
+      mocks.session.delete.mockResolvedValue();
+
+      await expect(sut.logout(auth, AuthType.Password, 'raw-legacy-token')).resolves.toEqual({
+        successful: true,
+        redirectUri: '/auth/login?autoLaunch=0',
+      });
+
+      expect(mocks.session.delete).toHaveBeenCalledWith('lumina-sess');
+      expect(mocks.session.delete).toHaveBeenCalledWith('legacy-sess');
+      expect(mocks.event.emit).toHaveBeenCalledWith('SessionDelete', { sessionId: 'lumina-sess' });
+      expect(mocks.event.emit).toHaveBeenCalledWith('SessionDelete', { sessionId: 'legacy-sess' });
+    });
+
     it('should return the default redirect if auth type is OAUTH but oauth is not enabled', async () => {
       const auth = { user: { id: '123' } } as AuthDto;
 

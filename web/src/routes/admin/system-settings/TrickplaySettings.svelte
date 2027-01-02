@@ -123,7 +123,7 @@
       </div>
 
       <div class="ms-4">
-        <SystemConfigButtonRow bind:configToEdit keys={['trickplay', 'job']} />
+        <SystemConfigButtonRow bind:configToEdit keys={['trickplay', 'job.videoTrickplay']} />
       </div>
     </form>
   </div>

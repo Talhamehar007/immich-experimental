@@ -3,6 +3,8 @@
   import { createQuery } from '#lib/queries/client.ts';
   import { lang, locale } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
+  import { nsfwDisplaySettings } from '#lib/stores/preferences.store.ts';
+  import { getSensitiveBlurClass, shouldBlurSensitiveAsset } from '#lib/utils/sensitive-blur.ts';
   import { getAllMetadataItems, type DifferingMetadataFields } from '#lib/utils/duplicate-utils.ts';
   import { getAltText } from '#lib/utils/thumbnail-util.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
@@ -43,6 +45,7 @@
       .filter(({ keys }) => keys.some((k) => differingMetadataFields[k]))
       .slice(0, showMore ? undefined : initialVisibleCount),
   );
+  const isBlurred = $derived(shouldBlurSensitiveAsset(asset.id, $nsfwDisplaySettings));
 </script>
 
 <div class="min-w-60 flex-1 overflow-hidden rounded-lg border transition-colors">
@@ -50,7 +53,7 @@
     <button
       type="button"
       onclick={() => onSelectAsset(asset)}
-      class="relative block w-full"
+      class="group relative block w-full overflow-hidden"
       aria-pressed={isSelected}
       aria-label={$t('keep')}
     >
@@ -58,7 +61,10 @@
       <img
         src={getAssetMediaUrl({ id: asset.id })}
         alt={$getAltText(toTimelineAsset(asset))}
-        class="h-60 w-full object-cover"
+        class={[
+          'h-60 w-full object-cover',
+          isBlurred && getSensitiveBlurClass($nsfwDisplaySettings.intensity, $nsfwDisplaySettings.revealOnHover),
+        ]}
         draggable="false"
       />
 

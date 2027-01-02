@@ -203,7 +203,7 @@
             bind:value={configToEdit.machineLearning.clip.videoMaxFrames}
             min={1}
             max={30}
-            step={1}
+            step="1"
             description={$t('admin.machine_learning_clip_video_max_frames_description')}
             disabled={!configToEdit.machineLearning.enabled || !configToEdit.machineLearning.clip.enabled}
             isEdited={configToEdit.machineLearning.clip.videoMaxFrames !== config.machineLearning.clip.videoMaxFrames}
@@ -216,7 +216,7 @@
             bind:value={configToEdit.machineLearning.clip.videoDedupThreshold}
             min={0}
             max={0.5}
-            step={0.01}
+            step="0.01"
             description={$t('admin.machine_learning_clip_video_dedup_threshold_description')}
             disabled={!configToEdit.machineLearning.enabled || !configToEdit.machineLearning.clip.enabled}
             isEdited={configToEdit.machineLearning.clip.videoDedupThreshold !==
@@ -230,7 +230,7 @@
             bind:value={configToEdit.machineLearning.clip.videoMaxWidth}
             min={224}
             max={1920}
-            step={32}
+            step="32"
             description={$t('admin.machine_learning_clip_video_max_width_description')}
             disabled={!configToEdit.machineLearning.enabled || !configToEdit.machineLearning.clip.enabled}
             isEdited={configToEdit.machineLearning.clip.videoMaxWidth !== config.machineLearning.clip.videoMaxWidth}

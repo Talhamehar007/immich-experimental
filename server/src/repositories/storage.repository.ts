@@ -236,27 +236,60 @@ export class StorageRepository {
   }
 
   async checkDiskUsageForPaths(entries: Array<{ label: string; path: string }>): Promise<MultiDiskUsage> {
+    const statResults = await Promise.all(
+      entries.map(async (entry) => {
+        try {
+          const fileStat = await fs.stat(entry.path);
+          return { entry, dev: fileStat.dev };
+        } catch (error) {
+          this.logger.warn(`Unable to inspect storage volume "${entry.label}" (${entry.path}): ${error}`);
+          return null;
+        }
+      }),
+    );
+
     const seenDevices = new Set<number>();
+    const uniqueEntries: Array<{ label: string; path: string }> = [];
+    for (const item of statResults) {
+      if (!item || seenDevices.has(item.dev)) {
+        continue;
+      }
+      seenDevices.add(item.dev);
+      uniqueEntries.push(item.entry);
+    }
+
+    const usageResults = await Promise.all(
+      uniqueEntries.map(async (entry) => {
+        try {
+          const usage = await this.checkDiskUsage(entry.path);
+          return { entry, usage };
+        } catch (error) {
+          this.logger.warn(`Unable to inspect storage volume "${entry.label}" (${entry.path}): ${error}`);
+          return null;
+        }
+      }),
+    );
+
+    const seenPools = new Set<string>();
     const volumes: DiskVolumeUsage[] = [];
     let available = 0;
     let free = 0;
     let total = 0;
 
-    for (const entry of entries) {
-      try {
-        const fileStat = await fs.stat(entry.path);
-        if (seenDevices.has(fileStat.dev)) {
-          continue;
-        }
-        seenDevices.add(fileStat.dev);
+    for (const item of usageResults) {
+      if (!item) {
+        continue;
+      }
+      volumes.push({ label: item.entry.label, path: item.entry.path, ...item.usage });
 
-        const usage = await this.checkDiskUsage(entry.path);
-        available += usage.available;
-        free += usage.free;
-        total += usage.total;
-        volumes.push({ label: entry.label, path: entry.path, ...usage });
-      } catch (error) {
-        this.logger.warn(`Unable to inspect storage volume "${entry.label}" (${entry.path}): ${error}`);
+      // Deduplicate sibling APFS/ZFS volumes sharing the same physical storage pool
+      const poolBucketMsb = Math.round(item.usage.free / (64 * 1024 * 1024));
+      const poolKey = `${item.usage.total}:${poolBucketMsb}`;
+      if (!seenPools.has(poolKey)) {
+        seenPools.add(poolKey);
+        available += item.usage.available;
+        free += item.usage.free;
+        total += item.usage.total;
       }
     }
 

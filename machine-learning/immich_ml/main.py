@@ -2,6 +2,7 @@ import asyncio
 import gc
 import os
 import signal
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -252,9 +253,16 @@ async def attempt[O: Options, R](
 
 
 async def idle_shutdown_task() -> None:
+    global last_called
     while True:
         if last_called is not None and not active_requests and time.time() - last_called > settings.model_ttl:
-            log.info("Shutting down due to inactivity.")
-            os.kill(os.getpid(), signal.SIGINT)
-            break
+            if sys.platform == "darwin":
+                log.info("Unloading idle models due to inactivity (macOS in-process mode).")
+                model_cache.clear()
+                gc.collect()
+                last_called = None
+            else:
+                log.info("Shutting down due to inactivity.")
+                os.kill(os.getpid(), signal.SIGINT)
+                break
         await asyncio.sleep(settings.model_ttl_poll_s)

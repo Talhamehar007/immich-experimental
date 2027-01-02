@@ -1001,6 +1001,7 @@ export enum JobName {
 
   // Workflow
   WorkflowAssetTrigger = 'WorkflowAssetTrigger',
+  SmartWorkflowEvaluate = 'SmartWorkflowEvaluate',
 
   // Integrity
   IntegrityUntrackedFilesQueueAll = 'IntegrityUntrackedFilesQueueAll',

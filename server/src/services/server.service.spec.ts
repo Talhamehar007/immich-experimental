@@ -1,6 +1,7 @@
 import { SystemMetadataKey } from 'src/enum.js';
 import { Resource } from 'src/resource-paths.js';
 import { ServerService } from 'src/services/server.service.js';
+import { authStub } from 'test/fixtures/auth.stub.js';
 import { mockEnvData } from 'test/repositories/config.repository.mock.js';
 import { mockAdmins } from 'test/repositories/user.repository.mock.js';
 import { ServiceMocks, expectResourceEvents, newTestService } from 'test/utils.js';
@@ -160,7 +161,7 @@ describe(ServerService.name, () => {
         ],
       });
 
-      await expect(sut.getStorage()).resolves.toEqual({
+      await expect(sut.getStorage(authStub.admin)).resolves.toEqual({
         diskAvailable: '453.0 GB',
         diskAvailableRaw: 453_000_000_000,
         diskSize: '2.5 TB',
@@ -194,6 +195,18 @@ describe(ServerService.name, () => {
         ],
       });
 
+      // Non-admin users receive aggregate disk stats without host volume mount paths (and reuse 30s cache)
+      await expect(sut.getStorage(authStub.user1)).resolves.toEqual({
+        diskAvailable: '453.0 GB',
+        diskAvailableRaw: 453_000_000_000,
+        diskSize: '2.5 TB',
+        diskSizeRaw: 2_500_000_000_000,
+        diskUsagePercentage: 81.88,
+        diskUse: '2.0 TB',
+        diskUseRaw: 2_047_000_000_000,
+      });
+
+      expect(mocks.storage.checkDiskUsageForPaths).toHaveBeenCalledTimes(1);
       expect(mocks.storage.checkDiskUsageForPaths).toHaveBeenCalledWith([
         { label: 'T7_Sheild', path: '/Volumes/T7_Sheild/immich-server/library' },
         { label: 'Immich_500G', path: '/Volumes/Immich_500G/immich-server/library' },

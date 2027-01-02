@@ -13,6 +13,7 @@ class SensitiveAssetsManager {
   ids = new SvelteSet<string>();
   #loaded = false;
   #loadingPromise: Promise<void> | null = null;
+  #queuedForceReload = false;
   #resetEpoch = 0;
   #pendingOverrides = new Map<string, boolean>();
 
@@ -56,14 +57,27 @@ class SensitiveAssetsManager {
     }
 
     if (this.#loadingPromise) {
-      return this.#loadingPromise;
+      if (force) {
+        this.#queuedForceReload = true;
+      }
+      await this.#loadingPromise;
+      if (this.#queuedForceReload) {
+        this.#queuedForceReload = false;
+        return this.load(true);
+      }
+      const nextPending: Promise<void> | null = this.#loadingPromise;
+      if (nextPending !== null) {
+        await nextPending;
+      }
+      return;
     }
 
     const epoch = this.#resetEpoch;
     this.#pendingOverrides.clear();
 
-    this.#loadingPromise = getSensitiveAssets()
-      .then(({ assetIds }) => {
+    const runLoad = async () => {
+      try {
+        const { assetIds } = await getSensitiveAssets();
         if (this.#resetEpoch !== epoch) {
           return;
         }
@@ -80,13 +94,23 @@ class SensitiveAssetsManager {
         }
         this.#pendingOverrides.clear();
         this.#loaded = true;
-      })
-      .catch(() => {})
-      .finally(() => {
-        this.#loadingPromise = null;
-      });
+      } catch {
+        // ignore transient load failures
+      } finally {
+        if (this.#loadingPromise === pending) {
+          this.#loadingPromise = null;
+        }
+      }
+    };
 
-    return this.#loadingPromise;
+    const pending = runLoad();
+    this.#loadingPromise = pending;
+    await pending;
+
+    if (this.#queuedForceReload && this.#resetEpoch === epoch) {
+      this.#queuedForceReload = false;
+      return this.load(true);
+    }
   }
 
   async setSensitive(assetId: string, isSensitive: boolean): Promise<AssetSensitivityResponseDto> {
@@ -145,10 +169,17 @@ class SensitiveAssetsManager {
       }
     }
 
+    const BULK_CHUNK_SIZE = 1000;
+    let totalApplied = 0;
     try {
-      return await bulkSetAssetSensitivity({
-        bulkSetAssetSensitivityDto: { assetIds: uniqueIds, isSensitive },
-      });
+      for (let i = 0; i < uniqueIds.length; i += BULK_CHUNK_SIZE) {
+        const chunk = uniqueIds.slice(i, i + BULK_CHUNK_SIZE);
+        const res = await bulkSetAssetSensitivity({
+          bulkSetAssetSensitivityDto: { assetIds: chunk, isSensitive },
+        });
+        totalApplied += res.appliedCount;
+      }
+      return { appliedCount: totalApplied };
     } catch (error) {
       for (const [id, wasSensitive] of previous) {
         if (this.#loadingPromise) {
@@ -174,6 +205,7 @@ class SensitiveAssetsManager {
 
   reset(): void {
     this.#resetEpoch += 1;
+    this.#queuedForceReload = false;
     this.ids.clear();
     this.#pendingOverrides.clear();
     this.#loaded = false;

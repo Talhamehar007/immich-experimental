@@ -1,5 +1,7 @@
 <script lang="ts">
   import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
+  import { queryClient } from '#lib/queries/client.ts';
+  import { QueryKeys } from '#lib/queries/query-keys.ts';
   import {
     createSmartWorkflow,
     deleteSmartWorkflow,
@@ -272,9 +274,14 @@
         parts.push(`preserved ${result.skippedManualOverrides} manual overrides`);
       }
       toastManager.success(parts.join(' · '));
-      if (workflow.actions.some((action) => action.type === 'setSensitive')) {
-        await sensitiveAssetsManager.refresh();
-      }
+      await Promise.all([
+        workflow.actions.some((action) => action.type === 'setSensitive')
+          ? sensitiveAssetsManager.refresh()
+          : Promise.resolve(),
+        queryClient.invalidateQueries({ queryKey: QueryKeys.albums() }),
+        queryClient.invalidateQueries({ queryKey: ['tags'] }),
+        queryClient.invalidateQueries({ queryKey: ['assets'] }),
+      ]);
       await loadWorkflows();
     } catch (error: unknown) {
       const apiError = error as { data?: { message?: string } };

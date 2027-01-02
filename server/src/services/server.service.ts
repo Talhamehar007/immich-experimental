@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { serverVersion } from 'src/constants.js';
 import { StorageCore } from 'src/cores/storage.core.js';
 import { OnEvent } from 'src/decorators.js';
+import type { AuthDto } from 'src/dtos/auth.dto.js';
 import { LicenseKeyDto, LicenseResponseDto } from 'src/dtos/license.dto.js';
 import {
   ServerAboutResponseDto,
@@ -29,8 +30,15 @@ import {
   isSmartSearchEnabled,
 } from 'src/utils/misc.js';
 
+const STORAGE_CACHE_TTL_MS = 30_000;
+
 @Injectable()
 export class ServerService extends BaseService {
+  private storageCache?: {
+    expiresAt: number;
+    diskInfo: DiskUsage;
+    volumes?: ServerStorageVolumeDto[];
+  };
   @OnEvent({ name: 'AppBootstrap' })
   async onBootstrap(): Promise<void> {
     const featureFlags = await this.getFeatures();
@@ -85,23 +93,35 @@ export class ServerService extends BaseService {
     return dto;
   }
 
-  async getStorage(): Promise<ServerStorageResponseDto> {
-    const storagePaths = this.configRepository.getEnv().storage.storagePaths ?? [];
+  async getStorage(auth?: AuthDto): Promise<ServerStorageResponseDto> {
+    const now = Date.now();
     let diskInfo: DiskUsage;
     let volumes: ServerStorageVolumeDto[] | undefined;
 
-    if (storagePaths.length > 0) {
-      const multiDiskInfo = await this.storageRepository.checkDiskUsageForPaths(storagePaths);
-      if (multiDiskInfo.volumes.length > 0) {
-        diskInfo = multiDiskInfo;
-        volumes = multiDiskInfo.volumes.map((volume) => this.mapStorageVolume(volume));
+    if (this.storageCache && this.storageCache.expiresAt > now) {
+      diskInfo = this.storageCache.diskInfo;
+      volumes = this.storageCache.volumes;
+    } else {
+      const storagePaths = this.configRepository.getEnv().storage.storagePaths ?? [];
+      if (storagePaths.length > 0) {
+        const multiDiskInfo = await this.storageRepository.checkDiskUsageForPaths(storagePaths);
+        if (multiDiskInfo.volumes.length > 0) {
+          diskInfo = multiDiskInfo;
+          volumes = multiDiskInfo.volumes.map((volume) => this.mapStorageVolume(volume));
+        } else {
+          const libraryBase = StorageCore.getBaseFolder(StorageFolder.Library);
+          diskInfo = await this.storageRepository.checkDiskUsage(libraryBase);
+        }
       } else {
         const libraryBase = StorageCore.getBaseFolder(StorageFolder.Library);
         diskInfo = await this.storageRepository.checkDiskUsage(libraryBase);
       }
-    } else {
-      const libraryBase = StorageCore.getBaseFolder(StorageFolder.Library);
-      diskInfo = await this.storageRepository.checkDiskUsage(libraryBase);
+
+      this.storageCache = {
+        expiresAt: now + STORAGE_CACHE_TTL_MS,
+        diskInfo,
+        volumes,
+      };
     }
 
     const used = Math.max(0, diskInfo.total - diskInfo.free);
@@ -115,7 +135,7 @@ export class ServerService extends BaseService {
     serverInfo.diskSizeRaw = diskInfo.total;
     serverInfo.diskUseRaw = used;
     serverInfo.diskUsagePercentage = Number(usagePercentage);
-    if (volumes) {
+    if (volumes && auth?.user?.isAdmin) {
       serverInfo.volumes = volumes;
     }
     return serverInfo;

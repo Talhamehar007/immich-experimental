@@ -170,9 +170,9 @@ describe('YouTube Video Player Components', () => {
   });
 
   describe('Default Video Quality Preference', () => {
-    it('defaults alwaysLoadOriginalVideo to true (source quality)', () => {
+    it('defaults alwaysLoadOriginalVideo to false (smart direct-play with HDR live-transcoding fallback)', () => {
       localStorage.removeItem('always-load-original-video');
-      expect(get(alwaysLoadOriginalVideo)).toBe(true);
+      expect(get(alwaysLoadOriginalVideo)).toBe(false);
     });
   });
 

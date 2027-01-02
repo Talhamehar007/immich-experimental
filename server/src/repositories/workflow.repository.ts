@@ -1,5 +1,5 @@
 import { WorkflowTrigger } from '@immich/plugin-sdk';
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { sql, type Insertable, type Kysely, type RawBuilder, type Updateable } from 'kysely';
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import { InjectKysely } from 'nestjs-kysely';
@@ -12,6 +12,7 @@ import type {
   SmartWorkflowTrigger,
 } from 'src/dtos/smart-workflow.dto.js';
 import { WorkflowGetLogsDto, WorkflowSearchDto } from 'src/dtos/workflow.dto.js';
+import { AlbumUserRole } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import { WorkflowLogTable } from 'src/schema/tables/workflow-log.table.js';
 import { WorkflowStepTable } from 'src/schema/tables/workflow-step.table.js';
@@ -559,22 +560,33 @@ export class WorkflowRepository {
     input: SmartWorkflowUpdateRecord,
   ): Promise<SmartWorkflowRecord | undefined> {
     await this.ensureLuminaSmartTables();
-    const existing = await this.getSmartWorkflow(id, ownerId);
-    if (!existing) {
-      return undefined;
+    const assignments: RawBuilder<unknown>[] = [sql`updated_at = now()`];
+
+    if (input.name !== undefined) {
+      assignments.push(sql`name = ${input.name}`);
+    }
+    if (input.description !== undefined) {
+      assignments.push(sql`description = ${input.description}`);
+    }
+    if (input.enabled !== undefined) {
+      assignments.push(sql`enabled = ${input.enabled}`);
+    }
+    if (input.matchMode !== undefined) {
+      assignments.push(sql`match_mode = ${input.matchMode}`);
+    }
+    if (input.triggers !== undefined) {
+      assignments.push(sql`triggers = (${JSON.stringify(input.triggers)}::text)::jsonb`);
+    }
+    if (input.conditions !== undefined) {
+      assignments.push(sql`conditions = (${JSON.stringify(input.conditions)}::text)::jsonb`);
+    }
+    if (input.actions !== undefined) {
+      assignments.push(sql`actions = (${JSON.stringify(input.actions)}::text)::jsonb`);
     }
 
     const result = await sql<SmartWorkflowDbRow>`
       UPDATE lumina_smart_workflows
-      SET
-        name = ${input.name ?? existing.name},
-        description = ${input.description === undefined ? existing.description : input.description},
-        enabled = ${input.enabled ?? existing.enabled},
-        match_mode = ${input.matchMode ?? existing.matchMode},
-        triggers = (${JSON.stringify(input.triggers ?? existing.triggers)}::text)::jsonb,
-        conditions = (${JSON.stringify(input.conditions ?? existing.conditions)}::text)::jsonb,
-        actions = (${JSON.stringify(input.actions ?? existing.actions)}::text)::jsonb,
-        updated_at = now()
+      SET ${sql.join(assignments, sql`, `)}
       WHERE id = ${asUuid(id)}
         AND owner_id = ${asUuid(ownerId)}
       RETURNING
@@ -608,7 +620,12 @@ export class WorkflowRepository {
     return result.rows.length > 0;
   }
 
-  async recordSmartWorkflowRun(id: string, matchedCount: number, appliedCount: number): Promise<void> {
+  async recordSmartWorkflowRun(
+    id: string,
+    ownerId: string,
+    matchedCount: number,
+    appliedCount: number,
+  ): Promise<void> {
     await this.ensureLuminaSmartTables();
     await sql`
       UPDATE lumina_smart_workflows
@@ -618,24 +635,32 @@ export class WorkflowRepository {
         last_applied_count = ${appliedCount},
         updated_at = now()
       WHERE id = ${asUuid(id)}
+        AND owner_id = ${asUuid(ownerId)}
     `.execute(this.db);
   }
 
-  async getSensitiveAssetIds(ownerId: string): Promise<string[]> {
+  async getSensitiveAssetIds(ownerId: string, options?: { includeLocked?: boolean }): Promise<string[]> {
     await this.ensureLuminaSmartTables();
+    const lockedFilter = options?.includeLocked ? sql`` : sql`AND a.visibility != 'locked'`;
     const result = await sql<{ asset_id: string }>`
       SELECT las.asset_id
       FROM lumina_asset_sensitivity las
       INNER JOIN asset a ON a.id = las.asset_id
       WHERE a."ownerId" = ${asUuid(ownerId)}
         AND a."deletedAt" IS NULL
+        ${lockedFilter}
         AND las.is_sensitive = true
     `.execute(this.db);
     return result.rows.map((row) => row.asset_id);
   }
 
-  async getAssetSensitivity(ownerId: string, assetId: string): Promise<AssetSensitivityRecord | undefined> {
+  async getAssetSensitivity(
+    ownerId: string,
+    assetId: string,
+    options?: { includeLocked?: boolean },
+  ): Promise<AssetSensitivityRecord | undefined> {
     await this.ensureLuminaSmartTables();
+    const lockedFilter = options?.includeLocked ? sql`` : sql`AND a.visibility != 'locked'`;
     const result = await sql<{
       asset_id: string;
       is_sensitive: boolean;
@@ -655,6 +680,7 @@ export class WorkflowRepository {
       INNER JOIN asset a ON a.id = las.asset_id
       WHERE las.asset_id = ${asUuid(assetId)}
         AND a."ownerId" = ${asUuid(ownerId)}
+        ${lockedFilter}
     `.execute(this.db);
     const row = result.rows[0];
     if (!row) {
@@ -676,13 +702,15 @@ export class WorkflowRepository {
     options: {
       isSensitive: boolean;
       manualOverride: boolean;
+      includeLocked?: boolean;
       matchedPrompt?: string | null;
       confidence?: number | null;
     },
   ): Promise<AssetSensitivityRecord | undefined> {
     await this.ensureLuminaSmartTables();
+    const lockedFilter = options.includeLocked ? sql`` : sql`AND visibility != 'locked'`;
     const owned = await sql<{ id: string }>`
-      SELECT id FROM asset WHERE id = ${asUuid(assetId)} AND "ownerId" = ${asUuid(ownerId)}
+      SELECT id FROM asset WHERE id = ${asUuid(assetId)} AND "ownerId" = ${asUuid(ownerId)} ${lockedFilter}
     `.execute(this.db);
     if (owned.rows.length === 0) {
       return undefined;
@@ -775,7 +803,7 @@ export class WorkflowRepository {
   async bulkSetAssetSensitivity(
     ownerId: string,
     entries: SensitivityUpsertEntry[],
-    options: { manualOverride: boolean },
+    options: { manualOverride: boolean; includeLocked?: boolean },
   ): Promise<{ appliedCount: number; skippedManualOverrides: number }> {
     await this.ensureLuminaSmartTables();
     if (entries.length === 0) {
@@ -785,6 +813,7 @@ export class WorkflowRepository {
     let appliedCount = 0;
     let skippedManualOverrides = 0;
     const chunkSize = 1000;
+    const lockedFilter = options.includeLocked ? sql`` : sql`AND a.visibility != 'locked'`;
 
     for (let i = 0; i < entries.length; i += chunkSize) {
       const chunk = entries.slice(i, i + chunkSize);
@@ -800,7 +829,7 @@ export class WorkflowRepository {
               u.asset_id,
               u.is_sensitive
             FROM unnest(${assetIds}::uuid[], ${flags}::boolean[]) AS u(asset_id, is_sensitive)
-            INNER JOIN asset a ON a.id = u.asset_id AND a."ownerId" = ${asUuid(ownerId)}
+            INNER JOIN asset a ON a.id = u.asset_id AND a."ownerId" = ${asUuid(ownerId)} ${lockedFilter}
           ),
           upserted AS (
             INSERT INTO lumina_asset_sensitivity (
@@ -838,7 +867,7 @@ export class WorkflowRepository {
               ${prompts}::text[],
               ${confidences}::double precision[]
             ) AS u(asset_id, is_sensitive, matched_prompt, confidence)
-            INNER JOIN asset a ON a.id = u.asset_id AND a."ownerId" = ${asUuid(ownerId)}
+            INNER JOIN asset a ON a.id = u.asset_id AND a."ownerId" = ${asUuid(ownerId)} ${lockedFilter}
           ),
           skipped_rows AS (
             SELECT i.asset_id
@@ -877,13 +906,113 @@ export class WorkflowRepository {
     return { appliedCount, skippedManualOverrides };
   }
 
-  async removeAlbumAssetsNotIn(albumId: string, keepAssetIds: string[]): Promise<number> {
+  async findOrCreateOwnedAlbum(
+    ownerId: string,
+    albumName: string,
+    options?: { albumId?: string; allowCreate?: boolean },
+  ): Promise<{ id: string; created: boolean } | undefined> {
+    const lockKey = `lumina_smart_album:${ownerId}:${albumName}`;
+    return this.db.transaction().execute(async (tx) => {
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`.execute(tx);
+
+      if (options?.albumId) {
+        const byId = await sql<{ id: string }>`
+          SELECT al.id
+          FROM album al
+          INNER JOIN album_user au ON au."albumId" = al.id
+          WHERE al.id = ${asUuid(options.albumId)}
+            AND al."deletedAt" IS NULL
+            AND au."userId" = ${asUuid(ownerId)}
+            AND au.role = ${AlbumUserRole.Owner}
+          LIMIT 1
+        `.execute(tx);
+        if (byId.rows[0]) {
+          return { id: byId.rows[0].id, created: false };
+        }
+      }
+
+      const byName = await sql<{ id: string }>`
+        SELECT al.id
+        FROM album al
+        INNER JOIN album_user au ON au."albumId" = al.id
+        WHERE al."albumName" = ${albumName}
+          AND al."deletedAt" IS NULL
+          AND au."userId" = ${asUuid(ownerId)}
+          AND au.role = ${AlbumUserRole.Owner}
+        ORDER BY al."createdAt" ASC
+        LIMIT 1
+      `.execute(tx);
+      if (byName.rows[0]) {
+        return { id: byName.rows[0].id, created: false };
+      }
+
+      if (!options?.allowCreate) {
+        return undefined;
+      }
+
+      const created = await sql<{ id: string }>`
+        INSERT INTO album ("albumName")
+        VALUES (${albumName})
+        RETURNING id
+      `.execute(tx);
+      const albumId = created.rows[0].id;
+      await sql`
+        INSERT INTO album_user ("albumId", "userId", role)
+        VALUES (${asUuid(albumId)}, ${asUuid(ownerId)}, ${AlbumUserRole.Owner}::album_user_role_enum)
+      `.execute(tx);
+      return { id: albumId, created: true };
+    });
+  }
+
+  async addAlbumAssets(albumId: string, assetIds: string[]): Promise<number> {
+    if (assetIds.length === 0) {
+      return 0;
+    }
+    let added = 0;
+    const chunkSize = 5000;
+    for (let i = 0; i < assetIds.length; i += chunkSize) {
+      const chunk = assetIds.slice(i, i + chunkSize);
+      const result = await sql<{ added: number }>`
+        WITH inserted AS (
+          INSERT INTO album_asset ("albumId", "assetId")
+          SELECT ${asUuid(albumId)}, u.asset_id
+          FROM unnest(${chunk}::uuid[]) AS u(asset_id)
+          ON CONFLICT ("albumId", "assetId") DO NOTHING
+          RETURNING "assetId"
+        )
+        SELECT COUNT(*)::int AS added FROM inserted
+      `.execute(this.db);
+      added += result.rows[0]?.added ?? 0;
+    }
+    return added;
+  }
+
+  async removeOwnerAlbumAsset(albumId: string, ownerId: string, assetId: string): Promise<number> {
+    const result = await sql<{ removed: number }>`
+      WITH removed_rows AS (
+        DELETE FROM album_asset aa
+        USING asset a
+        WHERE aa."albumId" = ${asUuid(albumId)}
+          AND aa."assetId" = ${asUuid(assetId)}
+          AND a.id = aa."assetId"
+          AND a."ownerId" = ${asUuid(ownerId)}
+        RETURNING aa."assetId"
+      )
+      SELECT COUNT(*)::int AS removed FROM removed_rows
+    `.execute(this.db);
+    return result.rows[0]?.removed ?? 0;
+  }
+
+  async removeAlbumAssetsNotIn(albumId: string, ownerId: string, keepAssetIds: string[]): Promise<number> {
     if (keepAssetIds.length === 0) {
       const result = await sql<{ removed: number }>`
         WITH removed_rows AS (
-          DELETE FROM album_asset
-          WHERE "albumId" = ${asUuid(albumId)}
-          RETURNING "assetId"
+          DELETE FROM album_asset aa
+          USING asset a
+          WHERE aa."albumId" = ${asUuid(albumId)}
+            AND a.id = aa."assetId"
+            AND a."ownerId" = ${asUuid(ownerId)}
+          RETURNING aa."assetId"
         )
         SELECT COUNT(*)::int AS removed FROM removed_rows
       `.execute(this.db);
@@ -892,14 +1021,65 @@ export class WorkflowRepository {
 
     const result = await sql<{ removed: number }>`
       WITH removed_rows AS (
-        DELETE FROM album_asset
-        WHERE "albumId" = ${asUuid(albumId)}
-          AND NOT ("assetId" = ANY(${keepAssetIds}::uuid[]))
-        RETURNING "assetId"
+        DELETE FROM album_asset aa
+        USING asset a
+        WHERE aa."albumId" = ${asUuid(albumId)}
+          AND a.id = aa."assetId"
+          AND a."ownerId" = ${asUuid(ownerId)}
+          AND NOT (aa."assetId" = ANY(${keepAssetIds}::uuid[]))
+        RETURNING aa."assetId"
       )
       SELECT COUNT(*)::int AS removed FROM removed_rows
     `.execute(this.db);
     return result.rows[0]?.removed ?? 0;
+  }
+
+  async updateAlbumThumbnail(albumId: string): Promise<void> {
+    await sql`
+      UPDATE album
+      SET "albumThumbnailAssetId" = (
+        SELECT aa."assetId"
+        FROM album_asset aa
+        INNER JOIN asset a ON a.id = aa."assetId" AND a."deletedAt" IS NULL
+        WHERE aa."albumId" = album.id
+        ORDER BY a."fileCreatedAt" DESC
+        LIMIT 1
+      )
+      WHERE id = ${asUuid(albumId)}
+        AND (
+          (
+            "albumThumbnailAssetId" IS NULL
+            AND EXISTS (
+              SELECT 1
+              FROM album_asset aa
+              INNER JOIN asset a ON a.id = aa."assetId" AND a."deletedAt" IS NULL
+              WHERE aa."albumId" = album.id
+            )
+          )
+          OR (
+            "albumThumbnailAssetId" IS NOT NULL
+            AND NOT EXISTS (
+              SELECT 1
+              FROM album_asset aa
+              INNER JOIN asset a ON a.id = aa."assetId" AND a."deletedAt" IS NULL
+              WHERE aa."albumId" = album.id
+                AND aa."assetId" = album."albumThumbnailAssetId"
+            )
+          )
+        )
+    `.execute(this.db);
+  }
+
+  async hasAssetIndexData(assetId: string): Promise<{ hasClip: boolean; hasOcr: boolean }> {
+    const result = await sql<{ has_clip: boolean; has_ocr: boolean }>`
+      SELECT
+        EXISTS(SELECT 1 FROM smart_search WHERE "assetId" = ${asUuid(assetId)} AND embedding IS NOT NULL) AS has_clip,
+        EXISTS(SELECT 1 FROM asset_ocr WHERE "assetId" = ${asUuid(assetId)}) AS has_ocr
+    `.execute(this.db);
+    return {
+      hasClip: result.rows[0]?.has_clip ?? false,
+      hasOcr: result.rows[0]?.has_ocr ?? false,
+    };
   }
 
   async querySmartWorkflowMatches(options: {
@@ -909,14 +1089,28 @@ export class WorkflowRepository {
     resolvedClipVectors: Map<string, string>;
     assetId?: string;
     limit?: number;
+    includeDetails?: boolean;
+    statementTimeoutMs?: number;
   }): Promise<SmartWorkflowQueryResult> {
     await this.ensureLuminaSmartTables();
-    const { userId, matchMode, conditions, resolvedClipVectors, assetId, limit } = options;
+    const {
+      userId,
+      matchMode,
+      conditions,
+      resolvedClipVectors,
+      assetId,
+      limit,
+      includeDetails = true,
+      statementTimeoutMs,
+    } = options;
 
     const allClipPrompts: string[] = [];
     const allClipVectors: string[] = [];
     const seenClipPrompts = new Set<string>();
+    const clipLateralJoins: RawBuilder<unknown>[] = [];
     const conditionSqlParts: RawBuilder<unknown>[] = [];
+    let hasRegex = false;
+    let clipCondIndex = 0;
 
     for (const condition of conditions) {
       switch (condition.type) {
@@ -963,48 +1157,42 @@ export class WorkflowRepository {
             continue;
           }
 
-          const clipParts: RawBuilder<unknown>[] = [sql`s.embedding IS NOT NULL`];
           const negVectors = (condition.negativePrompts ?? [])
             .map((prompt) => resolvedClipVectors.get(prompt))
             .filter((vec): vec is string => Boolean(vec));
           const margin = condition.negativeMargin ?? 0;
+          const alias = sql.raw(`clip_c_${clipCondIndex++}`);
 
-          if (condition.matchMode === 'all') {
-            clipParts.push(
-              sql`NOT EXISTS (
-                SELECT 1
-                FROM unnest((${posVectors}::text[])::vector[]) AS pv(vec)
-                WHERE (1 - (s.embedding <=> pv.vec)) < ${condition.minSimilarity}
-              )`,
-            );
-            if (negVectors.length > 0) {
-              clipParts.push(
-                sql`(
-                  (SELECT MAX(1 - (s.embedding <=> pv.vec)) FROM unnest((${posVectors}::text[])::vector[]) AS pv(vec))
-                  - (SELECT MAX(1 - (s.embedding <=> nv.vec)) FROM unnest((${negVectors}::text[])::vector[]) AS nv(vec))
-                ) >= ${margin}`,
-              );
-            }
-          } else if (negVectors.length > 0) {
-            clipParts.push(
-              sql`(
+          const negSelect =
+            negVectors.length > 0
+              ? sql`(SELECT MAX(1 - (s.embedding <=> nv.vec))::double precision FROM unnest((${negVectors}::text[])::halfvec[]) AS nv(vec))`
+              : sql`NULL::double precision`;
+
+          clipLateralJoins.push(sql`
+            LEFT JOIN LATERAL (
+              SELECT
+                MAX(score)::double precision AS max_pos,
+                MIN(score)::double precision AS min_pos,
+                (ARRAY_AGG(prompt ORDER BY score DESC))[1] AS best_prompt,
+                ${negSelect} AS max_neg
+              FROM (
                 SELECT
-                  MAX(1 - (s.embedding <=> pv.vec)) >= ${condition.minSimilarity}
-                  AND (
-                    MAX(1 - (s.embedding <=> pv.vec))
-                    - (SELECT MAX(1 - (s.embedding <=> nv.vec)) FROM unnest((${negVectors}::text[])::vector[]) AS nv(vec))
-                  ) >= ${margin}
-                FROM unnest((${posVectors}::text[])::vector[]) AS pv(vec)
-              )`,
-            );
+                  pv.prompt,
+                  (1 - (s.embedding <=> pv.vec))::double precision AS score
+                FROM unnest(${posPrompts}::text[], (${posVectors}::text[])::halfvec[]) AS pv(prompt, vec)
+              ) scored
+              WHERE s.embedding IS NOT NULL
+            ) ${alias} ON true
+          `);
+
+          const clipParts: RawBuilder<unknown>[] = [sql`s.embedding IS NOT NULL`];
+          if (condition.matchMode === 'all') {
+            clipParts.push(sql`${alias}.min_pos >= ${condition.minSimilarity}`);
           } else {
-            clipParts.push(
-              sql`EXISTS (
-                SELECT 1
-                FROM unnest((${posVectors}::text[])::vector[]) AS pv(vec)
-                WHERE (1 - (s.embedding <=> pv.vec)) >= ${condition.minSimilarity}
-              )`,
-            );
+            clipParts.push(sql`${alias}.max_pos >= ${condition.minSimilarity}`);
+          }
+          if (negVectors.length > 0) {
+            clipParts.push(sql`(${alias}.max_pos - ${alias}.max_neg) >= ${margin}`);
           }
 
           conditionSqlParts.push(sql`(${sql.join(clipParts, sql` AND `)})`);
@@ -1044,6 +1232,7 @@ export class WorkflowRepository {
               break;
             }
             case 'regex': {
+              hasRegex = true;
               conditionSqlParts.push(
                 condition.caseSensitive
                   ? sql`${targetCol} ~ ${condition.pattern}`
@@ -1129,6 +1318,9 @@ export class WorkflowRepository {
           break;
         }
         case 'ocrText': {
+          if (condition.matchType === 'regex') {
+            hasRegex = true;
+          }
           const textFilter =
             condition.matchType === 'regex'
               ? sql`o.text ~* ${condition.pattern}`
@@ -1215,27 +1407,30 @@ export class WorkflowRepository {
         : sql`LEFT JOIN smart_search s ON s."assetId" = a.id`
       : sql``;
 
-    const clipBestJoin = hasClip
-      ? sql`
-        LEFT JOIN LATERAL (
-          SELECT
-            p.prompt AS matched_prompt,
-            (1 - (s.embedding <=> p.vec))::double precision AS similarity_score
-          FROM unnest(${allClipPrompts}::text[], (${allClipVectors}::text[])::vector[]) AS p(prompt, vec)
-          WHERE s.embedding IS NOT NULL
-          ORDER BY s.embedding <=> p.vec ASC
-          LIMIT 1
-        ) clip_best ON true
-      `
-      : sql``;
+    const clipJoinsSql = clipLateralJoins.length > 0 ? sql.join(clipLateralJoins, sql`\n`) : sql``;
 
-    const similaritySelect = hasClip ? sql`clip_best.similarity_score` : sql`NULL::double precision`;
-    const promptSelect = hasClip ? sql`clip_best.matched_prompt` : sql`NULL::text`;
+    let similaritySelect: RawBuilder<unknown> = sql`NULL::double precision`;
+    let promptSelect: RawBuilder<unknown> = sql`NULL::text`;
+    if (clipCondIndex === 1) {
+      similaritySelect = sql`clip_c_0.max_pos`;
+      promptSelect = sql`clip_c_0.best_prompt`;
+    } else if (clipCondIndex > 1) {
+      const scoreExprs = Array.from({ length: clipCondIndex }, (_, i) => sql.raw(`clip_c_${i}.max_pos`));
+      similaritySelect = sql`GREATEST(${sql.join(scoreExprs, sql`, `)})`;
+      const cases = Array.from(
+        { length: clipCondIndex },
+        (_, i) =>
+          sql`WHEN clip_c_${sql.raw(String(i))}.max_pos = GREATEST(${sql.join(scoreExprs, sql`, `)}) THEN clip_c_${sql.raw(String(i))}.best_prompt`,
+      );
+      promptSelect = sql`CASE ${sql.join(cases, sql` `)} END`;
+    }
+
     const assetFilter = assetId ? sql`AND a.id = ${asUuid(assetId)}` : sql``;
     const orderByClause = hasClip
       ? sql`ORDER BY similarity_score DESC NULLS LAST, file_created_at DESC`
       : sql`ORDER BY file_created_at DESC`;
     const limitClause = limit === undefined ? sql`` : sql`LIMIT ${limit}`;
+    const timeoutMs = statementTimeoutMs ?? (hasRegex ? 10_000 : limit !== undefined ? 15_000 : 30_000);
 
     type MatchRowRaw = {
       id: string;
@@ -1246,59 +1441,105 @@ export class WorkflowRepository {
       similarity_score: number | null;
       matched_prompt: string | null;
       is_sensitive: boolean;
-      total_matches: number;
+      total_matches?: number;
     };
 
-    const result = await sql<MatchRowRaw>`
-      WITH matched AS (
-        SELECT
-          a.id,
-          a."originalFileName" AS original_file_name,
-          a.type,
-          a.thumbhash,
-          a."fileCreatedAt" AS file_created_at,
-          ${similaritySelect} AS similarity_score,
-          ${promptSelect} AS matched_prompt,
-          COALESCE(las.is_sensitive, false) AS is_sensitive
-        FROM asset a
-        LEFT JOIN asset_exif e ON e."assetId" = a.id
-        LEFT JOIN lumina_asset_sensitivity las ON las.asset_id = a.id
-        ${clipJoin}
-        ${clipBestJoin}
-        WHERE a."ownerId" = ${asUuid(userId)}
-          AND a."deletedAt" IS NULL
-          AND a.visibility IN ('timeline', 'archive')
-          ${assetFilter}
-          AND ${combinedConditions}
-      )
-      SELECT
-        id,
-        original_file_name,
-        type,
-        thumbhash,
-        file_created_at,
-        similarity_score,
-        matched_prompt,
-        is_sensitive,
-        (SELECT COUNT(*)::int FROM matched) AS total_matches
-      FROM matched
-      ${orderByClause}
-      ${limitClause}
-    `.execute(this.db);
+    try {
+      const rows = await this.db.transaction().execute(async (tx) => {
+        await sql`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true)`.execute(tx);
 
-    const totalMatches = result.rows[0]?.total_matches ?? 0;
-    return {
-      totalMatches,
-      matches: result.rows.map((row) => ({
-        id: row.id,
-        originalFileName: row.original_file_name,
-        type: row.type,
-        thumbhash: row.thumbhash,
-        fileCreatedAt: row.file_created_at,
-        similarityScore: row.similarity_score === null ? null : row.similarity_score,
-        matchedPrompt: row.matched_prompt,
-        isSensitive: row.is_sensitive,
-      })),
-    };
+        if (!includeDetails && limit === undefined) {
+          const lightResult = await sql<MatchRowRaw>`
+            SELECT
+              a.id,
+              ''::text AS original_file_name,
+              a.type,
+              NULL::bytea AS thumbhash,
+              a."fileCreatedAt" AS file_created_at,
+              ${similaritySelect} AS similarity_score,
+              ${promptSelect} AS matched_prompt,
+              COALESCE(las.is_sensitive, false) AS is_sensitive
+            FROM asset a
+            LEFT JOIN asset_exif e ON e."assetId" = a.id
+            LEFT JOIN lumina_asset_sensitivity las ON las.asset_id = a.id
+            ${clipJoin}
+            ${clipJoinsSql}
+            WHERE a."ownerId" = ${asUuid(userId)}
+              AND a."deletedAt" IS NULL
+              AND a.visibility IN ('timeline', 'archive')
+              ${assetFilter}
+              AND ${combinedConditions}
+          `.execute(tx);
+          return lightResult.rows;
+        }
+
+        const fullResult = await sql<MatchRowRaw>`
+          WITH matched AS (
+            SELECT
+              a.id,
+              a."originalFileName" AS original_file_name,
+              a.type,
+              a.thumbhash,
+              a."fileCreatedAt" AS file_created_at,
+              ${similaritySelect} AS similarity_score,
+              ${promptSelect} AS matched_prompt,
+              COALESCE(las.is_sensitive, false) AS is_sensitive
+            FROM asset a
+            LEFT JOIN asset_exif e ON e."assetId" = a.id
+            LEFT JOIN lumina_asset_sensitivity las ON las.asset_id = a.id
+            ${clipJoin}
+            ${clipJoinsSql}
+            WHERE a."ownerId" = ${asUuid(userId)}
+              AND a."deletedAt" IS NULL
+              AND a.visibility IN ('timeline', 'archive')
+              ${assetFilter}
+              AND ${combinedConditions}
+          )
+          SELECT
+            id,
+            original_file_name,
+            type,
+            thumbhash,
+            file_created_at,
+            similarity_score,
+            matched_prompt,
+            is_sensitive,
+            (SELECT COUNT(*)::int FROM matched) AS total_matches
+          FROM matched
+          ${orderByClause}
+          ${limitClause}
+        `.execute(tx);
+        return fullResult.rows;
+      });
+
+      const totalMatches = rows[0]?.total_matches ?? rows.length;
+      return {
+        totalMatches,
+        matches: rows.map((row) => ({
+          id: row.id,
+          originalFileName: row.original_file_name,
+          type: row.type,
+          thumbhash: row.thumbhash,
+          fileCreatedAt: row.file_created_at,
+          similarityScore: row.similarity_score === null ? null : row.similarity_score,
+          matchedPrompt: row.matched_prompt,
+          isSensitive: row.is_sensitive,
+        })),
+      };
+    } catch (error: any) {
+      const code = error?.code as string | undefined;
+      if (code === '2201B') {
+        throw new BadRequestException(`Invalid PostgreSQL regular expression: ${error?.message ?? 'syntax error'}`);
+      }
+      if (code === '22007' || code === '22008') {
+        throw new BadRequestException(`Invalid date value in workflow condition: ${error?.message ?? 'date error'}`);
+      }
+      if (code === '57014') {
+        throw new BadRequestException(
+          'Smart workflow query timed out; simplify regex patterns or narrow conditions and retry.',
+        );
+      }
+      throw error;
+    }
   }
 }

@@ -20,8 +20,6 @@
 
   $effect(() => {
     const assetId = asset.id;
-    const sensitiveFlag = isSensitive;
-    void sensitiveFlag;
 
     if (!isOwner || authManager.isSharedLink) {
       detail = null;
@@ -31,7 +29,7 @@
     let cancelled = false;
     void getAssetSensitivity({ id: assetId })
       .then((result) => {
-        if (!cancelled) {
+        if (!cancelled && !isSaving) {
           detail = result;
         }
       })

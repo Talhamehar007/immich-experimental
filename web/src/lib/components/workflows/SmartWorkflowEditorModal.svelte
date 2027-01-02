@@ -191,15 +191,31 @@
       .map((item) => Math.trunc(Number(item.trim())))
       .filter((year) => Number.isSafeInteger(year) && year >= 1900 && year <= 2100);
 
+  const toFiniteNumber = (value: unknown): number | undefined => {
+    if (value === null || value === undefined || value === '') {
+      return undefined;
+    }
+    const parsed = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  };
+
+  const toFiniteInt = (value: unknown): number | undefined => {
+    const parsed = toFiniteNumber(value);
+    return parsed === undefined ? undefined : Math.trunc(parsed);
+  };
+
   const sanitizeConditions = (conditions: SmartCondition[]): SmartCondition[] =>
     conditions.map((condition) => {
       if (condition.type === 'clipSimilarity') {
         const cleanedNegatives = (condition.negativePrompts ?? []).map((p) => p.trim()).filter(Boolean);
+        const safeMinSim = Math.min(1, Math.max(0.01, toFiniteNumber(condition.minSimilarity) ?? recommendedMinSimilarity));
+        const safeNegMargin = Math.min(1, Math.max(0, toFiniteNumber(condition.negativeMargin) ?? 0));
         return {
           ...condition,
           prompts: condition.prompts.map((p) => p.trim()).filter(Boolean),
+          minSimilarity: safeMinSim,
           negativePrompts: cleanedNegatives.length > 0 ? cleanedNegatives : undefined,
-          negativeMargin: cleanedNegatives.length > 0 ? (condition.negativeMargin ?? 0) : undefined,
+          negativeMargin: cleanedNegatives.length > 0 ? safeNegMargin : undefined,
         };
       }
       if (condition.type === 'dateRange') {
@@ -224,8 +240,38 @@
           city: condition.city?.trim() || undefined,
         };
       }
+      if (condition.type === 'ocrText') {
+        const minScore = toFiniteNumber(condition.minScore);
+        return {
+          ...condition,
+          minScore: minScore === undefined ? undefined : Math.min(1, Math.max(0, minScore)),
+        };
+      }
+      if (condition.type === 'rating') {
+        const minRating = toFiniteInt(condition.minRating);
+        const maxRating = toFiniteInt(condition.maxRating);
+        return {
+          type: 'rating',
+          minRating: minRating === undefined ? undefined : Math.min(5, Math.max(-1, minRating)),
+          maxRating: maxRating === undefined ? undefined : Math.min(5, Math.max(-1, maxRating)),
+        };
+      }
+      if (condition.type === 'dimensions') {
+        const minWidth = toFiniteInt(condition.minWidth);
+        const minHeight = toFiniteInt(condition.minHeight);
+        return {
+          type: 'dimensions',
+          minWidth: minWidth && minWidth > 0 ? minWidth : undefined,
+          minHeight: minHeight && minHeight > 0 ? minHeight : undefined,
+          orientation: condition.orientation || undefined,
+        };
+      }
       return condition;
     });
+
+  const isDraftSensitiveWorkflow = $derived(
+    draft.actions.some((action) => action.type === 'setSensitive' && action.isSensitive),
+  );
 
   const handlePreview = async () => {
     isPreviewing = true;
@@ -921,6 +967,7 @@
           {#if previewResult.samples.length > 0}
             <div class="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
               {#each previewResult.samples as sample (sample.id)}
+                {@const shouldBlurSample = sample.isSensitive || isDraftSensitiveWorkflow}
                 <div class="group relative aspect-square overflow-hidden rounded-lg bg-gray-200 dark:bg-gray-800">
                   <img
                     src={getAssetMediaUrl({
@@ -931,11 +978,11 @@
                     alt={sample.originalFileName}
                     class={[
                       'size-full object-cover transition-transform',
-                      sample.isSensitive && 'scale-110 blur-xl brightness-75',
+                      shouldBlurSample && 'scale-110 blur-xl brightness-75',
                     ]}
                     loading="lazy"
                   />
-                  {#if sample.isSensitive}
+                  {#if shouldBlurSample}
                     <div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20">
                       <Icon icon={mdiEyeOffOutline} size="18" class="text-white" />
                     </div>

@@ -106,8 +106,11 @@
   const HIGHLIGHT_DURATION_MS = 4000;
   let highlightedAssetId = $state<string | null>(null);
   let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+  let highlightGeneration = 0;
+  let scrollNavigationGeneration = 0;
 
   const clearAssetHighlight = () => {
+    highlightGeneration += 1;
     if (highlightTimer) {
       clearTimeout(highlightTimer);
       highlightTimer = undefined;
@@ -117,9 +120,16 @@
 
   const triggerAssetHighlight = async (assetId: string) => {
     clearAssetHighlight();
+    const generation = highlightGeneration;
     await tick();
+    if (generation !== highlightGeneration) {
+      return;
+    }
     highlightedAssetId = assetId;
     highlightTimer = setTimeout(() => {
+      if (generation !== highlightGeneration) {
+        return;
+      }
       highlightedAssetId = null;
       highlightTimer = undefined;
     }, HIGHLIGHT_DURATION_MS);
@@ -240,6 +250,7 @@
   };
 
   export const scrollAfterNavigate = async () => {
+    const generation = ++scrollNavigationGeneration;
     if (timelineManager.viewportHeight === 0 || timelineManager.viewportWidth === 0) {
       const rect = scrollableElement?.getBoundingClientRect();
       if (rect) {
@@ -249,6 +260,9 @@
     }
     const scrollTarget = assetViewerManager.gridScrollTarget?.at;
     const timelineMonth = scrollTarget ? await scrollAndLoadAsset(scrollTarget, { center: true }) : null;
+    if (generation !== scrollNavigationGeneration) {
+      return;
+    }
     if (!timelineMonth) {
       timelineManager.scrollTo(scrollTarget ? lastVisibleScrollTop : 0);
     }
@@ -257,6 +271,9 @@
 
     if (timelineMonth && scrollTarget) {
       await tick();
+      if (generation !== scrollNavigationGeneration) {
+        return;
+      }
       if (timelineManager.viewportHeight === 0) {
         const rect = scrollableElement?.getBoundingClientRect();
         if (rect) {
@@ -266,9 +283,14 @@
       }
       scrollToAssetPosition(scrollTarget, timelineMonth, { center: true });
       focusAsset(scrollTarget);
+      if (assetViewerManager.gridScrollTarget?.at === scrollTarget) {
+        assetViewerManager.gridScrollTarget = undefined;
+      }
       if (!assetViewerManager.isViewing) {
         void triggerAssetHighlight(scrollTarget);
       }
+    } else if (scrollTarget && assetViewerManager.gridScrollTarget?.at === scrollTarget) {
+      assetViewerManager.gridScrollTarget = undefined;
     }
   };
 

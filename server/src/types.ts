@@ -417,6 +417,10 @@ export type JobItem =
 
   // Workflow
   | { name: JobName.WorkflowAssetTrigger; data: { workflowId: string; assetId: string; trigger: WorkflowTrigger } }
+  | {
+      name: JobName.SmartWorkflowEvaluate;
+      data: { userId: string; assetId: string; triggers: ('onUpload' | 'onMetadataChange' | 'manual')[] };
+    }
 
   // Integrity
   | { name: JobName.IntegrityUntrackedFilesQueueAll; data?: IIntegrityJob }

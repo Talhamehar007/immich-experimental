@@ -295,7 +295,7 @@
     if (playOriginalVideo !== previousPlayOriginalVideo) {
       previousPlayOriginalVideo = playOriginalVideo;
       applyDefaultPlaybackMode(videoInfo);
-      updateQualitiesList(isHlsElement(videoPlayer) ? videoPlayer.api : undefined);
+      updateQualitiesList(isHlsElement(videoPlayer) ? (videoPlayer.api ?? undefined) : undefined);
     }
   });
 
@@ -1590,7 +1590,7 @@
       <!-- YouTube Controls Bar (Bottom) -->
       {#if extendedControls}
         <div
-          class="absolute inset-x-0 bottom-0 z-30 transform-gpu transition-[opacity,visibility] duration-300 {isControlsVisible
+          class="absolute inset-x-0 bottom-0 z-30 transition-[opacity,visibility] duration-300 {isControlsVisible
             ? 'visible opacity-100'
             : 'pointer-events-none invisible opacity-0'}"
         >

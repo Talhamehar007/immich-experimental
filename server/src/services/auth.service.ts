@@ -117,13 +117,26 @@ export class AuthService extends BaseService {
     return this.cryptoRepository.hashSha256(value).toString('base64url');
   }
 
-  async logout(auth: AuthDto, authType: AuthType): Promise<LogoutResponseDto> {
+  async logout(auth: AuthDto, authType: AuthType, legacyAccessToken?: string): Promise<LogoutResponseDto> {
     let oauthBearerToken: string | undefined;
     if (auth.session) {
       const session = await this.sessionRepository.get(auth.session.id);
       oauthBearerToken = session?.oauthBearerToken ?? undefined;
       await this.sessionRepository.delete(auth.session.id);
       await this.eventRepository.emit('SessionDelete', { sessionId: auth.session.id });
+    }
+
+    if (legacyAccessToken) {
+      const legacyHash = this.cryptoRepository.hashSha256(legacyAccessToken);
+      const legacySession = await this.sessionRepository.getByToken(legacyHash);
+      if (legacySession && legacySession.id !== auth.session?.id) {
+        if (!oauthBearerToken) {
+          const legacyDetails = await this.sessionRepository.get(legacySession.id);
+          oauthBearerToken = legacyDetails?.oauthBearerToken ?? undefined;
+        }
+        await this.sessionRepository.delete(legacySession.id);
+        await this.eventRepository.emit('SessionDelete', { sessionId: legacySession.id });
+      }
     }
 
     return {

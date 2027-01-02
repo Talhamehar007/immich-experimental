@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Put } from '@nestjs/common';
 import { ApiNotFoundResponse, ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
+import type { AuthDto } from 'src/dtos/auth.dto.js';
 import { LicenseKeyDto, LicenseResponseDto } from 'src/dtos/license.dto.js';
 import {
   ServerAboutResponseDto,
@@ -16,7 +17,7 @@ import {
 } from 'src/dtos/server.dto.js';
 import { VersionCheckStateResponseDto } from 'src/dtos/system-metadata.dto.js';
 import { ApiTag, Permission } from 'src/enum.js';
-import { Authenticated } from 'src/middleware/auth.guard.js';
+import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
 import { ServerService } from 'src/services/server.service.js';
 import { SystemMetadataService } from 'src/services/system-metadata.service.js';
 import { VersionService } from 'src/services/version.service.js';
@@ -59,8 +60,8 @@ export class ServerController {
     description: 'Retrieve the current storage utilization information of the server.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  getStorage(): Promise<ServerStorageResponseDto> {
-    return this.service.getStorage();
+  getStorage(@Auth() auth: AuthDto): Promise<ServerStorageResponseDto> {
+    return this.service.getStorage(auth);
   }
 
   @Get('ping')

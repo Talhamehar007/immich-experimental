@@ -70,9 +70,16 @@ export const respondWithCookie = <T>(res: Response, body: T, { isSecure, values 
   return body;
 };
 
-export const respondWithoutCookie = <T>(res: Response, body: T, cookies: ImmichCookie[]) => {
+export const LEGACY_IMMICH_AUTH_COOKIES = [
+  'immich_access_token',
+  'immich_auth_type',
+  'immich_is_authenticated',
+  'immich_shared_link_token',
+] as const;
+
+export const respondWithoutCookie = <T>(res: Response, body: T, cookies: ReadonlyArray<ImmichCookie | string>) => {
   for (const cookie of cookies) {
-    res.clearCookie(cookie);
+    res.clearCookie(cookie, { path: '/' });
   }
 
   return body;

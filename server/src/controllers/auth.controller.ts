@@ -23,7 +23,7 @@ import { UserAdminResponseDto } from 'src/dtos/user.dto.js';
 import { ApiTag, AuthType, ImmichCookie, Permission } from 'src/enum.js';
 import { Auth, Authenticated, GetLoginDetails } from 'src/middleware/auth.guard.js';
 import { AuthService, type LoginDetails } from 'src/services/auth.service.js';
-import { respondWithCookie, respondWithoutCookie } from 'src/utils/response.js';
+import { LEGACY_IMMICH_AUTH_COOKIES, respondWithCookie, respondWithoutCookie } from 'src/utils/response.js';
 
 @ApiTags(ApiTag.Authentication)
 @Controller('auth')
@@ -135,13 +135,17 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
     @Auth() auth: AuthDto,
   ): Promise<LogoutResponseDto> {
-    const authType = (request.cookies || {})[ImmichCookie.AuthType];
+    const cookies = (request.cookies || {}) as Record<string, string | undefined>;
+    const authType = (cookies[ImmichCookie.AuthType] || cookies.immich_auth_type) as AuthType;
+    const legacyAccessToken = cookies.immich_access_token;
 
-    const body = await this.service.logout(auth, authType);
+    const body = await this.service.logout(auth, authType, legacyAccessToken);
     return respondWithoutCookie(res, body, [
       ImmichCookie.AccessToken,
       ImmichCookie.AuthType,
       ImmichCookie.IsAuthenticated,
+      ImmichCookie.SharedLinkToken,
+      ...LEGACY_IMMICH_AUTH_COOKIES,
     ]);
   }
 

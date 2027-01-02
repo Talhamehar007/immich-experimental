@@ -6,6 +6,8 @@
     SmartWorkflowItem,
   } from '#lib/components/workflows/smart-workflow-types.ts';
   import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
+  import { queryClient } from '#lib/queries/client.ts';
+  import { QueryKeys } from '#lib/queries/query-keys.ts';
   import { Route } from '#lib/route.ts';
   import { nsfwDisplaySettings, type NsfwBlurIntensity } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
@@ -104,23 +106,58 @@
   let newNegativeWord = $state('');
 
   let clipModelName = $state('');
+  let recommendedMinSimilarity = $state(0.11);
   let typicalSimilarityRange = $state('0.08 – 0.18');
   let lastRunAt = $state<string | null>(null);
   let lastMatchedCount = $state(0);
+  let preservedConditions = $state<SmartCondition[]>([]);
+  let preservedActions = $state<SmartAction[]>([]);
+  let workflowMatchMode = $state<'all' | 'any'>('all');
 
   let previewResult = $state<SmartWorkflowPreviewResponseDto | null>(null);
   let previewError = $state<string | null>(null);
+
+  const safeNumber = (value: unknown, fallback: number, min: number, max: number): number => {
+    const parsed = typeof value === 'number' ? value : Number(value);
+    if (!Number.isFinite(parsed)) {
+      return fallback;
+    }
+    return Math.min(max, Math.max(min, parsed));
+  };
+
+  const formatThreshold = (value: unknown, fallback: number): string => {
+    const parsed = typeof value === 'number' ? value : Number(value);
+    return (Number.isFinite(parsed) ? parsed : fallback).toFixed(3);
+  };
+
+  const thresholdPresets = $derived.by(() => {
+    const base = recommendedMinSimilarity;
+    const isSiglip = clipModelName.toLowerCase().includes('siglip');
+    const step = isSiglip ? 0.015 : 0.03;
+    const balanced = Number((base + (isSiglip ? 0.03 : 0.02)).toFixed(3));
+    const strict = Number(Math.min(0.95, balanced + step).toFixed(3));
+    const broad = Number(Math.max(0.01, balanced - step).toFixed(3));
+    return [
+      { label: `Strict ${strict.toFixed(3)}`, value: strict },
+      { label: `Balanced ${balanced.toFixed(3)}`, value: balanced },
+      { label: `Broad ${broad.toFixed(3)}`, value: broad },
+    ];
+  });
 
   const hydrateFromWorkflow = (workflow: SmartWorkflowItem) => {
     workflowId = workflow.id;
     workflowName = workflow.name;
     autoDetectEnabled = workflow.enabled;
+    workflowMatchMode = workflow.matchMode;
     triggerOnUpload = workflow.triggers.includes('onUpload');
     triggerOnMetadata = workflow.triggers.includes('onMetadataChange');
     lastRunAt = workflow.lastRunAt;
     lastMatchedCount = workflow.lastMatchedCount;
 
     const clipCondition = workflow.conditions.find((c) => c.type === 'clipSimilarity');
+    preservedConditions = structuredClone(
+      $state.snapshot(workflow.conditions.filter((c) => c !== clipCondition)),
+    );
     if (clipCondition && clipCondition.type === 'clipSimilarity') {
       prompts = [...clipCondition.prompts];
       negativePrompts = [...(clipCondition.negativePrompts ?? [])];
@@ -129,6 +166,11 @@
     }
 
     const albumAction = workflow.actions.find((a) => a.type === 'addToAlbum');
+    preservedActions = structuredClone(
+      $state.snapshot(
+        workflow.actions.filter((a) => a.type !== 'setSensitive' && a !== albumAction),
+      ),
+    );
     if (albumAction && albumAction.type === 'addToAlbum') {
       addToAlbumEnabled = true;
       albumName = albumAction.albumName;
@@ -143,6 +185,7 @@
     try {
       const response = await listSmartWorkflows();
       clipModelName = response.clipModelName;
+      recommendedMinSimilarity = response.recommendedMinSimilarity;
       typicalSimilarityRange = response.typicalSimilarityRange;
       const items = response.workflows as unknown as SmartWorkflowItem[];
       const nsfwWorkflow =
@@ -151,7 +194,8 @@
       if (nsfwWorkflow) {
         hydrateFromWorkflow(nsfwWorkflow);
       } else {
-        minSimilarity = Number((response.recommendedMinSimilarity + 0.045).toFixed(3));
+        const isSiglip = clipModelName.toLowerCase().includes('siglip');
+        minSimilarity = Number((response.recommendedMinSimilarity + (isSiglip ? 0.03 : 0.02)).toFixed(3));
       }
     } catch {
       toastManager.danger($t('errors.unable_to_load_smart_workflows'));
@@ -210,14 +254,18 @@
     }
   };
 
-  const buildCondition = (): SmartCondition => ({
-    type: 'clipSimilarity',
-    prompts: [...prompts],
-    minSimilarity,
-    matchMode: 'any',
-    negativePrompts: negativePrompts.length > 0 ? [...negativePrompts] : undefined,
-    negativeMargin: negativePrompts.length > 0 ? negativeMargin : undefined,
-  });
+  const buildCondition = (): SmartCondition => {
+    const safeMinSim = safeNumber(minSimilarity, recommendedMinSimilarity, 0.01, 1);
+    const safeNegMargin = safeNumber(negativeMargin, 0.04, 0, 1);
+    return {
+      type: 'clipSimilarity',
+      prompts: [...prompts],
+      minSimilarity: safeMinSim,
+      matchMode: 'any',
+      negativePrompts: negativePrompts.length > 0 ? [...negativePrompts] : undefined,
+      negativeMargin: negativePrompts.length > 0 ? safeNegMargin : undefined,
+    };
+  };
 
   const buildWorkflowPayload = (): SmartWorkflowCreateDto => {
     const triggers: SmartTrigger[] = ['manual'];
@@ -236,15 +284,16 @@
         syncAlbum,
       });
     }
+    actions.push(...structuredClone($state.snapshot(preservedActions)));
 
     return {
       name: workflowName.trim() || 'NSFW - Auto Album',
       description:
         'Detect nudity/NSFW media via CLIP keywords with negative contrast, blur thumbnails across timelines, and organize automatically.',
       enabled: autoDetectEnabled,
-      matchMode: 'all',
+      matchMode: workflowMatchMode,
       triggers,
-      conditions: [buildCondition()],
+      conditions: [buildCondition(), ...structuredClone($state.snapshot(preservedConditions))],
       actions,
     } as unknown as SmartWorkflowCreateDto;
   };
@@ -280,7 +329,12 @@
     try {
       const id = await saveWorkflow();
       const result = await runSmartWorkflow({ id });
-      await sensitiveAssetsManager.refresh();
+      await Promise.all([
+        sensitiveAssetsManager.refresh(),
+        queryClient.invalidateQueries({ queryKey: QueryKeys.albums() }),
+        queryClient.invalidateQueries({ queryKey: ['tags'] }),
+        queryClient.invalidateQueries({ queryKey: ['assets'] }),
+      ]);
       const summary = [
         `Matched ${result.matchedCount.toLocaleString()} assets`,
         `applied ${result.appliedCount.toLocaleString()} updates`,
@@ -319,9 +373,10 @@
   };
 
   const resetDefaults = () => {
+    const isSiglip = clipModelName.toLowerCase().includes('siglip');
     prompts = [...DEFAULT_NSFW_PROMPTS];
     negativePrompts = [...DEFAULT_NEGATIVE_PROMPTS];
-    minSimilarity = 0.14;
+    minSimilarity = Number((recommendedMinSimilarity + (isSiglip ? 0.03 : 0.02)).toFixed(3));
     negativeMargin = 0.04;
     toastManager.info($t('nsfw_defaults_restored'));
   };
@@ -579,13 +634,13 @@
                   <strong>{typicalSimilarityRange}</strong>
                 </span>
                 <div class="flex gap-1.5">
-                  {#each [{ label: 'Strict 0.155', value: 0.155 }, { label: 'Balanced 0.140', value: 0.14 }, { label: 'Broad 0.125', value: 0.125 }] as preset (preset.value)}
+                  {#each thresholdPresets as preset (preset.value)}
                     <button
                       type="button"
                       onclick={() => (minSimilarity = preset.value)}
                       class={[
                         'cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors',
-                        Math.abs(minSimilarity - preset.value) < 0.001
+                        Math.abs(safeNumber(minSimilarity, recommendedMinSimilarity, 0.01, 1) - preset.value) < 0.001
                           ? 'border-primary bg-primary/15 text-primary'
                           : 'border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800',
                       ]}
@@ -600,7 +655,9 @@
                 <label class="flex flex-col gap-1.5 text-xs">
                   <div class="flex items-center justify-between">
                     <span class="font-medium text-gray-700 dark:text-gray-300">{$t('nsfw_similarity_threshold')}</span>
-                    <span class="font-mono font-semibold text-primary">{minSimilarity.toFixed(3)}</span>
+                    <span class="font-mono font-semibold text-primary">
+                      {formatThreshold(minSimilarity, recommendedMinSimilarity)}
+                    </span>
                   </div>
                   <div class="flex items-center gap-2">
                     <input
@@ -626,7 +683,7 @@
                   <div class="flex items-center justify-between">
                     <span class="font-medium text-gray-700 dark:text-gray-300">{$t('nsfw_negative_margin')}</span>
                     <span class="font-mono font-semibold text-gray-700 dark:text-gray-200">
-                      {negativeMargin.toFixed(3)}
+                      {formatThreshold(negativeMargin, 0.04)}
                     </span>
                   </div>
                   <div class="flex items-center gap-2">
