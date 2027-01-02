@@ -14,6 +14,7 @@ const readOperations = new Set<OperationId>([
   'downloadArchive',
   'checkBulkUpload',
   'previewStorageTemplate',
+  'previewSmartWorkflow',
 ]);
 const activationPattern = /^\/api\/v1\/activate\/([^/]+)$/;
 

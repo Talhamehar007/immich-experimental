@@ -1,5 +1,7 @@
 <script lang="ts">
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
+  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
   import type { Snippet } from 'svelte';
   import { page } from '$app/state';
   import DragAndDropUploadOverlay from './DragAndDropUploadOverlay.svelte';
@@ -20,6 +22,12 @@
     }
     const asset = page.url.searchParams.get('at');
     assetViewerManager.gridScrollTarget = { at: asset };
+  });
+
+  $effect(() => {
+    if (authManager.authenticated && !authManager.isSharedLink) {
+      void sensitiveAssetsManager.load();
+    }
   });
 </script>
 

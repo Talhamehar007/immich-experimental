@@ -3393,6 +3393,291 @@ export type AssetIdsResponseDto = {
     /** Whether operation succeeded */
     success: boolean;
 };
+export type SmartWorkflowAddToAlbumActionDto = {
+    /** Optional existing album ID */
+    albumId?: string;
+    /** Target album name (auto-created if missing) */
+    albumName: string;
+    /** Remove non-matching assets from album during full run */
+    syncAlbum?: boolean;
+    "type": Type;
+};
+export type SmartWorkflowAddTagsActionDto = {
+    /** Tag names to apply (auto-created if missing) */
+    tags: string[];
+    "type": Type2;
+};
+export type SmartWorkflowSetSensitiveActionDto = {
+    /** Mark matched assets as sensitive / blurred thumbnail */
+    isSensitive: boolean;
+    "type": Type3;
+};
+export type SmartWorkflowSetFavoriteActionDto = {
+    /** Set favorite state on matched assets */
+    isFavorite: boolean;
+    "type": Type4;
+};
+export type SmartWorkflowSetVisibilityActionDto = {
+    "type": Type5;
+    /** Set visibility on matched assets */
+    visibility: Visibility;
+};
+export type SmartWorkflowActionDto = SmartWorkflowAddToAlbumActionDto | SmartWorkflowAddTagsActionDto | SmartWorkflowSetSensitiveActionDto | SmartWorkflowSetFavoriteActionDto | SmartWorkflowSetVisibilityActionDto;
+export type SmartWorkflowDateYearConditionDto = {
+    "type": Type6;
+    /** Years matching asset local date */
+    years: number[];
+};
+export type SmartWorkflowDateRangeConditionDto = {
+    /** Inclusive end date (YYYY-MM-DD) */
+    endDate?: string;
+    /** Inclusive start date (YYYY-MM-DD) */
+    startDate?: string;
+    "type": Type7;
+};
+export type SmartWorkflowClipSimilarityConditionDto = {
+    /** Match any prompt or all prompts */
+    matchMode?: MatchMode;
+    /** Minimum cosine similarity threshold */
+    minSimilarity: number;
+    /** Required positive minus negative similarity margin */
+    negativeMargin?: number;
+    /** Optional negative prompts to contrast against */
+    negativePrompts?: string[];
+    /** Positive text prompts to compare via CLIP */
+    prompts: string[];
+    "type": Type8;
+};
+export type SmartWorkflowAssetTypeConditionDto = {
+    /** Matching asset types */
+    assetTypes: AssetTypes[];
+    "type": Type9;
+};
+export type SmartWorkflowFilenameConditionDto = {
+    /** Case-sensitive matching */
+    caseSensitive?: boolean;
+    /** Pattern match mode */
+    matchType?: MatchType;
+    /** Filename or path pattern */
+    pattern: string;
+    "type": Type10;
+    /** Match against full originalPath instead of originalFileName */
+    usePath?: boolean;
+};
+export type SmartWorkflowCameraConditionDto = {
+    /** Camera make substring */
+    make?: string;
+    /** Camera model substring */
+    model?: string;
+    "type": Type11;
+};
+export type SmartWorkflowLocationConditionDto = {
+    /** City substring */
+    city?: string;
+    /** Country name substring */
+    country?: string;
+    /** State or region substring */
+    state?: string;
+    "type": Type12;
+};
+export type SmartWorkflowTagConditionDto = {
+    /** Tag match logic */
+    matchMode?: MatchMode2;
+    /** Tag values to check */
+    tagValues: string[];
+    "type": Type13;
+};
+export type SmartWorkflowOcrTextConditionDto = {
+    /** OCR match mode */
+    matchType?: MatchType2;
+    /** Minimum OCR text confidence score */
+    minScore?: number;
+    /** OCR text pattern */
+    pattern: string;
+    "type": Type14;
+};
+export type SmartWorkflowFavoriteConditionDto = {
+    /** Require favorite status */
+    isFavorite: boolean;
+    "type": Type15;
+};
+export type SmartWorkflowRatingConditionDto = {
+    /** Maximum star rating */
+    maxRating?: number;
+    /** Minimum star rating */
+    minRating?: number;
+    "type": Type16;
+};
+export type SmartWorkflowDimensionsConditionDto = {
+    /** Minimum height in pixels */
+    minHeight?: number;
+    /** Minimum width in pixels */
+    minWidth?: number;
+    /** Aspect orientation */
+    orientation?: Orientation;
+    "type": Type17;
+};
+export type SmartWorkflowConditionDto = SmartWorkflowDateYearConditionDto | SmartWorkflowDateRangeConditionDto | SmartWorkflowClipSimilarityConditionDto | SmartWorkflowAssetTypeConditionDto | SmartWorkflowFilenameConditionDto | SmartWorkflowCameraConditionDto | SmartWorkflowLocationConditionDto | SmartWorkflowTagConditionDto | SmartWorkflowOcrTextConditionDto | SmartWorkflowFavoriteConditionDto | SmartWorkflowRatingConditionDto | SmartWorkflowDimensionsConditionDto;
+export type SmartWorkflowResponseDto = {
+    /** Rule actions */
+    actions: SmartWorkflowActionDto[];
+    /** Rule conditions */
+    conditions: SmartWorkflowConditionDto[];
+    /** Creation ISO timestamp */
+    createdAt: string;
+    /** Smart workflow description */
+    description: string | null;
+    /** Whether triggers are active */
+    enabled: boolean;
+    /** Smart workflow ID */
+    id: string;
+    /** Updated assets in last run */
+    lastAppliedCount: number;
+    /** Matched assets in last run */
+    lastMatchedCount: number;
+    /** ISO timestamp of last run */
+    lastRunAt: string | null;
+    /** Condition match mode */
+    matchMode: SmartWorkflowMatchMode;
+    /** Smart workflow name */
+    name: string;
+    /** Active triggers */
+    triggers: SmartWorkflowTrigger[];
+    /** Update ISO timestamp */
+    updatedAt: string;
+};
+export type SmartWorkflowListResponseDto = {
+    /** Active CLIP model name */
+    clipModelName: string;
+    /** Recommended starting cosine similarity for active model */
+    recommendedMinSimilarity: number;
+    /** Human-readable typical cosine similarity range for active model */
+    typicalSimilarityRange: string;
+    /** User smart workflows */
+    workflows: SmartWorkflowResponseDto[];
+};
+export type SmartWorkflowCreateDto = {
+    /** Actions executed on matching assets */
+    actions: SmartWorkflowActionDto[];
+    /** Rule conditions */
+    conditions: SmartWorkflowConditionDto[];
+    /** Smart workflow description */
+    description?: string | null;
+    /** Whether triggers are active */
+    enabled?: boolean;
+    /** Combine conditions with AND (all) or OR (any) */
+    matchMode?: SmartWorkflowMatchMode;
+    /** Smart workflow name */
+    name: string;
+    /** Workflow triggers */
+    triggers?: SmartWorkflowTrigger[];
+};
+export type SmartWorkflowPreviewDto = {
+    /** Conditions to preview */
+    conditions: SmartWorkflowConditionDto[];
+    /** Maximum sample assets returned */
+    limit?: number;
+    /** Condition match mode */
+    matchMode?: SmartWorkflowMatchMode;
+};
+export type SmartWorkflowPreviewSampleDto = {
+    /** Asset creation ISO timestamp */
+    fileCreatedAt: string;
+    /** Asset ID */
+    id: string;
+    /** Whether asset is currently marked sensitive */
+    isSensitive: boolean;
+    /** Best matching CLIP prompt when CLIP condition is used */
+    matchedPrompt: string | null;
+    /** Original file name */
+    originalFileName: string;
+    /** Best CLIP cosine similarity score when CLIP condition is used */
+    similarityScore: number | null;
+    /** Base64 thumbhash */
+    thumbhash: string | null;
+    /** Asset type */
+    "type": Type18;
+};
+export type SmartWorkflowPreviewResponseDto = {
+    /** Active CLIP model name */
+    clipModelName: string;
+    /** Query execution time in milliseconds */
+    durationMs: number;
+    /** Recommended starting cosine similarity */
+    recommendedMinSimilarity: number;
+    /** Top matching asset samples */
+    samples: SmartWorkflowPreviewSampleDto[];
+    /** Total matching assets across user library */
+    totalMatches: number;
+    /** Typical cosine similarity range for active model */
+    typicalSimilarityRange: string;
+};
+export type SensitiveAssetsResponseDto = {
+    /** IDs of assets marked as sensitive / blurred thumbnail */
+    assetIds: string[];
+};
+export type BulkSetAssetSensitivityDto = {
+    /** Asset IDs to update */
+    assetIds: string[];
+    /** Desired sensitive / blurred state */
+    isSensitive: boolean;
+};
+export type BulkSetAssetSensitivityResponseDto = {
+    /** Number of assets updated */
+    appliedCount: number;
+};
+export type AssetSensitivityResponseDto = {
+    /** Asset ID */
+    assetId: string;
+    /** Cosine similarity score that triggered detection */
+    confidence: number | null;
+    /** Whether asset thumbnail should be blurred */
+    isSensitive: boolean;
+    /** Whether user manually set this state */
+    manualOverride: boolean;
+    /** CLIP prompt that auto-detected sensitivity */
+    matchedPrompt: string | null;
+    /** Last update ISO timestamp */
+    updatedAt: string | null;
+};
+export type SetAssetSensitivityDto = {
+    /** Desired sensitive / blurred state */
+    isSensitive: boolean;
+};
+export type SmartWorkflowUpdateDto = {
+    /** Actions executed on matching assets */
+    actions?: SmartWorkflowActionDto[];
+    /** Rule conditions */
+    conditions?: SmartWorkflowConditionDto[];
+    /** Smart workflow description */
+    description?: string | null;
+    /** Whether triggers are active */
+    enabled?: boolean;
+    /** Combine conditions with AND (all) or OR (any) */
+    matchMode?: SmartWorkflowMatchMode;
+    /** Smart workflow name */
+    name?: string;
+    /** Workflow triggers */
+    triggers?: SmartWorkflowTrigger[];
+};
+export type SmartWorkflowRunResponseDto = {
+    /** Total action applications across assets */
+    appliedCount: number;
+    /** Albums automatically created during this run */
+    createdAlbums: string[];
+    /** Tags automatically created during this run */
+    createdTags: string[];
+    /** Total execution duration in milliseconds */
+    durationMs: number;
+    /** Total matching assets */
+    matchedCount: number;
+    /** Assets removed from synced albums */
+    removedFromAlbums: number;
+    /** Assets skipped for auto-sensitivity due to manual override */
+    skippedManualOverrides: number;
+    /** Smart workflow ID */
+    workflowId: string;
+};
 export type StackResponseDto = {
     assets: AssetResponseDto[];
     /** Stack ID */
@@ -7865,6 +8150,143 @@ export function addSharedLinkAssets({ id, assetIdsDto }: {
     })));
 }
 /**
+ * List smart workflows
+ */
+export function listSmartWorkflows(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SmartWorkflowListResponseDto;
+    }>("/smart-workflows", {
+        ...opts
+    }));
+}
+/**
+ * Create smart workflow
+ */
+export function createSmartWorkflow({ smartWorkflowCreateDto }: {
+    smartWorkflowCreateDto: SmartWorkflowCreateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: SmartWorkflowResponseDto;
+    }>("/smart-workflows", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: smartWorkflowCreateDto
+    })));
+}
+/**
+ * Preview smart workflow matches
+ */
+export function previewSmartWorkflow({ smartWorkflowPreviewDto }: {
+    smartWorkflowPreviewDto: SmartWorkflowPreviewDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SmartWorkflowPreviewResponseDto;
+    }>("/smart-workflows/preview", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: smartWorkflowPreviewDto
+    })));
+}
+/**
+ * List sensitive asset IDs
+ */
+export function getSensitiveAssets(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SensitiveAssetsResponseDto;
+    }>("/smart-workflows/sensitive-assets", {
+        ...opts
+    }));
+}
+/**
+ * Bulk set asset sensitivity status
+ */
+export function bulkSetAssetSensitivity({ bulkSetAssetSensitivityDto }: {
+    bulkSetAssetSensitivityDto: BulkSetAssetSensitivityDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: BulkSetAssetSensitivityResponseDto;
+    }>("/smart-workflows/sensitive-assets/bulk", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: bulkSetAssetSensitivityDto
+    })));
+}
+/**
+ * Get asset sensitivity status
+ */
+export function getAssetSensitivity({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetSensitivityResponseDto;
+    }>(`/smart-workflows/sensitive-assets/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+/**
+ * Set asset sensitivity status
+ */
+export function setAssetSensitivity({ id, setAssetSensitivityDto }: {
+    id: string;
+    setAssetSensitivityDto: SetAssetSensitivityDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetSensitivityResponseDto;
+    }>(`/smart-workflows/sensitive-assets/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: setAssetSensitivityDto
+    })));
+}
+/**
+ * Delete smart workflow
+ */
+export function deleteSmartWorkflow({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/smart-workflows/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
+ * Update smart workflow
+ */
+export function updateSmartWorkflow({ id, smartWorkflowUpdateDto }: {
+    id: string;
+    smartWorkflowUpdateDto: SmartWorkflowUpdateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SmartWorkflowResponseDto;
+    }>(`/smart-workflows/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PATCH",
+        body: smartWorkflowUpdateDto
+    })));
+}
+/**
+ * Run smart workflow on all assets
+ */
+export function runSmartWorkflow({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: SmartWorkflowRunResponseDto;
+    }>(`/smart-workflows/${encodeURIComponent(id)}/run`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+/**
  * Delete stacks
  */
 export function deleteStacks({ bulkIdsDto }: {
@@ -9456,6 +9878,104 @@ export enum AssetIdErrorReason {
     Duplicate = "duplicate",
     NoPermission = "no_permission",
     NotFound = "not_found"
+}
+export enum Type {
+    AddToAlbum = "addToAlbum"
+}
+export enum Type2 {
+    AddTags = "addTags"
+}
+export enum Type3 {
+    SetSensitive = "setSensitive"
+}
+export enum Type4 {
+    SetFavorite = "setFavorite"
+}
+export enum Type5 {
+    SetVisibility = "setVisibility"
+}
+export enum Visibility {
+    Timeline = "timeline",
+    Archive = "archive"
+}
+export enum Type6 {
+    DateYear = "dateYear"
+}
+export enum Type7 {
+    DateRange = "dateRange"
+}
+export enum MatchMode {
+    Any = "any",
+    All = "all"
+}
+export enum Type8 {
+    ClipSimilarity = "clipSimilarity"
+}
+export enum AssetTypes {
+    Image = "IMAGE",
+    Video = "VIDEO"
+}
+export enum Type9 {
+    AssetType = "assetType"
+}
+export enum MatchType {
+    Contains = "contains",
+    StartsWith = "startsWith",
+    Exact = "exact",
+    Regex = "regex"
+}
+export enum Type10 {
+    Filename = "filename"
+}
+export enum Type11 {
+    Camera = "camera"
+}
+export enum Type12 {
+    Location = "location"
+}
+export enum MatchMode2 {
+    Any = "any",
+    All = "all",
+    None = "none"
+}
+export enum Type13 {
+    Tag = "tag"
+}
+export enum MatchType2 {
+    Contains = "contains",
+    Regex = "regex"
+}
+export enum Type14 {
+    OcrText = "ocrText"
+}
+export enum Type15 {
+    Favorite = "favorite"
+}
+export enum Type16 {
+    Rating = "rating"
+}
+export enum Orientation {
+    Landscape = "landscape",
+    Portrait = "portrait",
+    Square = "square"
+}
+export enum Type17 {
+    Dimensions = "dimensions"
+}
+export enum SmartWorkflowMatchMode {
+    All = "all",
+    Any = "any"
+}
+export enum SmartWorkflowTrigger {
+    OnUpload = "onUpload",
+    OnMetadataChange = "onMetadataChange",
+    Manual = "manual"
+}
+export enum Type18 {
+    Image = "IMAGE",
+    Video = "VIDEO",
+    Audio = "AUDIO",
+    Other = "OTHER"
 }
 export enum SyncEntityType {
     AuthUserV1 = "AuthUserV1",

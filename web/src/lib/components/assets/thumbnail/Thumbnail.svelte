@@ -2,6 +2,7 @@
   import Thumbhash from '#lib/components/Thumbhash.svelte';
   import { ProjectionType } from '#lib/constants.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { locale, playVideoThumbnailOnHover } from '#lib/stores/preferences.store.ts';
@@ -15,6 +16,7 @@
     mdiArchiveArrowDownOutline,
     mdiCameraBurst,
     mdiCheckCircle,
+    mdiEyeOffOutline,
     mdiFileGifBox,
     mdiHeart,
     mdiMagnifyPlusOutline,
@@ -92,6 +94,7 @@
 
   let width = $derived(thumbnailSize || thumbnailWidth || 235);
   let height = $derived(thumbnailSize || thumbnailHeight || 235);
+  let isSensitive = $derived(!authManager.isSharedLink && sensitiveAssetsManager.isSensitive(asset.id));
 
   let assetOwner = $derived(albumUsers?.find((user) => user.id === asset.ownerId) ?? null);
 
@@ -281,7 +284,11 @@
   <div class="group absolute inset-y-0" style:width="inherit" style:height="inherit">
     <div class={['absolute size-full bg-transparent transition-transform select-none', { 'scale-[0.85]': selected }]}>
       <ImageThumbnail
-        class={['absolute group-focus-visible:rounded-lg', imageClass]}
+        class={[
+          'absolute group-focus-visible:rounded-lg',
+          isSensitive && 'scale-110 blur-xl brightness-75 transition-all duration-200',
+          imageClass,
+        ]}
         brokenAssetClass={['z-1 absolute group-focus-visible:rounded-lg', brokenAssetClass]}
         url={getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Thumbnail, cacheKey: asset.thumbhash })}
         altText={$getAltText(asset)}
@@ -296,28 +303,28 @@
       {#if asset.isVideo}
         <div class="pointer-events-none absolute size-full group-focus-visible:rounded-lg">
           <VideoThumbnail
-            class="group-focus-visible:rounded-lg"
+            class={['group-focus-visible:rounded-lg', isSensitive && 'scale-110 blur-xl brightness-75']}
             url={getAssetPlaybackUrl({ id: asset.id, cacheKey: asset.thumbhash })}
-            enablePlayback={mouseOver && $playVideoThumbnailOnHover}
+            enablePlayback={mouseOver && $playVideoThumbnailOnHover && !isSensitive}
             curve={selected}
             durationInSeconds={asset.duration ? asset.duration / 1000 : 0}
-            playbackOnIconHover={!$playVideoThumbnailOnHover}
+            playbackOnIconHover={!$playVideoThumbnailOnHover && !isSensitive}
           />
         </div>
       {:else if asset.isImage && asset.livePhotoVideoId}
         <div class="pointer-events-none absolute size-full group-focus-visible:rounded-lg">
           <VideoThumbnail
-            class="group-focus-visible:rounded-lg"
+            class={['group-focus-visible:rounded-lg', isSensitive && 'scale-110 blur-xl brightness-75']}
             url={getAssetPlaybackUrl({ id: asset.livePhotoVideoId, cacheKey: asset.thumbhash })}
-            enablePlayback={mouseOver && $playVideoThumbnailOnHover}
+            enablePlayback={mouseOver && $playVideoThumbnailOnHover && !isSensitive}
             pauseIcon={mdiMotionPauseOutline}
             playIcon={mdiMotionPlayOutline}
             showTime={false}
             curve={selected}
-            playbackOnIconHover={!$playVideoThumbnailOnHover}
+            playbackOnIconHover={!$playVideoThumbnailOnHover && !isSensitive}
           />
         </div>
-      {:else if asset.isImage && asset.duration && mouseOver}
+      {:else if asset.isImage && asset.duration && mouseOver && !isSensitive}
         <!-- GIF -->
         <div class="pointer-events-none absolute size-full">
           <ImageThumbnail
@@ -336,11 +343,26 @@
         <Thumbhash
           base64ThumbHash={asset.thumbhash}
           data-testid="thumbhash"
-          class={['absolute top-0 object-cover group-focus-visible:rounded-lg', { 'rounded-xl': selected }]}
+          class={[
+            'absolute top-0 object-cover group-focus-visible:rounded-lg',
+            { 'rounded-xl': selected },
+            isSensitive && 'scale-110 blur-xl brightness-75',
+          ]}
           style="width: {width}px; height: {height}px"
           draggable="false"
           fadeOut
         />
+      {/if}
+
+      {#if isSensitive}
+        <div
+          data-testid="sensitive-blur-overlay"
+          class="pointer-events-none absolute inset-0 z-1 flex items-center justify-center bg-black/25 backdrop-blur-md"
+        >
+          <div class="flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-white shadow-sm">
+            <Icon icon={mdiEyeOffOutline} size="16" />
+          </div>
+        </div>
       {/if}
 
       <!-- icon overlay -->

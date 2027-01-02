@@ -15896,6 +15896,508 @@
         "x-immich-state": "Stable"
       }
     },
+    "/smart-workflows": {
+      "get": {
+        "description": "Retrieve all smart auto-album and automation workflows for the authenticated user.",
+        "operationId": "listSmartWorkflows",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartWorkflowListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "List smart workflows",
+        "tags": [
+          "Smart Workflows"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.0.0"
+          }
+        ],
+        "x-immich-permission": "workflow.read"
+      },
+      "post": {
+        "description": "Create a smart auto-album or automation workflow rule.",
+        "operationId": "createSmartWorkflow",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmartWorkflowCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartWorkflowResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Create smart workflow",
+        "tags": [
+          "Smart Workflows"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.0.0"
+          }
+        ],
+        "x-immich-permission": "workflow.create"
+      }
+    },
+    "/smart-workflows/preview": {
+      "post": {
+        "description": "Run a dry-run query across all user assets to preview matches and CLIP similarity scores.",
+        "operationId": "previewSmartWorkflow",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmartWorkflowPreviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartWorkflowPreviewResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Preview smart workflow matches",
+        "tags": [
+          "Smart Workflows"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.0.0"
+          }
+        ],
+        "x-immich-permission": "workflow.read"
+      }
+    },
+    "/smart-workflows/sensitive-assets": {
+      "get": {
+        "description": "Retrieve IDs of all assets marked as sensitive / blurred thumbnail for the authenticated user.",
+        "operationId": "getSensitiveAssets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensitiveAssetsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "List sensitive asset IDs",
+        "tags": [
+          "Smart Workflows"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.0.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      }
+    },
+    "/smart-workflows/sensitive-assets/bulk": {
+      "post": {
+        "description": "Manually mark or unmark multiple assets as sensitive / blurred thumbnail.",
+        "operationId": "bulkSetAssetSensitivity",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkSetAssetSensitivityDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkSetAssetSensitivityResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Bulk set asset sensitivity status",
+        "tags": [
+          "Smart Workflows"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.0.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/smart-workflows/sensitive-assets/{id}": {
+      "get": {
+        "description": "Retrieve sensitivity state, manual override flag, and auto-detection metadata for an asset.",
+        "operationId": "getAssetSensitivity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetSensitivityResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get asset sensitivity status",
+        "tags": [
+          "Smart Workflows"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.0.0"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      },
+      "put": {
+        "description": "Manually mark or unmark an asset as sensitive / blurred thumbnail (sets manual override).",
+        "operationId": "setAssetSensitivity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAssetSensitivityDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetSensitivityResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Set asset sensitivity status",
+        "tags": [
+          "Smart Workflows"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.0.0"
+          }
+        ],
+        "x-immich-permission": "asset.update"
+      }
+    },
+    "/smart-workflows/{id}": {
+      "delete": {
+        "description": "Delete a smart workflow rule.",
+        "operationId": "deleteSmartWorkflow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Delete smart workflow",
+        "tags": [
+          "Smart Workflows"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.0.0"
+          }
+        ],
+        "x-immich-permission": "workflow.delete"
+      },
+      "patch": {
+        "description": "Update an existing smart workflow rule.",
+        "operationId": "updateSmartWorkflow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmartWorkflowUpdateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartWorkflowResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Update smart workflow",
+        "tags": [
+          "Smart Workflows"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.0.0"
+          }
+        ],
+        "x-immich-permission": "workflow.update"
+      }
+    },
+    "/smart-workflows/{id}/run": {
+      "post": {
+        "description": "Evaluate a saved smart workflow across all user assets in a single database query and apply actions.",
+        "operationId": "runSmartWorkflow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartWorkflowRunResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Run smart workflow on all assets",
+        "tags": [
+          "Smart Workflows"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.0.0"
+          }
+        ],
+        "x-immich-permission": "workflow.update"
+      }
+    },
     "/stacks": {
       "delete": {
         "description": "Delete multiple stacks by providing a list of stack IDs.",
@@ -24115,6 +24617,55 @@
         ],
         "type": "object"
       },
+      "AssetSensitivityResponseDto": {
+        "properties": {
+          "assetId": {
+            "description": "Asset ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "confidence": {
+            "description": "Cosine similarity score that triggered detection",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "isSensitive": {
+            "description": "Whether asset thumbnail should be blurred",
+            "type": "boolean"
+          },
+          "manualOverride": {
+            "description": "Whether user manually set this state",
+            "type": "boolean"
+          },
+          "matchedPrompt": {
+            "description": "CLIP prompt that auto-detected sensitivity",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "description": "Last update ISO timestamp",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "assetId",
+          "confidence",
+          "isSensitive",
+          "manualOverride",
+          "matchedPrompt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "AssetStackResponseDto": {
         "properties": {
           "assetCount": {
@@ -24357,6 +24908,44 @@
         },
         "required": [
           "ids"
+        ],
+        "type": "object"
+      },
+      "BulkSetAssetSensitivityDto": {
+        "properties": {
+          "assetIds": {
+            "description": "Asset IDs to update",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "type": "array"
+          },
+          "isSensitive": {
+            "description": "Desired sensitive / blurred state",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assetIds",
+          "isSensitive"
+        ],
+        "type": "object"
+      },
+      "BulkSetAssetSensitivityResponseDto": {
+        "properties": {
+          "appliedCount": {
+            "description": "Number of assets updated",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "appliedCount"
         ],
         "type": "object"
       },
@@ -30930,6 +31519,23 @@
         ],
         "type": "string"
       },
+      "SensitiveAssetsResponseDto": {
+        "properties": {
+          "assetIds": {
+            "description": "IDs of assets marked as sensitive / blurred thumbnail",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "assetIds"
+        ],
+        "type": "object"
+      },
       "ServerAboutResponseDto": {
         "properties": {
           "build": {
@@ -31743,6 +32349,18 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "SetAssetSensitivityDto": {
+        "properties": {
+          "isSensitive": {
+            "description": "Desired sensitive / blurred state",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "isSensitive"
+        ],
         "type": "object"
       },
       "SetMaintenanceModeDto": {
@@ -32790,6 +33408,1004 @@
           "withExif": {
             "description": "Include EXIF data in response",
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "SmartWorkflowActionDto": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SmartWorkflowAddToAlbumActionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowAddTagsActionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowSetSensitiveActionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowSetFavoriteActionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowSetVisibilityActionDto"
+          }
+        ]
+      },
+      "SmartWorkflowAddTagsActionDto": {
+        "properties": {
+          "tags": {
+            "description": "Tag names to apply (auto-created if missing)",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "addTags"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "tags",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowAddToAlbumActionDto": {
+        "properties": {
+          "albumId": {
+            "description": "Optional existing album ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "albumName": {
+            "description": "Target album name (auto-created if missing)",
+            "minLength": 1,
+            "type": "string"
+          },
+          "syncAlbum": {
+            "description": "Remove non-matching assets from album during full run",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "addToAlbum"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "albumName",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowAssetTypeConditionDto": {
+        "properties": {
+          "assetTypes": {
+            "description": "Matching asset types",
+            "items": {
+              "enum": [
+                "IMAGE",
+                "VIDEO"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "assetType"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "assetTypes",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowCameraConditionDto": {
+        "properties": {
+          "make": {
+            "description": "Camera make substring",
+            "type": "string"
+          },
+          "model": {
+            "description": "Camera model substring",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "camera"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowClipSimilarityConditionDto": {
+        "properties": {
+          "matchMode": {
+            "default": "any",
+            "description": "Match any prompt or all prompts",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "type": "string"
+          },
+          "minSimilarity": {
+            "description": "Minimum cosine similarity threshold",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "negativeMargin": {
+            "description": "Required positive minus negative similarity margin",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "negativePrompts": {
+            "description": "Optional negative prompts to contrast against",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "prompts": {
+            "description": "Positive text prompts to compare via CLIP",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "clipSimilarity"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "minSimilarity",
+          "prompts",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowConditionDto": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SmartWorkflowDateYearConditionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowDateRangeConditionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowClipSimilarityConditionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowAssetTypeConditionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowFilenameConditionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowCameraConditionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowLocationConditionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowTagConditionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowOcrTextConditionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowFavoriteConditionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowRatingConditionDto"
+          },
+          {
+            "$ref": "#/components/schemas/SmartWorkflowDimensionsConditionDto"
+          }
+        ]
+      },
+      "SmartWorkflowCreateDto": {
+        "properties": {
+          "actions": {
+            "description": "Actions executed on matching assets",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowActionDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "conditions": {
+            "description": "Rule conditions",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowConditionDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "description": {
+            "description": "Smart workflow description",
+            "maxLength": 1000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "default": true,
+            "description": "Whether triggers are active",
+            "type": "boolean"
+          },
+          "matchMode": {
+            "$ref": "#/components/schemas/SmartWorkflowMatchMode",
+            "default": "all",
+            "description": "Combine conditions with AND (all) or OR (any)"
+          },
+          "name": {
+            "description": "Smart workflow name",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "triggers": {
+            "default": [
+              "onUpload",
+              "manual"
+            ],
+            "description": "Workflow triggers",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowTrigger"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "actions",
+          "conditions",
+          "name"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowDateRangeConditionDto": {
+        "properties": {
+          "endDate": {
+            "description": "Inclusive end date (YYYY-MM-DD)",
+            "type": "string"
+          },
+          "startDate": {
+            "description": "Inclusive start date (YYYY-MM-DD)",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "dateRange"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowDateYearConditionDto": {
+        "properties": {
+          "type": {
+            "enum": [
+              "dateYear"
+            ],
+            "type": "string"
+          },
+          "years": {
+            "description": "Years matching asset local date",
+            "items": {
+              "maximum": 2100,
+              "minimum": 1900,
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "type",
+          "years"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowDimensionsConditionDto": {
+        "properties": {
+          "minHeight": {
+            "description": "Minimum height in pixels",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "minWidth": {
+            "description": "Minimum width in pixels",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "orientation": {
+            "description": "Aspect orientation",
+            "enum": [
+              "landscape",
+              "portrait",
+              "square"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "dimensions"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowFavoriteConditionDto": {
+        "properties": {
+          "isFavorite": {
+            "description": "Require favorite status",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "favorite"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "isFavorite",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowFilenameConditionDto": {
+        "properties": {
+          "caseSensitive": {
+            "description": "Case-sensitive matching",
+            "type": "boolean"
+          },
+          "matchType": {
+            "default": "contains",
+            "description": "Pattern match mode",
+            "enum": [
+              "contains",
+              "startsWith",
+              "exact",
+              "regex"
+            ],
+            "type": "string"
+          },
+          "pattern": {
+            "description": "Filename or path pattern",
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "filename"
+            ],
+            "type": "string"
+          },
+          "usePath": {
+            "description": "Match against full originalPath instead of originalFileName",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pattern",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowListResponseDto": {
+        "properties": {
+          "clipModelName": {
+            "description": "Active CLIP model name",
+            "type": "string"
+          },
+          "recommendedMinSimilarity": {
+            "description": "Recommended starting cosine similarity for active model",
+            "format": "double",
+            "type": "number"
+          },
+          "typicalSimilarityRange": {
+            "description": "Human-readable typical cosine similarity range for active model",
+            "type": "string"
+          },
+          "workflows": {
+            "description": "User smart workflows",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowResponseDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "clipModelName",
+          "recommendedMinSimilarity",
+          "typicalSimilarityRange",
+          "workflows"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowLocationConditionDto": {
+        "properties": {
+          "city": {
+            "description": "City substring",
+            "type": "string"
+          },
+          "country": {
+            "description": "Country name substring",
+            "type": "string"
+          },
+          "state": {
+            "description": "State or region substring",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "location"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowMatchMode": {
+        "enum": [
+          "all",
+          "any"
+        ],
+        "type": "string"
+      },
+      "SmartWorkflowOcrTextConditionDto": {
+        "properties": {
+          "matchType": {
+            "default": "contains",
+            "description": "OCR match mode",
+            "enum": [
+              "contains",
+              "regex"
+            ],
+            "type": "string"
+          },
+          "minScore": {
+            "description": "Minimum OCR text confidence score",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "pattern": {
+            "description": "OCR text pattern",
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "ocrText"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pattern",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowPreviewDto": {
+        "properties": {
+          "conditions": {
+            "description": "Conditions to preview",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowConditionDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "limit": {
+            "default": 24,
+            "description": "Maximum sample assets returned",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "matchMode": {
+            "$ref": "#/components/schemas/SmartWorkflowMatchMode",
+            "default": "all",
+            "description": "Condition match mode"
+          }
+        },
+        "required": [
+          "conditions"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowPreviewResponseDto": {
+        "properties": {
+          "clipModelName": {
+            "description": "Active CLIP model name",
+            "type": "string"
+          },
+          "durationMs": {
+            "description": "Query execution time in milliseconds",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "recommendedMinSimilarity": {
+            "description": "Recommended starting cosine similarity",
+            "format": "double",
+            "type": "number"
+          },
+          "samples": {
+            "description": "Top matching asset samples",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowPreviewSampleDto"
+            },
+            "type": "array"
+          },
+          "totalMatches": {
+            "description": "Total matching assets across user library",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "typicalSimilarityRange": {
+            "description": "Typical cosine similarity range for active model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "clipModelName",
+          "durationMs",
+          "recommendedMinSimilarity",
+          "samples",
+          "totalMatches",
+          "typicalSimilarityRange"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowPreviewSampleDto": {
+        "properties": {
+          "fileCreatedAt": {
+            "description": "Asset creation ISO timestamp",
+            "type": "string"
+          },
+          "id": {
+            "description": "Asset ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "isSensitive": {
+            "description": "Whether asset is currently marked sensitive",
+            "type": "boolean"
+          },
+          "matchedPrompt": {
+            "description": "Best matching CLIP prompt when CLIP condition is used",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "originalFileName": {
+            "description": "Original file name",
+            "type": "string"
+          },
+          "similarityScore": {
+            "description": "Best CLIP cosine similarity score when CLIP condition is used",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "thumbhash": {
+            "description": "Base64 thumbhash",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "description": "Asset type",
+            "enum": [
+              "IMAGE",
+              "VIDEO",
+              "AUDIO",
+              "OTHER"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileCreatedAt",
+          "id",
+          "isSensitive",
+          "matchedPrompt",
+          "originalFileName",
+          "similarityScore",
+          "thumbhash",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowRatingConditionDto": {
+        "properties": {
+          "maxRating": {
+            "description": "Maximum star rating",
+            "maximum": 5,
+            "minimum": -1,
+            "type": "integer"
+          },
+          "minRating": {
+            "description": "Minimum star rating",
+            "maximum": 5,
+            "minimum": -1,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "rating"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowResponseDto": {
+        "properties": {
+          "actions": {
+            "description": "Rule actions",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowActionDto"
+            },
+            "type": "array"
+          },
+          "conditions": {
+            "description": "Rule conditions",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowConditionDto"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "description": "Creation ISO timestamp",
+            "type": "string"
+          },
+          "description": {
+            "description": "Smart workflow description",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "Whether triggers are active",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Smart workflow ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "lastAppliedCount": {
+            "description": "Updated assets in last run",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "lastMatchedCount": {
+            "description": "Matched assets in last run",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "lastRunAt": {
+            "description": "ISO timestamp of last run",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "matchMode": {
+            "$ref": "#/components/schemas/SmartWorkflowMatchMode",
+            "description": "Condition match mode"
+          },
+          "name": {
+            "description": "Smart workflow name",
+            "type": "string"
+          },
+          "triggers": {
+            "description": "Active triggers",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowTrigger"
+            },
+            "type": "array"
+          },
+          "updatedAt": {
+            "description": "Update ISO timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actions",
+          "conditions",
+          "createdAt",
+          "description",
+          "enabled",
+          "id",
+          "lastAppliedCount",
+          "lastMatchedCount",
+          "lastRunAt",
+          "matchMode",
+          "name",
+          "triggers",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowRunResponseDto": {
+        "properties": {
+          "appliedCount": {
+            "description": "Total action applications across assets",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "createdAlbums": {
+            "description": "Albums automatically created during this run",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "createdTags": {
+            "description": "Tags automatically created during this run",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "durationMs": {
+            "description": "Total execution duration in milliseconds",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "matchedCount": {
+            "description": "Total matching assets",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "removedFromAlbums": {
+            "description": "Assets removed from synced albums",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "skippedManualOverrides": {
+            "description": "Assets skipped for auto-sensitivity due to manual override",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "workflowId": {
+            "description": "Smart workflow ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "appliedCount",
+          "createdAlbums",
+          "createdTags",
+          "durationMs",
+          "matchedCount",
+          "removedFromAlbums",
+          "skippedManualOverrides",
+          "workflowId"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowSetFavoriteActionDto": {
+        "properties": {
+          "isFavorite": {
+            "description": "Set favorite state on matched assets",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "setFavorite"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "isFavorite",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowSetSensitiveActionDto": {
+        "properties": {
+          "isSensitive": {
+            "description": "Mark matched assets as sensitive / blurred thumbnail",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "setSensitive"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "isSensitive",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowSetVisibilityActionDto": {
+        "properties": {
+          "type": {
+            "enum": [
+              "setVisibility"
+            ],
+            "type": "string"
+          },
+          "visibility": {
+            "description": "Set visibility on matched assets",
+            "enum": [
+              "timeline",
+              "archive"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "visibility"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowTagConditionDto": {
+        "properties": {
+          "matchMode": {
+            "default": "any",
+            "description": "Tag match logic",
+            "enum": [
+              "any",
+              "all",
+              "none"
+            ],
+            "type": "string"
+          },
+          "tagValues": {
+            "description": "Tag values to check",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "tag"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "tagValues",
+          "type"
+        ],
+        "type": "object"
+      },
+      "SmartWorkflowTrigger": {
+        "enum": [
+          "onUpload",
+          "onMetadataChange",
+          "manual"
+        ],
+        "type": "string"
+      },
+      "SmartWorkflowUpdateDto": {
+        "properties": {
+          "actions": {
+            "description": "Actions executed on matching assets",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowActionDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "conditions": {
+            "description": "Rule conditions",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowConditionDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "description": {
+            "description": "Smart workflow description",
+            "maxLength": 1000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "Whether triggers are active",
+            "type": "boolean"
+          },
+          "matchMode": {
+            "$ref": "#/components/schemas/SmartWorkflowMatchMode",
+            "description": "Combine conditions with AND (all) or OR (any)"
+          },
+          "name": {
+            "description": "Smart workflow name",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "triggers": {
+            "description": "Workflow triggers",
+            "items": {
+              "$ref": "#/components/schemas/SmartWorkflowTrigger"
+            },
+            "minItems": 1,
+            "type": "array"
           }
         },
         "type": "object"

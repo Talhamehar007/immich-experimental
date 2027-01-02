@@ -182,6 +182,10 @@ export class SmartInfoService extends BaseService {
 
     await this.searchRepository.upsert(asset.id, embedding);
 
+    if (asset.ownerId) {
+      await this.eventRepository.emit('AssetSmartSearchIndexed', { assetId: asset.id, userId: asset.ownerId });
+    }
+
     return JobStatus.Success;
   }
 }

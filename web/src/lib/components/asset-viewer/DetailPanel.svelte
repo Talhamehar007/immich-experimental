@@ -3,6 +3,7 @@
   import DetailPanelDescription from '#lib/components/asset-viewer/DetailPanelDescription.svelte';
   import DetailPanelLocation from '#lib/components/asset-viewer/DetailPanelLocation.svelte';
   import DetailPanelPeople from '#lib/components/asset-viewer/DetailPanelPeople.svelte';
+  import DetailPanelSensitive from '#lib/components/asset-viewer/DetailPanelSensitive.svelte';
   import DetailPanelStarRating from '#lib/components/asset-viewer/DetailPanelStarRating.svelte';
   import DetailPanelTags from '#lib/components/asset-viewer/DetailPanelTags.svelte';
   import { timeToLoadTheMap } from '#lib/constants.ts';
@@ -363,10 +364,14 @@
   {/if}
 
   {#if authManager.authenticated && authManager.preferences.tags.enabled}
-    <section class="relative px-2 pb-12 dark:bg-immich-dark-bg dark:text-immich-dark-fg">
+    <section class="relative px-2 pb-4 dark:bg-immich-dark-bg dark:text-immich-dark-fg">
       <DetailPanelTags {asset} {isOwner} />
     </section>
   {/if}
+
+  <div class="pb-12">
+    <DetailPanelSensitive {asset} {isOwner} />
+  </div>
 {/if}
 
 {#if assetViewerManager.isEditFacesPanelOpen}

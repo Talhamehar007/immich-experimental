@@ -9,6 +9,7 @@
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { EditToolType, editManager } from '#lib/managers/edit/edit-manager.svelte.ts';
+  import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
   import {
     createActivityMutation,
@@ -40,7 +41,7 @@
     type PersonResponseDto,
     type StackResponseDto,
   } from '@immich/sdk';
-  import { CommandPaletteDefaultProvider, shortcuts } from '@immich/ui';
+  import { CommandPaletteDefaultProvider, shortcuts, toastManager } from '@immich/ui';
   import { type MutationMeta } from '@tanstack/svelte-query';
   import { onDestroy, onMount } from 'svelte';
   import type { SwipeCustomEvent } from 'svelte-gestures';
@@ -439,6 +440,25 @@
       !assetViewerManager.isShowEditor,
   );
 
+  const handleToggleSensitive = async () => {
+    if (
+      !authManager.authenticated ||
+      authManager.isSharedLink ||
+      asset.ownerId !== authManager.user.id ||
+      assetViewerManager.isEditFacesPanelOpen ||
+      assetViewerManager.isShowEditor
+    ) {
+      return;
+    }
+
+    try {
+      const updated = await sensitiveAssetsManager.toggle(asset.id);
+      toastManager.info(updated.isSensitive ? $t('sensitive_thumbnail_enabled') : $t('sensitive_thumbnail_disabled'));
+    } catch {
+      toastManager.danger($t('errors.cant_apply_changes'));
+    }
+  };
+
   const onSwipe = (event: SwipeCustomEvent) => {
     if (assetViewerManager.zoom > 1) {
       return;
@@ -471,6 +491,7 @@
   {@attach shortcuts([
     { shortcut: { key: 'ArrowUp' }, onShortcut: () => navigateStack('previous') },
     { shortcut: { key: 'ArrowDown' }, onShortcut: () => navigateStack('next') },
+    { shortcut: { key: 'b' }, onShortcut: () => void handleToggleSensitive() },
   ])}
 ></svelte:document>
 

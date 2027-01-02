@@ -2,6 +2,7 @@
   import emptyWorkflows from '#lib/assets/empty-workflows.svg';
   import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
   import EmptyPlaceholder from '#lib/components/shared-components/EmptyPlaceholder.svelte';
+  import SmartWorkflowsSection from '#lib/components/workflows/SmartWorkflowsSection.svelte';
   import { createPreloadedQuery, queryClient } from '#lib/queries/client.ts';
   import { getWorkflowForShareQuery, searchWorkflowsQuery } from '#lib/queries/workflow.query.ts';
   import { Route } from '#lib/route.ts';
@@ -53,6 +54,12 @@
 <UserPageLayout title={data.meta.title} actions={[UseTemplate, Create]} scrollbar={false}>
   <section class="flex place-content-center sm:mx-4">
     <Container center size="large" class="pb-28">
+      <SmartWorkflowsSection />
+
+      <div class="mb-3 border-t border-gray-200 pt-6 dark:border-gray-800">
+        <h2 class="text-base font-semibold text-gray-900 dark:text-gray-100">{$t('plugin_workflows')}</h2>
+      </div>
+
       {#if workflows.length === 0}
         <EmptyPlaceholder
           fullWidth

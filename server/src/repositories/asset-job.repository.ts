@@ -222,7 +222,7 @@ export class AssetJobRepository {
   getForClipEncoding(id: string) {
     return this.db
       .selectFrom('asset')
-      .select(['asset.id', 'asset.visibility', 'asset.type', 'asset.originalPath', 'asset.duration'])
+      .select(['asset.id', 'asset.ownerId', 'asset.visibility', 'asset.type', 'asset.originalPath', 'asset.duration'])
       .select((eb) => withFiles(eb, AssetFileType.Preview))
       .where('asset.id', '=', id)
       .executeTakeFirst();
