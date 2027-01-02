@@ -35,40 +35,45 @@
   import { fade } from 'svelte/transition';
 
   const DEFAULT_NSFW_PROMPTS = [
+    'porn',
+    'sex',
+    'nsfw',
+    'xxx',
+    'nude',
+    'naked',
+    'nudity',
+    'hentai',
+    'pornography',
+    'erotica',
+    'boobs',
+    'tits',
+    'bare breasts',
+    'nipples',
+    'penis',
+    'vagina',
+    'pussy',
+    'cock',
+    'dick',
+    'naked ass',
+    'blowjob',
+    'oral sex',
+    'sexual intercourse',
+    'masturbation',
+    'topless',
     'naked body',
     'nude photograph',
-    'full frontal nudity',
-    'explicit nudity',
-    'topless nude woman',
-    'bare breasts',
-    'exposed genitals',
     'nude mirror selfie',
-    'explicit sexual act',
-    'pornographic image',
-    'nsfw explicit photo',
-    'unclothed person',
-    'naked person indoors',
-    'nude bedroom photo',
-    'naked buttocks',
-    'exposed bare chest',
-    'adult explicit pornography',
-    'erotic nude photography',
-    'sheer lingerie nude',
-    'nude shower photo',
-    'explicit adult video frame',
-    'naked couple',
-    'uncensored nudity',
-    'bare skin explicit',
-    'sexually explicit content',
+    'explicit adult content',
+    'lingerie underwear',
   ];
 
   const DEFAULT_NEGATIVE_PROMPTS = [
     'clothed person portrait',
     'outdoor landscape scenery',
     'food plate meal',
-    'document text screenshot',
+    'text document receipt',
     'street city architecture',
-    'car vehicle photo',
+    'car vehicle',
   ];
 
   const intensityOptions: { id: NsfwBlurIntensity; label: string }[] = [
@@ -89,8 +94,8 @@
   let triggerOnMetadata = $state(true);
   let prompts = $state<string[]>([...DEFAULT_NSFW_PROMPTS]);
   let negativePrompts = $state<string[]>([...DEFAULT_NEGATIVE_PROMPTS]);
-  let minSimilarity = $state(0.155);
-  let negativeMargin = $state(0.02);
+  let minSimilarity = $state(0.14);
+  let negativeMargin = $state(0.04);
   let addToAlbumEnabled = $state(true);
   let albumName = $state('NSFW - Auto Album');
   let syncAlbum = $state(false);
@@ -172,7 +177,7 @@
       const merged = [...prompts];
       for (const word of entries) {
         const lower = word.toLowerCase();
-        if (merged.some((item) => item.toLowerCase() === lower) || merged.length >= 30) {
+        if (merged.some((item) => item.toLowerCase() === lower) || merged.length >= 60) {
           continue;
         }
         merged.push(word);
@@ -183,7 +188,7 @@
       const merged = [...negativePrompts];
       for (const word of entries) {
         const lower = word.toLowerCase();
-        if (merged.some((item) => item.toLowerCase() === lower) || merged.length >= 20) {
+        if (merged.some((item) => item.toLowerCase() === lower) || merged.length >= 30) {
           continue;
         }
         merged.push(word);
@@ -316,8 +321,8 @@
   const resetDefaults = () => {
     prompts = [...DEFAULT_NSFW_PROMPTS];
     negativePrompts = [...DEFAULT_NEGATIVE_PROMPTS];
-    minSimilarity = 0.155;
-    negativeMargin = 0.02;
+    minSimilarity = 0.14;
+    negativeMargin = 0.04;
     toastManager.info($t('nsfw_defaults_restored'));
   };
 </script>
@@ -459,7 +464,7 @@
             >
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-sm font-medium text-gray-900 dark:text-gray-100">
-                  {$t('nsfw_positive_keywords')} ({prompts.length}/30)
+                  {$t('nsfw_positive_keywords')} ({prompts.length}/60)
                 </span>
                 <span class="text-[11px] text-gray-500 dark:text-gray-400">
                   Press Enter or paste comma-separated keywords
@@ -515,7 +520,7 @@
             >
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-sm font-medium text-gray-900 dark:text-gray-100">
-                  {$t('nsfw_negative_keywords')} ({negativePrompts.length}/20)
+                  {$t('nsfw_negative_keywords')} ({negativePrompts.length}/30)
                 </span>
                 <span class="text-[11px] text-gray-500 dark:text-gray-400">
                   Suppresses false positives (clothed portraits, scenery, documents)
@@ -574,7 +579,7 @@
                   <strong>{typicalSimilarityRange}</strong>
                 </span>
                 <div class="flex gap-1.5">
-                  {#each [{ label: 'Strict 0.165', value: 0.165 }, { label: 'Balanced 0.155', value: 0.155 }, { label: 'Broad 0.145', value: 0.145 }] as preset (preset.value)}
+                  {#each [{ label: 'Strict 0.155', value: 0.155 }, { label: 'Balanced 0.140', value: 0.14 }, { label: 'Broad 0.125', value: 0.125 }] as preset (preset.value)}
                     <button
                       type="button"
                       onclick={() => (minSimilarity = preset.value)}

@@ -23,8 +23,19 @@ class SensitiveAssetsManager {
     return this.ids.size;
   }
 
-  isSensitive(assetId: string): boolean {
+  isSensitive(assetId: string | null | undefined): boolean {
+    if (!assetId) {
+      return false;
+    }
     return this.ids.has(assetId);
+  }
+
+  isSensitiveUrl(url: string | null | undefined): boolean {
+    if (!url) {
+      return false;
+    }
+    const match = /\/assets\/([0-9a-f-]{36})\//i.exec(url);
+    return Boolean(match && this.ids.has(match[1]));
   }
 
   async load(force = false): Promise<void> {

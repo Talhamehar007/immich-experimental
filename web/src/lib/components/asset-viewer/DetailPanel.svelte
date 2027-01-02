@@ -9,13 +9,14 @@
   import { timeToLoadTheMap } from '#lib/constants.ts';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
   import { getAlbumsByAssetQuery } from '#lib/queries/album.query.ts';
   import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
   import { createPreloadedQuery, createQuery, queryClient } from '#lib/queries/client.ts';
   import { getPublicConfigQuery } from '#lib/queries/config-public.query.ts';
   import { QueryKeys } from '#lib/queries/query-keys.ts';
   import { Route } from '#lib/route.ts';
-  import { locale } from '#lib/stores/preferences.store.ts';
+  import { locale, nsfwDisplaySettings } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl, truncateMiddle } from '#lib/utils.ts';
   import { delay, getDimensions } from '#lib/utils/asset-utils.ts';
   import { getByteUnitString } from '#lib/utils/byte-units.ts';
@@ -339,10 +340,15 @@
       {#each albums as album (album.id)}
         <a href={Route.viewAlbum(album)}>
           <div class="flex items-center gap-4 pt-2 hover:cursor-pointer">
-            <div>
+            <div class="overflow-hidden rounded-sm">
               <img
                 alt={album.albumName}
-                class="size-12.5 rounded-sm object-cover"
+                class={[
+                  'size-12.5 rounded-sm object-cover',
+                  $nsfwDisplaySettings.enabled &&
+                    sensitiveAssetsManager.isSensitive(album.albumThumbnailAssetId) &&
+                    'scale-110 blur-md brightness-75',
+                ]}
                 src={album.albumThumbnailAssetId &&
                   getAssetMediaUrl({ id: album.albumThumbnailAssetId, size: AssetMediaSize.Preview })}
                 draggable="false"

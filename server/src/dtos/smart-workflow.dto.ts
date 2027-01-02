@@ -29,12 +29,12 @@ export const SmartWorkflowDateRangeConditionSchema = z
 export const SmartWorkflowClipSimilarityConditionSchema = z
   .object({
     type: z.literal('clipSimilarity'),
-    prompts: z.array(z.string().trim().min(1)).min(1).max(30).describe('Positive text prompts to compare via CLIP'),
+    prompts: z.array(z.string().trim().min(1)).min(1).max(60).describe('Positive text prompts to compare via CLIP'),
     minSimilarity: z.number().min(0.01).max(1).meta({ format: 'double' }).describe('Minimum cosine similarity threshold'),
     matchMode: z.enum(['any', 'all']).default('any').describe('Match any prompt or all prompts'),
     negativePrompts: z
       .array(z.string().trim().min(1))
-      .max(20)
+      .max(30)
       .optional()
       .describe('Optional negative prompts to contrast against'),
     negativeMargin: z

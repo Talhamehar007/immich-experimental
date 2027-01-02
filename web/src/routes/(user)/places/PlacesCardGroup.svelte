@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
   import { Route } from '#lib/route.ts';
-  import { placesViewSettings } from '#lib/stores/preferences.store.ts';
+  import { nsfwDisplaySettings, placesViewSettings } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
   import { isPlacesGroupCollapsed, togglePlacesGroupCollapsing, type PlacesGroup } from '#lib/utils/places-utils.ts';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
@@ -47,7 +49,13 @@
             <img
               src={getAssetMediaUrl({ id: item.id, size: AssetMediaSize.Thumbnail })}
               alt={city}
-              class="size-39 object-cover"
+              class={[
+                'size-39 object-cover',
+                !authManager.isSharedLink &&
+                  $nsfwDisplaySettings.enabled &&
+                  sensitiveAssetsManager.isSensitive(item.id) &&
+                  'scale-110 blur-xl brightness-75',
+              ]}
               loading="lazy"
             />
           </div>

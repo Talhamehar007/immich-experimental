@@ -964,12 +964,37 @@ export class WorkflowRepository {
           }
 
           const clipParts: RawBuilder<unknown>[] = [sql`s.embedding IS NOT NULL`];
+          const negVectors = (condition.negativePrompts ?? [])
+            .map((prompt) => resolvedClipVectors.get(prompt))
+            .filter((vec): vec is string => Boolean(vec));
+          const margin = condition.negativeMargin ?? 0;
+
           if (condition.matchMode === 'all') {
             clipParts.push(
               sql`NOT EXISTS (
                 SELECT 1
                 FROM unnest((${posVectors}::text[])::vector[]) AS pv(vec)
                 WHERE (1 - (s.embedding <=> pv.vec)) < ${condition.minSimilarity}
+              )`,
+            );
+            if (negVectors.length > 0) {
+              clipParts.push(
+                sql`(
+                  (SELECT MAX(1 - (s.embedding <=> pv.vec)) FROM unnest((${posVectors}::text[])::vector[]) AS pv(vec))
+                  - (SELECT MAX(1 - (s.embedding <=> nv.vec)) FROM unnest((${negVectors}::text[])::vector[]) AS nv(vec))
+                ) >= ${margin}`,
+              );
+            }
+          } else if (negVectors.length > 0) {
+            clipParts.push(
+              sql`(
+                SELECT
+                  MAX(1 - (s.embedding <=> pv.vec)) >= ${condition.minSimilarity}
+                  AND (
+                    MAX(1 - (s.embedding <=> pv.vec))
+                    - (SELECT MAX(1 - (s.embedding <=> nv.vec)) FROM unnest((${negVectors}::text[])::vector[]) AS nv(vec))
+                  ) >= ${margin}
+                FROM unnest((${posVectors}::text[])::vector[]) AS pv(vec)
               )`,
             );
           } else {
@@ -980,21 +1005,6 @@ export class WorkflowRepository {
                 WHERE (1 - (s.embedding <=> pv.vec)) >= ${condition.minSimilarity}
               )`,
             );
-          }
-
-          if (condition.negativePrompts && condition.negativePrompts.length > 0) {
-            const negVectors = condition.negativePrompts
-              .map((prompt) => resolvedClipVectors.get(prompt))
-              .filter((vec): vec is string => Boolean(vec));
-            if (negVectors.length > 0) {
-              const margin = condition.negativeMargin ?? 0;
-              clipParts.push(
-                sql`(
-                  (SELECT MAX(1 - (s.embedding <=> pv.vec)) FROM unnest((${posVectors}::text[])::vector[]) AS pv(vec))
-                  - (SELECT MAX(1 - (s.embedding <=> nv.vec)) FROM unnest((${negVectors}::text[])::vector[]) AS nv(vec))
-                ) >= ${margin}`,
-              );
-            }
           }
 
           conditionSqlParts.push(sql`(${sql.join(clipParts, sql` AND `)})`);

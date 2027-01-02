@@ -8,11 +8,13 @@
   import Portal from '#lib/elements/Portal.svelte';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
   import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
   import { createPreloadedQuery, queryClient } from '#lib/queries/client.ts';
   import { getAllPeopleQuery } from '#lib/queries/person.query.ts';
   import { getExploreDataQuery } from '#lib/queries/search.query.ts';
   import { Route } from '#lib/route.ts';
+  import { nsfwDisplaySettings } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl, getPeopleThumbnailUrl, memoryLaneTitle } from '#lib/utils.ts';
   import { getAltText } from '#lib/utils/thumbnail-util.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
@@ -121,7 +123,13 @@
                 <img
                   src={getAssetMediaUrl({ id: item.data.id, size: AssetMediaSize.Thumbnail })}
                   alt={item.value}
-                  class="aspect-square w-full object-cover"
+                  class={[
+                    'aspect-square w-full object-cover',
+                    !authManager.isSharedLink &&
+                      $nsfwDisplaySettings.enabled &&
+                      sensitiveAssetsManager.isSensitive(item.data.id) &&
+                      'scale-110 blur-xl brightness-75',
+                  ]}
                 />
               </div>
               <span
@@ -172,14 +180,20 @@
         {#each recents as item (item.data.id)}
           <button
             type="button"
-            class="relative h-full flex-auto"
+            class="relative h-full flex-auto overflow-hidden rounded-xl"
             onclick={() => onViewAsset(item.data.id)}
             draggable="false"
           >
             <img
               src={getAssetMediaUrl({ id: item.data.id, size: AssetMediaSize.Thumbnail })}
               alt={$getAltText(toTimelineAsset(item.data))}
-              class="size-full min-w-max rounded-xl object-cover"
+              class={[
+                'size-full min-w-max rounded-xl object-cover',
+                !authManager.isSharedLink &&
+                  $nsfwDisplaySettings.enabled &&
+                  sensitiveAssetsManager.isSensitive(item.data.id) &&
+                  'scale-110 blur-xl brightness-75',
+              ]}
             />
           </button>
         {/each}

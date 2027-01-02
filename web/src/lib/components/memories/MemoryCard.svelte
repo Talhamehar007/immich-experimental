@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
+  import { nsfwDisplaySettings } from '#lib/stores/preferences.store.ts';
   import { MemoryType } from '@immich/sdk';
   import { Icon, type CarouselImageItem } from '@immich/ui';
-  import { mdiCakeVariant, mdiHeart } from '@mdi/js';
+  import { mdiCakeVariant, mdiEyeOffOutline, mdiHeart } from '@mdi/js';
   import BirthdayConfetti from './BirthdayConfetti.svelte';
 
   type Props = {
@@ -14,6 +17,9 @@
   const { item, class: className = '' }: Props = $props();
 
   const isBirthday = $derived(item.type === MemoryType.Birthday);
+  const isSensitive = $derived(
+    !authManager.isSharedLink && $nsfwDisplaySettings.enabled && sensitiveAssetsManager.isSensitiveUrl(item.src),
+  );
 
   let confettiCount = $state(0);
 
@@ -21,12 +27,24 @@
 </script>
 
 <a
-  class="group relative me-2 inline-block aspect-3/4 h-54 rounded-xl align-top shadow-sm last:me-0 max-md:h-37.5 md:me-4 md:aspect-4/3 xl:aspect-video {className}"
+  class="group relative me-2 inline-block aspect-3/4 h-54 overflow-hidden rounded-xl align-top shadow-sm last:me-0 max-md:h-37.5 md:me-4 md:aspect-4/3 xl:aspect-video {className}"
   href={item.href}
   onmouseenter={() => isBirthday && confettiCount++}
   data-testid="memory-card"
 >
-  <img class="size-full rounded-xl object-cover" src={item.src} alt={item.alt ?? item.title} draggable="false" />
+  <img
+    class={['size-full rounded-xl object-cover', isSensitive && 'scale-110 blur-xl brightness-75']}
+    src={item.src}
+    alt={item.alt ?? item.title}
+    draggable="false"
+  />
+  {#if isSensitive && $nsfwDisplaySettings.showBadge}
+    <div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20 backdrop-blur-sm">
+      <div class="flex items-center rounded-full bg-black/55 px-2.5 py-1 text-white shadow-sm">
+        <Icon icon={mdiEyeOffOutline} size="18" />
+      </div>
+    </div>
+  {/if}
   {#if item.isSaved}
     <div class="absolute inset-s-2 top-2 p-1">
       <Icon data-testid="favorite-icon" icon={mdiHeart} size="32" class="text-white" />
