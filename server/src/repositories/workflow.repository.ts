@@ -109,6 +109,21 @@ type SmartWorkflowDbRow = {
 
 const escapeLike = (value: string) => value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
 
+const parseJsonArray = <T>(value: unknown): T[] => {
+  if (Array.isArray(value)) {
+    return value as T[];
+  }
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? (parsed as T[]) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+};
+
 const mapSmartWorkflowRow = (row: SmartWorkflowDbRow): SmartWorkflowRecord => ({
   id: row.id,
   ownerId: row.owner_id,
@@ -116,9 +131,9 @@ const mapSmartWorkflowRow = (row: SmartWorkflowDbRow): SmartWorkflowRecord => ({
   description: row.description,
   enabled: row.enabled,
   matchMode: row.match_mode,
-  triggers: Array.isArray(row.triggers) ? row.triggers : [],
-  conditions: Array.isArray(row.conditions) ? row.conditions : [],
-  actions: Array.isArray(row.actions) ? row.actions : [],
+  triggers: parseJsonArray<SmartWorkflowTrigger>(row.triggers),
+  conditions: parseJsonArray<SmartWorkflowCondition>(row.conditions),
+  actions: parseJsonArray<SmartWorkflowAction>(row.actions),
   lastRunAt: row.last_run_at,
   lastMatchedCount: row.last_matched_count,
   lastAppliedCount: row.last_applied_count,
@@ -395,6 +410,16 @@ export class WorkflowRepository {
             ON lumina_asset_sensitivity (asset_id)
             WHERE is_sensitive = true
           `.execute(tx);
+          await sql`
+            UPDATE lumina_smart_workflows
+            SET
+              triggers = CASE WHEN jsonb_typeof(triggers) = 'string' THEN (triggers #>> '{}')::jsonb ELSE triggers END,
+              conditions = CASE WHEN jsonb_typeof(conditions) = 'string' THEN (conditions #>> '{}')::jsonb ELSE conditions END,
+              actions = CASE WHEN jsonb_typeof(actions) = 'string' THEN (actions #>> '{}')::jsonb ELSE actions END
+            WHERE jsonb_typeof(triggers) = 'string'
+               OR jsonb_typeof(conditions) = 'string'
+               OR jsonb_typeof(actions) = 'string'
+          `.execute(tx);
         })
         .catch((error) => {
           this.smartTablesInitPromise = undefined;
@@ -480,7 +505,7 @@ export class WorkflowRepository {
       FROM lumina_smart_workflows
       WHERE owner_id = ${asUuid(ownerId)}
         AND enabled = true
-        AND triggers @> ${triggerJson}::jsonb
+        AND triggers @> (${triggerJson}::text)::jsonb
       ORDER BY created_at ASC
     `.execute(this.db);
     return result.rows.map((row) => mapSmartWorkflowRow(row));
@@ -505,9 +530,9 @@ export class WorkflowRepository {
         ${input.description},
         ${input.enabled},
         ${input.matchMode},
-        ${JSON.stringify(input.triggers)}::jsonb,
-        ${JSON.stringify(input.conditions)}::jsonb,
-        ${JSON.stringify(input.actions)}::jsonb
+        (${JSON.stringify(input.triggers)}::text)::jsonb,
+        (${JSON.stringify(input.conditions)}::text)::jsonb,
+        (${JSON.stringify(input.actions)}::text)::jsonb
       )
       RETURNING
         id,
@@ -546,9 +571,9 @@ export class WorkflowRepository {
         description = ${input.description === undefined ? existing.description : input.description},
         enabled = ${input.enabled ?? existing.enabled},
         match_mode = ${input.matchMode ?? existing.matchMode},
-        triggers = ${JSON.stringify(input.triggers ?? existing.triggers)}::jsonb,
-        conditions = ${JSON.stringify(input.conditions ?? existing.conditions)}::jsonb,
-        actions = ${JSON.stringify(input.actions ?? existing.actions)}::jsonb,
+        triggers = (${JSON.stringify(input.triggers ?? existing.triggers)}::text)::jsonb,
+        conditions = (${JSON.stringify(input.conditions ?? existing.conditions)}::text)::jsonb,
+        actions = (${JSON.stringify(input.actions ?? existing.actions)}::text)::jsonb,
         updated_at = now()
       WHERE id = ${asUuid(id)}
         AND owner_id = ${asUuid(ownerId)}
