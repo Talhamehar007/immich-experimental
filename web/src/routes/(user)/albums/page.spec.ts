@@ -49,6 +49,7 @@ test('renders album cards in a spaced grid with uniform full-height stretching',
   expect(cardLink?.classList.contains('h-full')).toBe(true);
   expect(cardLink?.classList.contains('flex')).toBe(true);
   expect(cardLink?.parentElement?.classList.contains('gap-4')).toBe(true);
+  expect(cardLink?.parentElement?.classList.contains('grid-auto-fill-52')).toBe(true);
 });
 
 test('sidebar lists the three most recently updated albums', async ({ data, render, settle, app }) => {
