@@ -6,6 +6,7 @@
   import ButtonContextMenu from '#lib/components/shared-components/context-menu/ButtonContextMenu.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
   import Timeline from '#lib/components/timeline/Timeline.svelte';
+  import BulkAssetJobMenuItems from '#lib/components/timeline/actions/BulkAssetJobMenuItems.svelte';
   import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
   import SelectAllAction from '#lib/components/timeline/actions/SelectAllAction.svelte';
@@ -67,7 +68,10 @@
       <DownloadAction menuItem />
       <ActionMenuItem action={Actions.ChangeDate} />
       <ActionMenuItem action={Actions.ChangeLocation} />
+      <ActionMenuItem action={Actions.MarkSensitive} />
+      <ActionMenuItem action={Actions.UnmarkSensitive} />
       <DeleteAssetsAction menuItem force onAssetDelete={(assetIds) => timelineManager.removeAssets(assetIds)} />
+      <BulkAssetJobMenuItems actions={Actions} />
     </ButtonContextMenu>
   </AssetSelectControlBar>
 {/if}

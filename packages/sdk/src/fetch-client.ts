@@ -9670,7 +9670,10 @@ export enum AssetJobName {
     RefreshFaces = "refresh-faces",
     RefreshMetadata = "refresh-metadata",
     RegenerateThumbnail = "regenerate-thumbnail",
-    TranscodeVideo = "transcode-video"
+    TranscodeVideo = "transcode-video",
+    RegenerateTrickplay = "regenerate-trickplay",
+    RefreshOcr = "refresh-ocr",
+    RefreshSmartSearch = "refresh-smart-search"
 }
 export enum PersonUserRole {
     Read = "read",

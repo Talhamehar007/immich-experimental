@@ -36,8 +36,8 @@
     text,
     subtitle = '',
     icon,
-    activeColor = 'bg-slate-300',
-    textColor = 'text-immich-fg dark:text-immich-dark-bg',
+    activeColor = 'bg-slate-200 dark:bg-neutral-700/80',
+    textColor = 'text-immich-fg dark:text-immich-dark-fg',
     onClick,
     href,
     disabled = false,
@@ -82,10 +82,10 @@
     onmouseenter={() => ($selectedIdStore = id)}
     onmouseleave={() => ($selectedIdStore = undefined)}
     class={[
-      'flex w-full items-center gap-2 p-4 text-start text-sm font-medium focus:ring-2 focus:outline-none focus:ring-inset',
+      'flex w-full items-center gap-2 p-4 text-start text-sm font-medium transition-colors duration-100 focus:ring-2 focus:outline-none focus:ring-inset',
       textColor,
       disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
-      isActive && !disabled ? activeColor : 'bg-slate-100',
+      isActive && !disabled ? activeColor : 'bg-transparent',
     ]}
   >
     {#if icon}
@@ -95,11 +95,11 @@
       <span class="flex justify-between">
         {text}
         {#if label}
-          <span class="ps-4 text-gray-500">{label}</span>
+          <span class="ps-4 text-gray-500 dark:text-gray-400">{label}</span>
         {/if}
       </span>
       {#if subtitle}
-        <span class="block text-xs text-gray-500">{subtitle}</span>
+        <span class="block text-xs text-gray-500 dark:text-gray-400">{subtitle}</span>
       {/if}
     </span>
   </svelte:element>

@@ -854,6 +854,17 @@ html[data-lumina-theme='lumina-studio'] [data-dialog-content] > div > div {
   box-shadow: var(--studio-shadow-lg), var(--studio-specular);
 }
 
+html[data-lumina-theme='lumina-studio'] [data-context-menu] {
+  background-color: var(--studio-surface);
+  border-color: var(--studio-border-strong);
+  border-radius: 1rem;
+  box-shadow: var(--studio-shadow-lg), var(--studio-specular);
+}
+
+html[data-lumina-theme='lumina-studio'] [data-context-menu] hr {
+  border-color: var(--studio-border-subtle);
+}
+
 html[data-lumina-theme='lumina-studio'] .immich-form-input {
   border-radius: 0.8rem;
   background-color: var(--studio-surface);

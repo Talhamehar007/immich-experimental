@@ -73,6 +73,9 @@ export enum AssetJobName {
   REFRESH_METADATA = 'refresh-metadata',
   REGENERATE_THUMBNAIL = 'regenerate-thumbnail',
   TRANSCODE_VIDEO = 'transcode-video',
+  REGENERATE_TRICKPLAY = 'regenerate-trickplay',
+  REFRESH_OCR = 'refresh-ocr',
+  REFRESH_SMART_SEARCH = 'refresh-smart-search',
 }
 
 const AssetJobNameSchema = z.enum(AssetJobName).describe('Job name').meta({ id: 'AssetJobName' });

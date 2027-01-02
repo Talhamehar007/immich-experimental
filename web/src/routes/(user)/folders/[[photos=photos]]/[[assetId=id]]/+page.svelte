@@ -9,6 +9,7 @@
   import TreeItems from '#lib/components/shared-components/tree/TreeItems.svelte';
   import Sidebar from '#lib/components/sidebar/Sidebar.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
+  import BulkAssetJobMenuItems from '#lib/components/timeline/actions/BulkAssetJobMenuItems.svelte';
   import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
   import SetVisibilityAction from '#lib/components/timeline/actions/SetVisibilityAction.svelte';
@@ -157,13 +158,11 @@
         <ActionMenuItem action={Actions.Archive} />
         <ActionMenuItem action={Actions.Unarchive} />
         <SetVisibilityAction menuItem onVisibilitySet={handleSetVisibility} />
+        <ActionMenuItem action={Actions.MarkSensitive} />
+        <ActionMenuItem action={Actions.UnmarkSensitive} />
         <ActionMenuItem action={Actions.Tag} />
         <DeleteAssetsAction menuItem onAssetDelete={triggerAssetUpdate} onUndoDelete={triggerAssetUpdate} />
-        <hr />
-
-        <ActionMenuItem action={Actions.RegenerateThumbnailJob} />
-        <ActionMenuItem action={Actions.RefreshMetadataJob} />
-        <ActionMenuItem action={Actions.TranscodeVideoJob} />
+        <BulkAssetJobMenuItems actions={Actions} />
       </ButtonContextMenu>
     </AssetSelectControlBar>
   </div>

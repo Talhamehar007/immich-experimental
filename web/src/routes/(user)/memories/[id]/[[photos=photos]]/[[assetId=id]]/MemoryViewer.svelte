@@ -7,6 +7,7 @@
   import MenuOption from '#lib/components/shared-components/context-menu/MenuOption.svelte';
   import GalleryViewer from '#lib/components/shared-components/gallery-viewer/GalleryViewer.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
+  import BulkAssetJobMenuItems from '#lib/components/timeline/actions/BulkAssetJobMenuItems.svelte';
   import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
@@ -314,8 +315,11 @@
         <ActionMenuItem action={Actions.ChangeDescription} />
         <ActionMenuItem action={Actions.ChangeLocation} />
         <ActionMenuItem action={Actions.Archive} />
+        <ActionMenuItem action={Actions.MarkSensitive} />
+        <ActionMenuItem action={Actions.UnmarkSensitive} />
         <ActionMenuItem action={Actions.Tag} />
         <DeleteAssetsAction menuItem onAssetDelete={handleHideAssets} />
+        <BulkAssetJobMenuItems actions={Actions} />
       </ButtonContextMenu>
     </AssetSelectControlBar>
   </div>

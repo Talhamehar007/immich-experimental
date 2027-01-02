@@ -551,6 +551,21 @@ export class AssetService extends BaseService {
           jobs.push({ name: JobName.AssetEncodeVideo, data: { id } });
           break;
         }
+
+        case AssetJobName.REGENERATE_TRICKPLAY: {
+          jobs.push({ name: JobName.AssetGenerateTrickplay, data: { id, force: true } });
+          break;
+        }
+
+        case AssetJobName.REFRESH_OCR: {
+          jobs.push({ name: JobName.Ocr, data: { id } });
+          break;
+        }
+
+        case AssetJobName.REFRESH_SMART_SEARCH: {
+          jobs.push({ name: JobName.SmartSearch, data: { id } });
+          break;
+        }
       }
     }
 

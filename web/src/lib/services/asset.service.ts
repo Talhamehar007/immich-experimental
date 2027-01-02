@@ -3,6 +3,7 @@ import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manage
 import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { eventManager } from '#lib/managers/event-manager.svelte.ts';
+import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
 import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
 import AssetAddToAlbumModal from '#lib/modals/AssetAddToAlbumModal.svelte';
 import AssetDeleteConfirmModal from '#lib/modals/AssetDeleteConfirmModal.svelte';
@@ -51,12 +52,16 @@ import {
   mdiCogRefreshOutline,
   mdiCompare,
   mdiContentCopy,
+  mdiCreationOutline,
   mdiDatabaseRefreshOutline,
   mdiDeleteForeverOutline,
   mdiDeleteOutline,
   mdiDownload,
   mdiDownloadBox,
+  mdiEyeOffOutline,
+  mdiEyeOutline,
   mdiFaceRecognition,
+  mdiFilmstripBoxMultiple,
   mdiHeadSyncOutline,
   mdiHeart,
   mdiHeartMinusOutline,
@@ -79,6 +84,7 @@ import {
   mdiTagMultipleOutline,
   mdiTagPlusOutline,
   mdiText,
+  mdiTextRecognition,
   mdiTune,
 } from '@mdi/js';
 import { DateTime } from 'luxon';
@@ -209,6 +215,24 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
     onAction: () => handleFavoriteAssets(ownedAssets, false),
   };
 
+  const MarkSensitive: ActionItem = {
+    title: $t('mark_as_sensitive'),
+    icon: mdiEyeOffOutline,
+    $if: () =>
+      assetMultiSelectManager.isAllUserOwned &&
+      ownedAssets.some((asset) => !sensitiveAssetsManager.isSensitive(asset.id)),
+    onAction: () => handleBulkSetSensitive(ownedAssets, true),
+  };
+
+  const UnmarkSensitive: ActionItem = {
+    title: $t('remove_sensitive_blur'),
+    icon: mdiEyeOutline,
+    $if: () =>
+      assetMultiSelectManager.isAllUserOwned &&
+      ownedAssets.some((asset) => sensitiveAssetsManager.isSensitive(asset.id)),
+    onAction: () => handleBulkSetSensitive(ownedAssets, false),
+  };
+
   const RefreshFacesJob: ActionItem = {
     title: $t('refresh_faces'),
     icon: mdiHeadSyncOutline,
@@ -227,11 +251,36 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
     onAction: () => onAction(AssetJobName.RegenerateThumbnail),
   };
 
+  const RefreshSmartSearchJob: ActionItem = {
+    title: $t('refresh_smart_search'),
+    icon: mdiCreationOutline,
+    onAction: () => onAction(AssetJobName.RefreshSmartSearch),
+  };
+
+  const RefreshOcrJob: ActionItem = {
+    title: $t('refresh_ocr'),
+    icon: mdiTextRecognition,
+    onAction: () => onAction(AssetJobName.RefreshOcr),
+  };
+
   const TranscodeVideoJob: ActionItem = {
     title: $t('refresh_encoded_videos'),
     icon: mdiCogRefreshOutline,
     onAction: () => onAction(AssetJobName.TranscodeVideo),
     $if: () => ownedAssets.every((asset) => asset.isVideo),
+  };
+
+  const RegenerateTrickplayJob: ActionItem = {
+    title: $t('refresh_trickplay'),
+    icon: mdiFilmstripBoxMultiple,
+    onAction: async () => {
+      const videoIds = ownedAssets.filter((asset) => asset.isVideo).map(({ id }) => id);
+      if (videoIds.length > 0) {
+        await handleRunAssetJob({ name: AssetJobName.RegenerateTrickplay, assetIds: videoIds });
+        assetMultiSelectManager.clear();
+      }
+    },
+    $if: () => ownedAssets.some((asset) => asset.isVideo),
   };
 
   return {
@@ -242,14 +291,19 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
     ChangeLocation,
     CreateSharedLink,
     Favorite,
+    MarkSensitive,
     RemoveFromAlbum,
     Tag,
     Unarchive,
     Unfavorite,
+    UnmarkSensitive,
     RefreshFacesJob,
     RefreshMetadataJob,
     RegenerateThumbnailJob,
+    RefreshSmartSearchJob,
+    RefreshOcrJob,
     TranscodeVideoJob,
+    RegenerateTrickplayJob,
   };
 };
 
@@ -480,6 +534,20 @@ export const getAssetActions = (
     onAction: () => handleToggleLocked(asset),
   };
 
+  const MarkSensitive: ActionItem = {
+    title: $t('mark_as_sensitive'),
+    icon: mdiEyeOffOutline,
+    $if: () => !sharedLink && isOwner && !sensitiveAssetsManager.isSensitive(asset.id),
+    onAction: () => handleSetSensitive(asset, true),
+  };
+
+  const UnmarkSensitive: ActionItem = {
+    title: $t('remove_sensitive_blur'),
+    icon: mdiEyeOutline,
+    $if: () => !sharedLink && isOwner && sensitiveAssetsManager.isSensitive(asset.id),
+    onAction: () => handleSetSensitive(asset, false),
+  };
+
   const SetProfilePicture: ActionItem = {
     title: $t('set_as_profile_picture'),
     icon: mdiAccountCircleOutline,
@@ -520,10 +588,29 @@ export const getAssetActions = (
     onAction: () => handleRunAssetJob({ name: AssetJobName.RegenerateThumbnail, assetIds: [asset.id] }),
   };
 
+  const RefreshSmartSearchJob: ActionItem = {
+    title: $t('refresh_smart_search'),
+    icon: mdiCreationOutline,
+    onAction: () => handleRunAssetJob({ name: AssetJobName.RefreshSmartSearch, assetIds: [asset.id] }),
+  };
+
+  const RefreshOcrJob: ActionItem = {
+    title: $t('refresh_ocr'),
+    icon: mdiTextRecognition,
+    onAction: () => handleRunAssetJob({ name: AssetJobName.RefreshOcr, assetIds: [asset.id] }),
+  };
+
   const TranscodeVideoJob: ActionItem = {
     title: $t('refresh_encoded_videos'),
     icon: mdiCogRefreshOutline,
     onAction: () => handleRunAssetJob({ name: AssetJobName.TranscodeVideo, assetIds: [asset.id] }),
+    $if: () => asset.type === AssetTypeEnum.Video,
+  };
+
+  const RegenerateTrickplayJob: ActionItem = {
+    title: $t('refresh_trickplay'),
+    icon: mdiFilmstripBoxMultiple,
+    onAction: () => handleRunAssetJob({ name: AssetJobName.RegenerateTrickplay, assetIds: [asset.id] }),
     $if: () => asset.type === AssetTypeEnum.Video,
   };
 
@@ -555,13 +642,18 @@ export const getAssetActions = (
     Unarchive,
     Lock,
     Unlock,
+    MarkSensitive,
+    UnmarkSensitive,
     SetProfilePicture,
     ViewInTimeline,
     ViewSimilar,
     RefreshFacesJob,
     RefreshMetadataJob,
     RegenerateThumbnailJob,
+    RefreshSmartSearchJob,
+    RefreshOcrJob,
     TranscodeVideoJob,
+    RegenerateTrickplayJob,
   };
 };
 
@@ -880,9 +972,42 @@ const getAssetJobMessage = ($t: MessageFormatter, job: AssetJobName) => {
     [AssetJobName.RefreshMetadata]: $t('refreshing_metadata'),
     [AssetJobName.RegenerateThumbnail]: $t('regenerating_thumbnails'),
     [AssetJobName.TranscodeVideo]: $t('refreshing_encoded_video'),
+    [AssetJobName.RegenerateTrickplay]: $t('refreshing_trickplay'),
+    [AssetJobName.RefreshOcr]: $t('refreshing_ocr'),
+    [AssetJobName.RefreshSmartSearch]: $t('refreshing_smart_search'),
   };
 
   return messages[job];
+};
+
+const handleSetSensitive = async (asset: AssetResponseDto, isSensitive: boolean) => {
+  const $t = await getFormatter();
+  try {
+    const updated = await sensitiveAssetsManager.setSensitive(asset.id, isSensitive);
+    toastManager.info(updated.isSensitive ? $t('sensitive_thumbnail_enabled') : $t('sensitive_thumbnail_disabled'));
+  } catch (error) {
+    handleError(error, $t('errors.cant_apply_changes'));
+  }
+};
+
+const handleBulkSetSensitive = async (assets: TimelineAsset[], isSensitive: boolean) => {
+  const $t = await getFormatter();
+  const ids = assets.map(({ id }) => id);
+  if (ids.length === 0) {
+    return;
+  }
+
+  try {
+    await sensitiveAssetsManager.setBulkSensitive(ids, isSensitive);
+    toastManager.info(
+      $t(isSensitive ? 'sensitive_thumbnails_enabled' : 'sensitive_thumbnails_disabled', {
+        values: { count: ids.length },
+      }),
+    );
+    assetMultiSelectManager.clear();
+  } catch (error) {
+    handleError(error, $t('errors.cant_apply_changes'));
+  }
 };
 
 const handleRunAssetJob = async (dto: AssetJobsDto) => {

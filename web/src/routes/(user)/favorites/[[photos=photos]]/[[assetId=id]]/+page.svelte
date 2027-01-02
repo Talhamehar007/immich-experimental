@@ -5,6 +5,7 @@
   import ButtonContextMenu from '#lib/components/shared-components/context-menu/ButtonContextMenu.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
   import Timeline from '#lib/components/timeline/Timeline.svelte';
+  import BulkAssetJobMenuItems from '#lib/components/timeline/actions/BulkAssetJobMenuItems.svelte';
   import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
   import SelectAllAction from '#lib/components/timeline/actions/SelectAllAction.svelte';
@@ -65,11 +66,14 @@
       <ActionMenuItem action={Actions.Unarchive} />
       <ActionMenuItem action={Actions.Tag} />
       <SetVisibilityAction menuItem onVisibilitySet={handleSetVisibility} />
+      <ActionMenuItem action={Actions.MarkSensitive} />
+      <ActionMenuItem action={Actions.UnmarkSensitive} />
       <DeleteAssetsAction
         menuItem
         onAssetDelete={(assetIds) => timelineManager.removeAssets(assetIds)}
         onUndoDelete={(assets) => timelineManager.upsertAssets(assets)}
       />
+      <BulkAssetJobMenuItems actions={Actions} />
     </ButtonContextMenu>
   </AssetSelectControlBar>
 {/if}

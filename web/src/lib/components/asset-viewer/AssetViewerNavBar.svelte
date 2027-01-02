@@ -143,6 +143,8 @@
         <ActionMenuItem action={Actions.ViewSimilar} />
         <ActionMenuItem action={Actions.Lock} />
         <ActionMenuItem action={Actions.Unlock} />
+        <ActionMenuItem action={Actions.MarkSensitive} />
+        <ActionMenuItem action={Actions.UnmarkSensitive} />
 
         <ActionMenuItem action={PlayOriginalVideo} disabled={publicConfig.ffmpeg.realtime.enabled} />
 
@@ -151,7 +153,10 @@
           <ActionMenuItem action={Actions.RefreshFacesJob} />
           <ActionMenuItem action={Actions.RefreshMetadataJob} />
           <ActionMenuItem action={Actions.RegenerateThumbnailJob} />
+          <ActionMenuItem action={Actions.RefreshSmartSearchJob} />
+          <ActionMenuItem action={Actions.RefreshOcrJob} />
           <ActionMenuItem action={Actions.TranscodeVideoJob} />
+          <ActionMenuItem action={Actions.RegenerateTrickplayJob} />
         {/if}
       </ButtonContextMenu>
     {/if}

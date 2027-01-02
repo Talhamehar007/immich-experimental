@@ -46,4 +46,26 @@ describe('SensitiveAssetsManager', () => {
     });
     expect(sensitiveAssetsManager.isSensitive(asset1)).toBe(true);
   });
+
+  test('bulk sets sensitive state and reverts on API error', async ({ api }) => {
+    await authManager.load();
+
+    const response = await sensitiveAssetsManager.setBulkSensitive([asset1, asset2, asset1], true);
+    expect(response.appliedCount).toBe(2);
+    expect(api.bulkSetAssetSensitivity).toHaveBeenCalledWith({
+      body: { assetIds: [asset1, asset2], isSensitive: true },
+    });
+    expect(sensitiveAssetsManager.isSensitive(asset1)).toBe(true);
+    expect(sensitiveAssetsManager.isSensitive(asset2)).toBe(true);
+
+    api.on({
+      bulkSetAssetSensitivity: () => ({ status: 500, json: { message: 'server error' } }),
+    });
+    await expect(sensitiveAssetsManager.setBulkSensitive([asset1, asset3], false)).rejects.toThrow();
+    expect(api.bulkSetAssetSensitivity).toHaveBeenCalledWith({
+      body: { assetIds: [asset1, asset3], isSensitive: false },
+    });
+    expect(sensitiveAssetsManager.isSensitive(asset1)).toBe(true);
+    expect(sensitiveAssetsManager.isSensitive(asset3)).toBe(false);
+  });
 });

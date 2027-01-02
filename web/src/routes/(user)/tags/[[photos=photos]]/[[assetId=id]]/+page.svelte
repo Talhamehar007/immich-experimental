@@ -8,6 +8,7 @@
   import Sidebar from '#lib/components/sidebar/Sidebar.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
   import Timeline from '#lib/components/timeline/Timeline.svelte';
+  import BulkAssetJobMenuItems from '#lib/components/timeline/actions/BulkAssetJobMenuItems.svelte';
   import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
   import SelectAllAction from '#lib/components/timeline/actions/SelectAllAction.svelte';
@@ -104,6 +105,9 @@
             onUndoDelete={(assets) => timelineManager.upsertAssets(assets)}
           />
           <SetVisibilityAction menuItem onVisibilitySet={handleSetVisibility} />
+          <ActionMenuItem action={Actions.MarkSensitive} />
+          <ActionMenuItem action={Actions.UnmarkSensitive} />
+          <BulkAssetJobMenuItems actions={Actions} />
         </ButtonContextMenu>
       </AssetSelectControlBar>
     </div>

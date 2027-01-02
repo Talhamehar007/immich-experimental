@@ -23986,7 +23986,10 @@
           "refresh-faces",
           "refresh-metadata",
           "regenerate-thumbnail",
-          "transcode-video"
+          "transcode-video",
+          "regenerate-trickplay",
+          "refresh-ocr",
+          "refresh-smart-search"
         ],
         "type": "string"
       },

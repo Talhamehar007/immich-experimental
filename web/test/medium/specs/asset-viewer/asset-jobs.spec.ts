@@ -14,7 +14,10 @@ test('runs each asset job from the viewer', async ({ page, data, api, app }) => 
     { action: 'refresh_faces', name: AssetJobName.RefreshFaces, toast: 'refreshing_faces' },
     { action: 'refresh_metadata', name: AssetJobName.RefreshMetadata, toast: 'refreshing_metadata' },
     { action: 'refresh_thumbnails', name: AssetJobName.RegenerateThumbnail, toast: 'regenerating_thumbnails' },
+    { action: 'refresh_smart_search', name: AssetJobName.RefreshSmartSearch, toast: 'refreshing_smart_search' },
+    { action: 'refresh_ocr', name: AssetJobName.RefreshOcr, toast: 'refreshing_ocr' },
     { action: 'refresh_encoded_videos', name: AssetJobName.TranscodeVideo, toast: 'refreshing_encoded_video' },
+    { action: 'refresh_trickplay', name: AssetJobName.RegenerateTrickplay, toast: 'refreshing_trickplay' },
   ]) {
     await app.viewer.runJob(action);
 

@@ -63,15 +63,17 @@
 
 <div
   bind:this={menuScrollView}
+  data-context-menu
   class={[
-    'fixed z-70 w-max max-w-75 min-w-50 immich-scrollbar rounded-lg bg-slate-100 shadow-lg duration-250 ease-in-out',
+    'fixed z-70 w-max max-w-75 min-w-50 immich-scrollbar rounded-lg bg-slate-100 text-immich-fg shadow-lg duration-250 ease-in-out dark:bg-immich-dark-gray dark:text-immich-dark-fg dark:shadow-2xl',
+    isVisible ? 'border border-slate-200/80 dark:border-neutral-700/80' : 'pointer-events-none border-0',
     position.needScrollBar ? 'overflow-auto' : 'overflow-hidden',
   ]}
   style:left="{position.left}px"
   style:top="{position.top}px"
   style:max-height={isVisible ? `${position.maxHeight}px` : '0px'}
   style:transition-property="max-height"
-  style:scrollbar-color="rgba(85, 86, 87, 0.408) transparent"
+  style:scrollbar-color="rgba(128, 128, 128, 0.45) transparent"
   {@attach clickOutside({ onOutclick: onClose })}
   tabindex="-1"
 >
@@ -81,7 +83,7 @@
     aria-label={ariaLabel}
     aria-labelledby={ariaLabelledBy}
     bind:this={menuElement}
-    class="flex flex-col outline-none"
+    class="flex flex-col outline-none [&_hr]:my-1 [&_hr]:border-slate-200 dark:[&_hr]:border-neutral-700"
     role="menu"
     tabindex="-1"
   >
