@@ -12,6 +12,7 @@
     mdiCogOutline,
     mdiDevices,
     mdiDownload,
+    mdiEyeOffOutline,
     mdiFeatureSearchOutline,
     mdiFormTextboxPassword,
     mdiKeyOutline,
@@ -28,6 +29,7 @@
   import DownloadSettings from './DownloadSettings.svelte';
   import FeatureSettings from './FeatureSettings.svelte';
   import NotificationsSettings from './NotificationsSettings.svelte';
+  import NsfwSettings from './NsfwSettings.svelte';
   import OAuthSettings from './OAuthSettings.svelte';
   import PinCodeSettings from './PinCodeSettings.svelte';
   import SharingSettings from './SharingSettings.svelte';
@@ -94,6 +96,15 @@
   subtitle={$t('features_setting_description')}
 >
   <FeatureSettings />
+</SettingAccordion>
+
+<SettingAccordion
+  icon={mdiEyeOffOutline}
+  key="nsfw-settings"
+  title={$t('nsfw_settings')}
+  subtitle={$t('nsfw_settings_description')}
+>
+  <NsfwSettings />
 </SettingAccordion>
 
 <SettingAccordion

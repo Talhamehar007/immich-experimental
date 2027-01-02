@@ -5,7 +5,7 @@
   import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
-  import { locale, playVideoThumbnailOnHover } from '#lib/stores/preferences.store.ts';
+  import { locale, nsfwDisplaySettings, playVideoThumbnailOnHover } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl, getAssetPlaybackUrl } from '#lib/utils.ts';
   import { moveFocus } from '#lib/utils/focus-util.ts';
   import { currentUrlReplaceAssetId } from '#lib/utils/navigation.ts';
@@ -94,7 +94,39 @@
 
   let width = $derived(thumbnailSize || thumbnailWidth || 235);
   let height = $derived(thumbnailSize || thumbnailHeight || 235);
-  let isSensitive = $derived(!authManager.isSharedLink && sensitiveAssetsManager.isSensitive(asset.id));
+  let isMarkedSensitive = $derived(!authManager.isSharedLink && sensitiveAssetsManager.isSensitive(asset.id));
+  let isSensitive = $derived(
+    isMarkedSensitive && $nsfwDisplaySettings.enabled && !($nsfwDisplaySettings.revealOnHover && mouseOver),
+  );
+  let sensitiveBlurClass = $derived.by(() => {
+    if (!isSensitive) {
+      return '';
+    }
+    switch ($nsfwDisplaySettings.intensity) {
+      case 'subtle': {
+        return 'scale-105 blur-md brightness-90 transition-all duration-200';
+      }
+      case 'medium': {
+        return 'scale-108 blur-lg brightness-80 transition-all duration-200';
+      }
+      case 'strong': {
+        return 'scale-110 blur-xl brightness-75 transition-all duration-200';
+      }
+    }
+  });
+  let sensitiveOverlayBlurClass = $derived.by(() => {
+    switch ($nsfwDisplaySettings.intensity) {
+      case 'subtle': {
+        return 'bg-black/10 backdrop-blur-xs';
+      }
+      case 'medium': {
+        return 'bg-black/20 backdrop-blur-sm';
+      }
+      case 'strong': {
+        return 'bg-black/25 backdrop-blur-md';
+      }
+    }
+  });
 
   let assetOwner = $derived(albumUsers?.find((user) => user.id === asset.ownerId) ?? null);
 
@@ -284,11 +316,7 @@
   <div class="group absolute inset-y-0" style:width="inherit" style:height="inherit">
     <div class={['absolute size-full bg-transparent transition-transform select-none', { 'scale-[0.85]': selected }]}>
       <ImageThumbnail
-        class={[
-          'absolute group-focus-visible:rounded-lg',
-          isSensitive && 'scale-110 blur-xl brightness-75 transition-all duration-200',
-          imageClass,
-        ]}
+        class={['absolute group-focus-visible:rounded-lg', sensitiveBlurClass, imageClass]}
         brokenAssetClass={['z-1 absolute group-focus-visible:rounded-lg', brokenAssetClass]}
         url={getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Thumbnail, cacheKey: asset.thumbhash })}
         altText={$getAltText(asset)}
@@ -303,7 +331,7 @@
       {#if asset.isVideo}
         <div class="pointer-events-none absolute size-full group-focus-visible:rounded-lg">
           <VideoThumbnail
-            class={['group-focus-visible:rounded-lg', isSensitive && 'scale-110 blur-xl brightness-75']}
+            class={['group-focus-visible:rounded-lg', sensitiveBlurClass]}
             url={getAssetPlaybackUrl({ id: asset.id, cacheKey: asset.thumbhash })}
             enablePlayback={mouseOver && $playVideoThumbnailOnHover && !isSensitive}
             curve={selected}
@@ -314,7 +342,7 @@
       {:else if asset.isImage && asset.livePhotoVideoId}
         <div class="pointer-events-none absolute size-full group-focus-visible:rounded-lg">
           <VideoThumbnail
-            class={['group-focus-visible:rounded-lg', isSensitive && 'scale-110 blur-xl brightness-75']}
+            class={['group-focus-visible:rounded-lg', sensitiveBlurClass]}
             url={getAssetPlaybackUrl({ id: asset.livePhotoVideoId, cacheKey: asset.thumbhash })}
             enablePlayback={mouseOver && $playVideoThumbnailOnHover && !isSensitive}
             pauseIcon={mdiMotionPauseOutline}
@@ -346,7 +374,7 @@
           class={[
             'absolute top-0 object-cover group-focus-visible:rounded-lg',
             { 'rounded-xl': selected },
-            isSensitive && 'scale-110 blur-xl brightness-75',
+            sensitiveBlurClass,
           ]}
           style="width: {width}px; height: {height}px"
           draggable="false"
@@ -357,11 +385,16 @@
       {#if isSensitive}
         <div
           data-testid="sensitive-blur-overlay"
-          class="pointer-events-none absolute inset-0 z-1 flex items-center justify-center bg-black/25 backdrop-blur-md"
+          class={[
+            'pointer-events-none absolute inset-0 z-1 flex items-center justify-center',
+            sensitiveOverlayBlurClass,
+          ]}
         >
-          <div class="flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-white shadow-sm">
-            <Icon icon={mdiEyeOffOutline} size="16" />
-          </div>
+          {#if $nsfwDisplaySettings.showBadge}
+            <div class="flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-white shadow-sm">
+              <Icon icon={mdiEyeOffOutline} size="16" />
+            </div>
+          {/if}
         </div>
       {/if}
 

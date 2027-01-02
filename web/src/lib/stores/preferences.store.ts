@@ -148,3 +148,24 @@ export const showBackupsInSidebar = persisted<boolean>('show-backups-in-sidebar'
 export const videoViewerMuted = persisted<boolean>('video-viewer-muted', false, {});
 
 export const videoViewerVolume = persisted<number>('video-viewer-volume', 1, {});
+
+export type NsfwBlurIntensity = 'subtle' | 'medium' | 'strong';
+
+export interface NsfwDisplaySettings {
+  enabled: boolean;
+  intensity: NsfwBlurIntensity;
+  revealOnHover: boolean;
+  showBadge: boolean;
+}
+
+export const defaultNsfwDisplaySettings: NsfwDisplaySettings = {
+  enabled: true,
+  intensity: 'strong',
+  revealOnHover: false,
+  showBadge: true,
+};
+
+export const nsfwDisplaySettings = persistedObject<NsfwDisplaySettings>(
+  'nsfw-display-settings',
+  defaultNsfwDisplaySettings,
+);

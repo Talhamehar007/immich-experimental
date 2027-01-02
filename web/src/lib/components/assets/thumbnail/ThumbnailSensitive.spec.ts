@@ -1,6 +1,7 @@
 import Thumbnail from '#lib/components/assets/thumbnail/Thumbnail.svelte';
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
 import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
+import { defaultNsfwDisplaySettings, nsfwDisplaySettings } from '#lib/stores/preferences.store.ts';
 import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
 import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
@@ -9,9 +10,10 @@ import { render } from 'vitest-browser-svelte';
 
 afterEach(() => {
   sensitiveAssetsManager.reset();
+  nsfwDisplaySettings.set({ ...defaultNsfwDisplaySettings });
 });
 
-test('blurs sensitive asset thumbnail and clears blur when unmarked', async ({ settle }) => {
+test('blurs sensitive asset thumbnail and respects master NSFW blur toggle', async ({ settle }) => {
   await authManager.load();
   const asset = toTimelineAsset(factory.asset());
 
@@ -21,6 +23,16 @@ test('blurs sensitive asset thumbnail and clears blur when unmarked', async ({ s
   await expect.element(screen.getByTestId('sensitive-blur-overlay')).not.toBeInTheDocument();
 
   sensitiveAssetsManager.ids.add(asset.id);
+  await settle();
+
+  await expect.element(screen.getByTestId('sensitive-blur-overlay')).toBeVisible();
+
+  nsfwDisplaySettings.set({ ...defaultNsfwDisplaySettings, enabled: false });
+  await settle();
+
+  await expect.element(screen.getByTestId('sensitive-blur-overlay')).not.toBeInTheDocument();
+
+  nsfwDisplaySettings.set({ ...defaultNsfwDisplaySettings, enabled: true });
   await settle();
 
   await expect.element(screen.getByTestId('sensitive-blur-overlay')).toBeVisible();
