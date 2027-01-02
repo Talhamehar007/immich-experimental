@@ -200,3 +200,40 @@
     @apply bg-subtle rounded-lg;
   }
 }
+
+@media (min-width: 768px) {
+  #sidebar div:has(> a.rounded-e-full) > button[type='button'] {
+    top: 50%;
+    transform: translateY(-50%);
+    inset-inline-start: 0.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.4rem;
+    height: 1.65rem;
+    margin-inline-end: 0;
+    padding: 0;
+    border-radius: 0.45rem;
+    color: inherit;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+
+  #sidebar div:has(> a.rounded-e-full) > button[type='button']:hover {
+    background-color: color-mix(in oklab, currentColor 12%, transparent);
+    color: var(--immich-ui-primary-500);
+  }
+
+  #sidebar div:has(> a.rounded-e-full[aria-current='page']) > button[type='button'] {
+    color: var(--immich-ui-primary-500);
+  }
+
+  #sidebar div:has(> a.rounded-e-full[aria-current='page']) > button[type='button']:hover {
+    background-color: color-mix(in oklab, var(--immich-ui-primary-500) 18%, transparent);
+  }
+
+  #sidebar div:has(> button[type='button']) > a.rounded-e-full {
+    padding-inline-start: 1.85rem;
+  }
+}
