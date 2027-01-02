@@ -33,8 +33,8 @@ RUN --mount=type=cache,id=pnpm,target=/buildcache/pnpm-store \
 
 FROM ghcr.io/immich-app/immich-server:v4
 
-ARG BUILD_ID=lumina-v0.11.0
-ARG BUILD_IMAGE=lumina-server:v0.11.0
+ARG BUILD_ID=lumina-v0.11.1
+ARG BUILD_IMAGE=lumina-server:v0.11.1
 ARG BUILD_SOURCE_REF=main
 ARG BUILD_SOURCE_COMMIT=unknown
 

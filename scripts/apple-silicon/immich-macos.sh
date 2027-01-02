@@ -330,7 +330,7 @@ ensure_build_data_links() {
 
 export_build_metadata() {
   local release_tag
-  release_tag="$(git -C "${REPO_ROOT}" describe --tags --abbrev=0 --match 'v0.[0-9]*.[0-9]*' 2>/dev/null || printf '%s\n' "v0.11.0")"
+  release_tag="$(git -C "${REPO_ROOT}" describe --tags --abbrev=0 --match 'v0.[0-9]*.[0-9]*' 2>/dev/null || printf '%s\n' "v0.11.1")"
   local source_ref
   source_ref="$(git -C "${REPO_ROOT}" rev-parse --abbrev-ref HEAD 2>/dev/null || printf '%s\n' "main")"
   local source_commit
