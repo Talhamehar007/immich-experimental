@@ -42,8 +42,8 @@ test('renders album cards in a spaced grid with uniform full-height stretching',
   await expect.element(longCard).toBeVisible();
 
   await expect.element(shortCard).toHaveClass('flex');
-  await expect.element(shortCard).toHaveClass('h-full');
-  await expect.element(longCard).toHaveClass('h-full');
+  await expect.element(shortCard).toHaveClass('size-full');
+  await expect.element(longCard).toHaveClass('size-full');
 
   const cardLink = shortCard.element().closest('a');
   expect(cardLink?.classList.contains('h-full')).toBe(true);
@@ -89,6 +89,21 @@ test('sidebar is closed and inert on a narrow screen', async ({ render, app }) =
 
   expect(app.sidebar.root.element()).toHaveProperty('inert', true);
   await page.viewport(1280, 720);
+});
+
+test('renders a high-contrast pin badge on pinned album cards', async ({ data, render, app }) => {
+  data.addAlbums([
+    factory.album({ albumName: 'Pinned', isPinned: true }),
+    factory.album({ albumName: 'Regular', isPinned: false }),
+  ]);
+
+  await render(Page, load);
+
+  const pinnedBadge = app.albums.card('Pinned').getByTestId('pinned-album-badge');
+  await expect.element(pinnedBadge).toBeVisible();
+  await expect.element(pinnedBadge).toHaveClass('size-7');
+  await expect.element(pinnedBadge).toHaveClass('text-white');
+  await expect.element(app.albums.card('Regular').getByTestId('pinned-album-badge')).not.toBeInTheDocument();
 });
 
 test('sidebar left open closes again when a narrow page renders', async ({ render }) => {

@@ -29,7 +29,7 @@
 </script>
 
 <div
-  class="group relative flex h-full w-full flex-col rounded-2xl border border-transparent p-5 hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-800 dark:hover:bg-gray-900"
+  class="group relative flex size-full flex-col rounded-2xl border border-transparent p-5 hover:border-gray-200 hover:bg-gray-100 dark:hover:border-gray-800 dark:hover:bg-gray-900"
   data-testid="album-card"
 >
   {#if contextMenuItems}
@@ -52,10 +52,14 @@
     <AlbumCover {album} {preload} class="transition-all duration-300 hover:shadow-lg" />
     {#if album.isPinned}
       <span
-        class="absolute inset-e-1.5 top-1.5 z-10 rounded-full bg-white/90 p-0.5 shadow-sm"
+        class={[
+          'absolute inset-e-2.5 top-2.5 z-10 flex size-7 items-center justify-center rounded-full bg-neutral-950/80 text-white shadow-md ring-1 ring-white/30 backdrop-blur-sm transition-opacity duration-150',
+          contextMenuItems && 'group-focus-within:opacity-0 group-hover:opacity-0',
+        ]}
         title={$t('pinned_album')}
+        data-testid="pinned-album-badge"
       >
-        <Icon icon={mdiPin} size="1em" />
+        <Icon icon={mdiPin} size="16" />
       </span>
     {/if}
   </div>

@@ -61,7 +61,7 @@
       />
     {/if}
     {#if album.isPinned}
-      <Icon icon={mdiPin} size="16" class="ms-1 inline opacity-70" title={$t('pinned_album')} />
+      <Icon icon={mdiPin} size="16" class="ms-1 inline text-primary" title={$t('pinned_album')} />
     {/if}
   </td>
   <td class="text-md text-center text-ellipsis sm:w-2/12 md:w-2/12 xl:w-[15%] 2xl:w-[12%]">
