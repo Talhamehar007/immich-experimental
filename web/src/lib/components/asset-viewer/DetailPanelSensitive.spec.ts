@@ -20,7 +20,7 @@ test('renders Yes/No sensitive toggle switch and flips state with manual overrid
   const toggle = screen.getByTestId('sensitive-toggle');
 
   await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
-  await expect.element(toggle).toHaveTextContent('no');
+  await expect.element(toggle).toHaveAttribute('data-state', 'no');
 
   await toggle.click();
   await settle();
@@ -30,6 +30,6 @@ test('renders Yes/No sensitive toggle switch and flips state with manual overrid
     body: { isSensitive: true },
   });
   await expect.element(toggle).toHaveAttribute('aria-checked', 'true');
-  await expect.element(toggle).toHaveTextContent('yes');
+  await expect.element(toggle).toHaveAttribute('data-state', 'yes');
   expect(sensitiveAssetsManager.isSensitive(asset.id)).toBe(true);
 });
