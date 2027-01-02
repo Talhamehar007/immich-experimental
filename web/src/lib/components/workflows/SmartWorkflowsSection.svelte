@@ -8,18 +8,7 @@
     updateSmartWorkflow,
     type SmartWorkflowCreateDto,
   } from '@immich/sdk';
-  import {
-    Badge,
-    Button,
-    Card,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-    Icon,
-    IconButton,
-    LoadingSpinner,
-    toastManager,
-  } from '@immich/ui';
+  import { Badge, Button, Icon, IconButton, LoadingSpinner, toastManager } from '@immich/ui';
   import {
     mdiCalendarRange,
     mdiCellphoneScreenshot,
@@ -209,8 +198,8 @@
       enabled: workflow.enabled,
       matchMode: workflow.matchMode,
       triggers: [...workflow.triggers],
-      conditions: structuredClone(workflow.conditions),
-      actions: structuredClone(workflow.actions),
+      conditions: structuredClone($state.snapshot(workflow.conditions)),
+      actions: structuredClone($state.snapshot(workflow.actions)),
     };
   };
 
@@ -399,89 +388,89 @@
   {:else}
     <div class="flex flex-col gap-3">
       {#each workflows as workflow (workflow.id)}
-        <Card class="shadow-none transition-colors hover:border-primary/60">
-          <CardHeader>
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div class="min-w-0 flex-1" class:opacity-60={!workflow.enabled}>
-                <div class="flex flex-wrap items-center gap-2">
-                  <CardTitle class="truncate font-semibold text-dark">{workflow.name}</CardTitle>
-                  <Badge size="small" color={workflow.enabled ? 'success' : 'secondary'}>
-                    {workflow.enabled ? $t('enabled') : $t('disabled')}
-                  </Badge>
-                  <Badge size="small" color="secondary">
-                    {workflow.matchMode === 'all' ? 'AND' : 'OR'}
-                  </Badge>
-                  {#each workflow.triggers as trigger (trigger)}
-                    <Badge size="small" color="primary">{trigger}</Badge>
-                  {/each}
-                </div>
-
-                {#if workflow.description}
-                  <CardDescription class="mt-1">{workflow.description}</CardDescription>
-                {/if}
-
-                <div class="mt-2.5 flex flex-wrap gap-1.5 text-xs">
-                  {#each workflow.conditions as condition, i (i)}
-                    <span class="rounded-md bg-gray-100 px-2 py-0.5 text-gray-700 dark:bg-gray-800 dark:text-gray-200">
-                      {summarizeCondition(condition)}
-                    </span>
-                  {/each}
-                  <span class="px-1 font-semibold text-gray-400">→</span>
-                  {#each workflow.actions as action, i (i)}
-                    <span class="rounded-md bg-primary/10 px-2 py-0.5 font-medium text-primary">
-                      {summarizeAction(action)}
-                    </span>
-                  {/each}
-                </div>
-
-                {#if workflow.lastRunAt}
-                  <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                    Last run: {new Date(workflow.lastRunAt).toLocaleString()} ·
-                    {workflow.lastMatchedCount.toLocaleString()} matched ·
-                    {workflow.lastAppliedCount.toLocaleString()} applied
-                  </p>
-                {/if}
+        <article
+          class="rounded-2xl border border-gray-200 bg-white p-4 transition-colors hover:border-primary/60 dark:border-gray-800 dark:bg-gray-900/60"
+        >
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div class="min-w-0 flex-1" class:opacity-60={!workflow.enabled}>
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="truncate text-base font-semibold text-gray-900 dark:text-gray-100">{workflow.name}</h3>
+                <Badge size="small" color={workflow.enabled ? 'success' : 'secondary'}>
+                  {workflow.enabled ? $t('enabled') : $t('disabled')}
+                </Badge>
+                <Badge size="small" color="secondary">
+                  {workflow.matchMode === 'all' ? 'AND' : 'OR'}
+                </Badge>
+                {#each workflow.triggers as trigger (trigger)}
+                  <Badge size="small" color="primary">{trigger}</Badge>
+                {/each}
               </div>
 
-              <div class="flex shrink-0 flex-wrap items-center gap-1.5">
-                <Button
-                  size="small"
-                  color="primary"
-                  variant="filled"
-                  leadingIcon={mdiPlayOutline}
-                  disabled={runningWorkflowId === workflow.id}
-                  onclick={() => void handleRunAll(workflow)}
-                >
-                  {runningWorkflowId === workflow.id ? $t('running') : $t('run_on_all_assets')}
-                </Button>
-                <Button
-                  size="small"
-                  color="secondary"
-                  variant="outline"
-                  onclick={() => void handleToggleEnabled(workflow)}
-                >
-                  {workflow.enabled ? $t('disable') : $t('enable')}
-                </Button>
-                <IconButton
-                  icon={mdiPencilOutline}
-                  aria-label={$t('edit')}
-                  size="small"
-                  variant="ghost"
-                  color="secondary"
-                  onclick={() => openEditModal(workflow)}
-                />
-                <IconButton
-                  icon={mdiDeleteOutline}
-                  aria-label={$t('delete')}
-                  size="small"
-                  variant="ghost"
-                  color="danger"
-                  onclick={() => void handleDelete(workflow)}
-                />
+              {#if workflow.description}
+                <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">{workflow.description}</p>
+              {/if}
+
+              <div class="mt-2.5 flex flex-wrap gap-1.5 text-xs">
+                {#each workflow.conditions as condition, i (i)}
+                  <span class="rounded-md bg-gray-100 px-2 py-0.5 text-gray-700 dark:bg-gray-800 dark:text-gray-200">
+                    {summarizeCondition(condition)}
+                  </span>
+                {/each}
+                <span class="px-1 font-semibold text-gray-400">→</span>
+                {#each workflow.actions as action, i (i)}
+                  <span class="rounded-md bg-primary/10 px-2 py-0.5 font-medium text-primary">
+                    {summarizeAction(action)}
+                  </span>
+                {/each}
               </div>
+
+              {#if workflow.lastRunAt}
+                <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                  Last run: {new Date(workflow.lastRunAt).toLocaleString()} ·
+                  {workflow.lastMatchedCount.toLocaleString()} matched ·
+                  {workflow.lastAppliedCount.toLocaleString()} applied
+                </p>
+              {/if}
             </div>
-          </CardHeader>
-        </Card>
+
+            <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+              <Button
+                size="small"
+                color="primary"
+                variant="filled"
+                leadingIcon={mdiPlayOutline}
+                disabled={runningWorkflowId === workflow.id}
+                onclick={() => void handleRunAll(workflow)}
+              >
+                {runningWorkflowId === workflow.id ? $t('running') : $t('run_on_all_assets')}
+              </Button>
+              <Button
+                size="small"
+                color="secondary"
+                variant="outline"
+                onclick={() => void handleToggleEnabled(workflow)}
+              >
+                {workflow.enabled ? $t('disable') : $t('enable')}
+              </Button>
+              <IconButton
+                icon={mdiPencilOutline}
+                aria-label={$t('edit')}
+                size="small"
+                variant="ghost"
+                color="secondary"
+                onclick={() => openEditModal(workflow)}
+              />
+              <IconButton
+                icon={mdiDeleteOutline}
+                aria-label={$t('delete')}
+                size="small"
+                variant="ghost"
+                color="danger"
+                onclick={() => void handleDelete(workflow)}
+              />
+            </div>
+          </div>
+        </article>
       {/each}
     </div>
   {/if}

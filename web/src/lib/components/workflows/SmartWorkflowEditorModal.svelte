@@ -35,7 +35,7 @@
   let { initialDraft, clipModelName, recommendedMinSimilarity, typicalSimilarityRange, onSave, onClose }: Props =
     $props();
 
-  const cloneDraft = (draft: SmartWorkflowDraft): SmartWorkflowDraft => structuredClone(draft);
+  const cloneDraft = (draft: SmartWorkflowDraft): SmartWorkflowDraft => structuredClone($state.snapshot(draft));
 
   let draft = $state<SmartWorkflowDraft>(untrack(() => cloneDraft(initialDraft)));
   let isSaving = $state(false);
