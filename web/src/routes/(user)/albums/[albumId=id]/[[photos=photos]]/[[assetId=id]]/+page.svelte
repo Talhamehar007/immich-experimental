@@ -421,9 +421,9 @@
             <ActionMenuItem action={Actions.Archive} />
             <ActionMenuItem action={Actions.Unarchive} />
             <SetVisibilityAction menuItem onVisibilitySet={handleSetVisibility} />
-            <ActionMenuItem action={Actions.MarkSensitive} />
-            <ActionMenuItem action={Actions.UnmarkSensitive} />
           {/if}
+          <ActionMenuItem action={Actions.MarkSensitive} />
+          <ActionMenuItem action={Actions.UnmarkSensitive} />
           {#if assetMultiSelectManager.assets.length === 1}
             <MenuOption
               text={$t('set_as_album_cover')}

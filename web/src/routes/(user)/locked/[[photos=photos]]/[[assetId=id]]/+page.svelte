@@ -17,6 +17,7 @@
   import { getAssetBulkActions } from '#lib/services/asset.service.ts';
   import { getUserActions } from '#lib/services/user.service.ts';
   import { AssetVisibility } from '@immich/sdk';
+  import { CommandPaletteDefaultProvider } from '@immich/ui';
   import { mdiDotsVertical } from '@mdi/js';
   import { t } from 'svelte-i18n';
   import { goto } from '$app/navigation';
@@ -62,6 +63,7 @@
 {#if assetMultiSelectManager.selectionActive}
   <AssetSelectControlBar>
     {const Actions = $derived(getAssetBulkActions($t))}
+    <CommandPaletteDefaultProvider name={$t('assets')} actions={Object.values(Actions)} />
     <SelectAllAction withText {timelineManager} assetInteraction={assetMultiSelectManager} />
     <SetVisibilityAction unlock onVisibilitySet={handleMoveOffLockedFolder} />
     <ButtonContextMenu icon={mdiDotsVertical} title={$t('menu')}>

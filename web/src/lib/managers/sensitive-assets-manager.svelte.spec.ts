@@ -96,6 +96,35 @@ describe('SensitiveAssetsManager', () => {
     expect(sensitiveAssetsManager.count).toBe(2500);
   });
 
+  test('preserves already-committed chunks when a later bulk chunk fails', async ({ api }) => {
+    const ids = Array.from({ length: 1500 }, (_, i) => `10000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    let call = 0;
+    api.on({
+      getSensitiveAssets: () => ({ json: { assetIds: [] } }),
+      bulkSetAssetSensitivity: ({ body }) => {
+        call += 1;
+        if (call === 2) {
+          return { status: 500, json: { message: 'chunk 2 failed' } };
+        }
+        return { json: { appliedCount: body.assetIds.length } };
+      },
+    });
+    await authManager.load();
+
+    await expect(sensitiveAssetsManager.setBulkSensitive(ids, true)).rejects.toThrow();
+    expect(api.bulkSetAssetSensitivity).toHaveBeenCalledWith({
+      body: { assetIds: ids.slice(0, 1000), isSensitive: true },
+    });
+    expect(api.bulkSetAssetSensitivity).toHaveBeenCalledWith({
+      body: { assetIds: ids.slice(1000, 1500), isSensitive: true },
+    });
+    expect(sensitiveAssetsManager.isSensitive(ids[0])).toBe(true);
+    expect(sensitiveAssetsManager.isSensitive(ids[999])).toBe(true);
+    expect(sensitiveAssetsManager.isSensitive(ids[1000])).toBe(false);
+    expect(sensitiveAssetsManager.isSensitive(ids[1499])).toBe(false);
+    expect(sensitiveAssetsManager.count).toBe(1000);
+  });
+
   test('queues a forced refresh when load(true) is called while a load is already in flight', async ({ api }) => {
     api.on({
       getSensitiveAssets: () => ({ json: { assetIds: [] } }),

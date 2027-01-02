@@ -1,9 +1,12 @@
 <script lang="ts">
   import Thumbhash from '#lib/components/Thumbhash.svelte';
   import { ProjectionType } from '#lib/constants.ts';
+  import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
+  import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
+  import { handleToggleSensitiveAsset } from '#lib/services/asset.service.ts';
   import { mediaQueryManager } from '#lib/stores/media-query-manager.svelte.ts';
   import { locale, nsfwDisplaySettings, playVideoThumbnailOnHover } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl, getAssetPlaybackUrl } from '#lib/utils.ts';
@@ -297,6 +300,20 @@
       callClickHandlers();
     } else if (evt.key === 'x') {
       onSelect?.(asset);
+    } else if (
+      evt.key.toLowerCase() === 'b' &&
+      !evt.ctrlKey &&
+      !evt.metaKey &&
+      !evt.altKey &&
+      !evt.shiftKey &&
+      !assetMultiSelectManager.selectionActive &&
+      !assetViewerManager.isViewing &&
+      authManager.authenticated &&
+      !authManager.isSharedLink &&
+      asset.ownerId === authManager.user.id
+    ) {
+      evt.preventDefault();
+      void handleToggleSensitiveAsset(asset);
     }
     if (document.activeElement === element && evt.key === 'Escape') {
       moveFocus((element) => element.dataset.thumbnailFocusContainer === undefined, 'next');

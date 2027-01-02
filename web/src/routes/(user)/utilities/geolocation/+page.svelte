@@ -14,12 +14,13 @@
   import { getAssetInfoQuery, updateAssetsMutation } from '#lib/queries/asset.query.ts';
   import { createQuery, executeMutation, queryClient } from '#lib/queries/client.ts';
   import { reverseGeocodeQuery } from '#lib/queries/map.query.ts';
+  import { getAssetBulkActions } from '#lib/services/asset.service.ts';
   import { keyboardManager } from '#lib/stores/keyboard-manager.svelte.ts';
   import type { LatLng } from '#lib/types.ts';
   import { setQueryValue } from '#lib/utils/navigation.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import { AssetVisibility } from '@immich/sdk';
-  import { Button, IconButton, LoadingSpinner, Text, modalManager } from '@immich/ui';
+  import { Button, CommandPaletteDefaultProvider, IconButton, LoadingSpinner, Text, modalManager } from '@immich/ui';
   import { mdiInformationOutline, mdiMapMarkerMultipleOutline, mdiPencilOutline, mdiSelectRemove } from '@mdi/js';
   import { t } from 'svelte-i18n';
   import type { PageData } from './$types';
@@ -157,6 +158,11 @@
 </script>
 
 <svelte:document onkeydown={onKeyDown} onkeyup={onKeyUp} />
+
+{#if assetMultiSelectManager.selectionActive}
+  {const Actions = $derived(getAssetBulkActions($t))}
+  <CommandPaletteDefaultProvider name={$t('assets')} actions={[Actions.MarkSensitive, Actions.UnmarkSensitive]} />
+{/if}
 
 <UserPageLayout title={data.meta.title} scrollbar={true}>
   {#snippet buttons()}

@@ -115,6 +115,8 @@
         <BulkAssetJobMenuItems actions={Actions} />
       </ButtonContextMenu>
     {:else}
+      <ActionButton action={Actions.MarkSensitive} />
+      <ActionButton action={Actions.UnmarkSensitive} />
       <DownloadAction />
     {/if}
   </AssetSelectControlBar>

@@ -11,8 +11,10 @@
   import { createPreloadedQuery } from '#lib/queries/client.ts';
   import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
   import { Route } from '#lib/route.ts';
+  import { getAssetBulkActions } from '#lib/services/asset.service.ts';
   import { getTrashActions } from '#lib/services/trash.service.ts';
   import { handlePromiseError } from '#lib/utils.ts';
+  import { ActionButton, CommandPaletteDefaultProvider } from '@immich/ui';
   import { t } from 'svelte-i18n';
   import { goto } from '$app/navigation';
   import type { PageData } from './$types';
@@ -59,7 +61,11 @@
 
 {#if assetMultiSelectManager.selectionActive}
   <AssetSelectControlBar>
+    {const Actions = $derived(getAssetBulkActions($t))}
+    <CommandPaletteDefaultProvider name={$t('assets')} actions={[Actions.MarkSensitive, Actions.UnmarkSensitive]} />
     <SelectAllAction {timelineManager} assetInteraction={assetMultiSelectManager} />
+    <ActionButton action={Actions.MarkSensitive} />
+    <ActionButton action={Actions.UnmarkSensitive} />
     <DeleteAssetsAction force onAssetDelete={(assetIds) => timelineManager.removeAssets(assetIds)} />
     <RestoreAction onRestore={(assetIds) => timelineManager.removeAssets(assetIds)} />
   </AssetSelectControlBar>

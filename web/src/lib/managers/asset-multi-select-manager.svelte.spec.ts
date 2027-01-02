@@ -41,4 +41,20 @@ describe('AssetMultiSelectManager', () => {
     cleanup();
     queryClient.clear();
   });
+
+  it('tracks large (>500) range selection candidates and clears them cleanly', () => {
+    const assets = Array.from({ length: 1200 }, (_, i) =>
+      factory.timelineAsset({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }),
+    );
+    sut.setAssetSelectionCandidates(assets);
+
+    expect(sut.candidates).toHaveLength(1200);
+    expect(sut.hasSelectionCandidate(assets[0].id)).toBe(true);
+    expect(sut.hasSelectionCandidate(assets[1199].id)).toBe(true);
+    expect(sut.hasSelectionCandidate('non-existent')).toBe(false);
+
+    sut.clearCandidates();
+    expect(sut.candidates).toHaveLength(0);
+    expect(sut.hasSelectionCandidate(assets[0].id)).toBe(false);
+  });
 });

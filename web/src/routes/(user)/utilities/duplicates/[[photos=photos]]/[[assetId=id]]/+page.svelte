@@ -63,6 +63,7 @@
       { key: ['a'], action: $t('select_all_duplicates') },
       { key: ['s'], action: $t('view') },
       { key: ['d'], action: $t('unselect_all_duplicates') },
+      { key: ['b'], action: $t('toggle_sensitive_blur') },
       { key: ['⇧', 'c'], action: $t('resolve_duplicates') },
       { key: ['⇧', 's'], action: $t('stack_duplicates') },
     ],

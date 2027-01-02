@@ -483,23 +483,31 @@
     assetInteraction.selectAll = timelineManager.assetCount === assetInteraction.assets.length;
   };
 
+  let candidateRangeGeneration = 0;
+
   const onSelectAssets = async (asset: TimelineAsset) => {
     if (!asset) {
       return;
     }
     onSelect(asset);
 
-    const rangeSelection = assetInteraction.candidates.length > 0;
+    candidateRangeGeneration += 1;
+    let rangeCandidates = assetInteraction.candidates;
+    if (rangeCandidates.length === 0 && keyboardManager.shift && assetInteraction.startAsset) {
+      rangeCandidates = assetsSnapshot(await timelineManager.retrieveRange(assetInteraction.startAsset, asset));
+    }
+
+    const rangeSelection = rangeCandidates.length > 0;
     const deselect = assetInteraction.hasSelectedAsset(asset.id);
 
     // Select/deselect already loaded assets
     if (deselect) {
-      for (const candidate of assetInteraction.candidates) {
+      for (const candidate of rangeCandidates) {
         assetInteraction.removeAssetFromMultiselectGroup(candidate.id);
       }
       assetInteraction.removeAssetFromMultiselectGroup(asset.id);
     } else {
-      for (const candidate of assetInteraction.candidates) {
+      for (const candidate of rangeCandidates) {
         handleSelectAsset(candidate);
       }
       handleSelectAsset(asset);
@@ -556,6 +564,7 @@
     }
 
     assetInteraction.setAssetSelectionStart(deselect ? null : asset);
+    assetInteraction.selectAll = timelineManager.assetCount === assetInteraction.assets.length;
   };
 
   const selectAssetCandidates = async (endAsset: TimelineAsset) => {
@@ -568,7 +577,11 @@
       return;
     }
 
+    const generation = ++candidateRangeGeneration;
     const assets = assetsSnapshot(await timelineManager.retrieveRange(startAsset, endAsset));
+    if (generation !== candidateRangeGeneration || !keyboardManager.shift) {
+      return;
+    }
     assetInteraction.setAssetSelectionCandidates(assets);
   };
 

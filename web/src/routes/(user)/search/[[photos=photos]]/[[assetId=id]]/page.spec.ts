@@ -1,12 +1,14 @@
 import { QueryParameter } from '#lib/constants.ts';
 import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
 import { searchManager } from '#lib/managers/search-manager.svelte.ts';
+import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
 import { Route } from '#lib/route.ts';
 import type { App } from '#test/unit/app.ts';
 import { factory } from '#test/unit/factories.ts';
 import { test } from '#test/unit/fixtures.ts';
 import type { MockRouter } from '#test/unit/mocks/router.ts';
 import { AssetVisibility, type AssetResponseDto } from '@immich/sdk';
+import { commandPaletteManager } from '@immich/ui';
 import { Settings } from 'luxon';
 import { afterEach, beforeEach, describe, expect } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -23,6 +25,7 @@ test.beforeEach(({ data }) => {
 test.afterEach(() => {
   searchManager.reset();
   assetMultiSelectManager.clear();
+  sensitiveAssetsManager.reset();
 });
 
 test('removing a chip drops the tag and keeps focus in the panel', async ({ router, render, settle, app }) => {
@@ -212,6 +215,48 @@ test('favoriting marks the assets in the results', async ({ data, router, render
 
   await expect.element(app.gallery.favoriteIcon(asset)).toBeVisible();
   expect(api.updateAssets).toHaveBeenCalledWith({ body: { ids: [asset.id], isFavorite: true } });
+});
+
+test('pressing "b" toggles sensitive blur on bulk-selected search results', async ({
+  data,
+  router,
+  render,
+  settle,
+  api,
+  app,
+}) => {
+  commandPaletteManager.enable();
+  const [first, second] = [1, 2].map(() => factory.asset({ visibility: AssetVisibility.Archive }));
+  data.addAssets([first, second]);
+  await router.goto(Route.search({ visibility: AssetVisibility.Archive }));
+  await render(Page, load);
+  await settle();
+
+  await app.gallery.select(first);
+  await app.gallery.select(second);
+  await settle();
+
+  await userEvent.keyboard('b');
+  await settle();
+
+  expect(api.bulkSetAssetSensitivity).toHaveBeenCalledWith({
+    body: { assetIds: [first.id, second.id], isSensitive: true },
+  });
+  expect(sensitiveAssetsManager.isSensitive(first.id)).toBe(true);
+  expect(sensitiveAssetsManager.isSensitive(second.id)).toBe(true);
+
+  await app.gallery.select(first);
+  await app.gallery.select(second);
+  await settle();
+
+  await userEvent.keyboard('b');
+  await settle();
+
+  expect(api.bulkSetAssetSensitivity).toHaveBeenCalledWith({
+    body: { assetIds: [first.id, second.id], isSensitive: false },
+  });
+  expect(sensitiveAssetsManager.isSensitive(first.id)).toBe(false);
+  expect(sensitiveAssetsManager.isSensitive(second.id)).toBe(false);
 });
 
 test('unarchiving removes the assets from archive results', async ({ data, router, render, settle, api, app }) => {

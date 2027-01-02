@@ -170,6 +170,7 @@ class SensitiveAssetsManager {
     }
 
     const BULK_CHUNK_SIZE = 1000;
+    const committedIds = new Set<string>();
     let totalApplied = 0;
     try {
       for (let i = 0; i < uniqueIds.length; i += BULK_CHUNK_SIZE) {
@@ -177,11 +178,17 @@ class SensitiveAssetsManager {
         const res = await bulkSetAssetSensitivity({
           bulkSetAssetSensitivityDto: { assetIds: chunk, isSensitive },
         });
+        for (const id of chunk) {
+          committedIds.add(id);
+        }
         totalApplied += res.appliedCount;
       }
       return { appliedCount: totalApplied };
     } catch (error) {
       for (const [id, wasSensitive] of previous) {
+        if (committedIds.has(id)) {
+          continue;
+        }
         if (this.#loadingPromise) {
           this.#pendingOverrides.set(id, wasSensitive);
         }

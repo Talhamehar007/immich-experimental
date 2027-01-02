@@ -16,6 +16,7 @@ export class AssetMultiSelectManager {
   selectedGroup = new SvelteSet<string>();
 
   candidates = $state<TimelineAsset[]>([]);
+  #candidateIds = new SvelteSet<string>();
 
   selectionActive = $derived(this.#selectedMap.size > 0);
 
@@ -55,7 +56,7 @@ export class AssetMultiSelectManager {
   }
 
   hasSelectionCandidate(assetId: string) {
-    return this.candidates.some((asset) => asset.id === assetId);
+    return this.#candidateIds.has(assetId);
   }
 
   selectAsset(asset: TimelineAsset) {
@@ -86,10 +87,15 @@ export class AssetMultiSelectManager {
 
   setAssetSelectionCandidates(assets: TimelineAsset[]) {
     this.candidates = assets;
+    this.#candidateIds.clear();
+    for (const asset of assets) {
+      this.#candidateIds.add(asset.id);
+    }
   }
 
   clearCandidates() {
     this.candidates = [];
+    this.#candidateIds.clear();
   }
 
   clear() {
@@ -101,6 +107,7 @@ export class AssetMultiSelectManager {
 
     // Range selection
     this.candidates = [];
+    this.#candidateIds.clear();
     this.startAsset = null;
   }
 }

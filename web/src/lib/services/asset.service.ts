@@ -218,8 +218,12 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
   const MarkSensitive: ActionItem = {
     title: $t('mark_as_sensitive'),
     icon: mdiEyeOffOutline,
+    shortcuts: [{ key: 'b' }],
     $if: () =>
-      assetMultiSelectManager.isAllUserOwned &&
+      !assetViewerManager.isViewing &&
+      authManager.authenticated &&
+      !authManager.isSharedLink &&
+      ownedAssets.length > 0 &&
       ownedAssets.some((asset) => !sensitiveAssetsManager.isSensitive(asset.id)),
     onAction: () => handleBulkSetSensitive(ownedAssets, true),
   };
@@ -227,8 +231,12 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
   const UnmarkSensitive: ActionItem = {
     title: $t('remove_sensitive_blur'),
     icon: mdiEyeOutline,
+    shortcuts: [{ key: 'b' }],
     $if: () =>
-      assetMultiSelectManager.isAllUserOwned &&
+      !assetViewerManager.isViewing &&
+      authManager.authenticated &&
+      !authManager.isSharedLink &&
+      ownedAssets.length > 0 &&
       ownedAssets.some((asset) => sensitiveAssetsManager.isSensitive(asset.id)),
     onAction: () => handleBulkSetSensitive(ownedAssets, false),
   };
@@ -537,14 +545,26 @@ export const getAssetActions = (
   const MarkSensitive: ActionItem = {
     title: $t('mark_as_sensitive'),
     icon: mdiEyeOffOutline,
-    $if: () => !sharedLink && isOwner && !sensitiveAssetsManager.isSensitive(asset.id),
+    shortcuts: [{ key: 'b' }],
+    $if: () =>
+      !sharedLink &&
+      isOwner &&
+      !assetViewerManager.isEditFacesPanelOpen &&
+      !assetViewerManager.isShowEditor &&
+      !sensitiveAssetsManager.isSensitive(asset.id),
     onAction: () => handleSetSensitive(asset, true),
   };
 
   const UnmarkSensitive: ActionItem = {
     title: $t('remove_sensitive_blur'),
     icon: mdiEyeOutline,
-    $if: () => !sharedLink && isOwner && sensitiveAssetsManager.isSensitive(asset.id),
+    shortcuts: [{ key: 'b' }],
+    $if: () =>
+      !sharedLink &&
+      isOwner &&
+      !assetViewerManager.isEditFacesPanelOpen &&
+      !assetViewerManager.isShowEditor &&
+      sensitiveAssetsManager.isSensitive(asset.id),
     onAction: () => handleSetSensitive(asset, false),
   };
 
@@ -990,7 +1010,25 @@ const handleSetSensitive = async (asset: AssetResponseDto, isSensitive: boolean)
   }
 };
 
-const handleBulkSetSensitive = async (assets: TimelineAsset[], isSensitive: boolean) => {
+export const handleToggleSensitiveAsset = async (asset: Pick<AssetResponseDto, 'id' | 'ownerId'>) => {
+  if (!authManager.authenticated || authManager.isSharedLink || asset.ownerId !== authManager.user.id) {
+    return;
+  }
+  const $t = await getFormatter();
+  try {
+    const updated = await sensitiveAssetsManager.toggle(asset.id);
+    toastManager.info(updated.isSensitive ? $t('sensitive_thumbnail_enabled') : $t('sensitive_thumbnail_disabled'));
+  } catch (error) {
+    handleError(error, $t('errors.cant_apply_changes'));
+  }
+};
+
+export const handleBulkSetSensitive = async (
+  assets: Pick<TimelineAsset, 'id' | 'ownerId'>[],
+  isSensitive: boolean,
+  options: { clearSelection?: boolean } = {},
+) => {
+  const { clearSelection = true } = options;
   const $t = await getFormatter();
   const ownedIds = assets
     .filter((asset) => !authManager.user || asset.ownerId === authManager.user.id)
@@ -1006,7 +1044,9 @@ const handleBulkSetSensitive = async (assets: TimelineAsset[], isSensitive: bool
         values: { count: result.appliedCount },
       }),
     );
-    assetMultiSelectManager.clear();
+    if (clearSelection) {
+      assetMultiSelectManager.clear();
+    }
   } catch (error) {
     handleError(error, $t('errors.cant_apply_changes'));
   }

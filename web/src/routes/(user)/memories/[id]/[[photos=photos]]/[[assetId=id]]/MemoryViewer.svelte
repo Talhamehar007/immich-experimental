@@ -20,7 +20,7 @@
   import { createPreloadedQuery, createQuery } from '#lib/queries/client.ts';
   import { searchMemoriesQuery } from '#lib/queries/memory.query.ts';
   import { Route } from '#lib/route.ts';
-  import { getAssetBulkActions } from '#lib/services/asset.service.ts';
+  import { getAssetBulkActions, handleToggleSensitiveAsset } from '#lib/services/asset.service.ts';
   import { locale, nsfwDisplaySettings } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl, handlePromiseError, memoryLaneTitle } from '#lib/utils.ts';
   import { getSensitiveBlurClass, shouldBlurSensitiveAsset } from '#lib/utils/sensitive-blur.ts';
@@ -283,6 +283,9 @@
           { shortcut: { key: 'ArrowLeft' }, onShortcut: () => handleNavigate(current?.previousHref) },
           { shortcut: { key: 'a' }, onShortcut: () => handleNavigate(current?.previousHref) },
           { shortcut: { key: 'Escape' }, onShortcut: () => handleEscape() },
+          ...(!assetMultiSelectManager.selectionActive && current?.asset
+            ? [{ shortcut: { key: 'b' }, onShortcut: () => void handleToggleSensitiveAsset(current.asset) }]
+            : []),
         ],
   )}
 />

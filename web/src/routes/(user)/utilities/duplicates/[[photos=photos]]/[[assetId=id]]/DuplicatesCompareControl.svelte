@@ -2,8 +2,10 @@
   import Portal from '#lib/elements/Portal.svelte';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { sensitiveAssetsManager } from '#lib/managers/sensitive-assets-manager.svelte.ts';
   import { getAssetInfoQuery } from '#lib/queries/asset.query.ts';
   import { queryClient } from '#lib/queries/client.ts';
+  import { handleBulkSetSensitive } from '#lib/services/asset.service.ts';
   import { handlePromiseError } from '#lib/utils.ts';
   import { getNextAsset, getPreviousAsset } from '#lib/utils/asset-utils.ts';
   import {
@@ -100,6 +102,19 @@
     onStack([...selectedAssets, ...unselectedAssets]);
   };
 
+  const handleToggleSensitive = async () => {
+    if (!authManager.authenticated || authManager.isSharedLink) {
+      return;
+    }
+    const targets = selectedAssetIds.size > 0 ? assets.filter(({ id }) => selectedAssetIds.has(id)) : assets;
+    const ownedTargets = targets.filter((asset) => asset.ownerId === authManager.user.id);
+    if (ownedTargets.length === 0) {
+      return;
+    }
+    const shouldBlur = ownedTargets.some((asset) => !sensitiveAssetsManager.isSensitive(asset.id));
+    await handleBulkSetSensitive(ownedTargets, shouldBlur, { clearSelection: false });
+  };
+
   const assetCursor = $derived({
     current: assetViewerManager.asset!,
     nextAsset: getNextAsset(assets, assetViewerManager.asset),
@@ -108,16 +123,21 @@
 </script>
 
 <svelte:window
-  {@attach shortcuts([
-    { shortcut: { key: 'a' }, onShortcut: onSelectAll },
-    {
-      shortcut: { key: 's' },
-      onShortcut: () => onViewAsset(assets[0]),
-    },
-    { shortcut: { key: 'd' }, onShortcut: onSelectNone },
-    { shortcut: { key: 'c', shift: true }, onShortcut: handleResolve },
-    { shortcut: { key: 's', shift: true }, onShortcut: handleStack },
-  ])}
+  {@attach shortcuts(
+    assetViewerManager.isViewing
+      ? []
+      : [
+          { shortcut: { key: 'a' }, onShortcut: onSelectAll },
+          {
+            shortcut: { key: 's' },
+            onShortcut: () => onViewAsset(assets[0]),
+          },
+          { shortcut: { key: 'd' }, onShortcut: onSelectNone },
+          { shortcut: { key: 'b' }, onShortcut: () => void handleToggleSensitive() },
+          { shortcut: { key: 'c', shift: true }, onShortcut: handleResolve },
+          { shortcut: { key: 's', shift: true }, onShortcut: handleStack },
+        ],
+  )}
 />
 
 <div class="px-0.2 mx-auto mb-4 max-w-5xl rounded-3xl border border-gray-300 py-6 dark:border-2 dark:border-gray-700">
